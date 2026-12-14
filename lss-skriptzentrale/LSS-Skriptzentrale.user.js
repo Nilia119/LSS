@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612141218
+// @version      1.0.0.202612141227
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-14T12:18:05.783Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-14T12:27:31.148Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612141218';
+  const VERSION = '1.0.0.202612141227';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -1381,8 +1381,8 @@ DLK 23/12 = DLK
   window.__lssNamensgenerator = { computeVorschlag, computeNames, parseOrte, parseCaption, getSettings: () => S, loadSettings, DEFAULT_ROWS, LSS_TYPES, setSettings: (s) => { S = s; } };
 })();
     } }),
-    /* ===== Modul: Wachen-Namensgenerator 1.0.0 (lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.0.0","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
+    /* ===== Modul: Wachen-Namensgenerator 1.1.0 (lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.1.0","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -1482,11 +1482,12 @@ DLK 23/12 = DLK
    * 2) Daten: Wachenliste, Regionen/Kürzel, Schema lesen
    * ------------------------------------------------------------------ */
   // „NI-H FW 0013 | LGH Krähenwinkel“ -> { region, art, nr, kuerzel, ortsteil }
-  const SCHEMA_RE = /^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,6})\s+([A-Za-zÄÖÜäöü0-9-]{1,10})\s+(\d{1,6})\s*\|\s*([A-Za-zÄÖÜäöü]{1,6})(?:\s+(.*?))?\s*$/;
+  // Ohne „|“ („NI-H FW 0124 SEH Bilm“) = Wache noch im Aufbau: gehört trotzdem zum Schema (aufbau: true).
+  const SCHEMA_RE = /^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,6})\s+([A-Za-zÄÖÜäöü0-9-]{1,10})\s+(\d{1,6})(?:\s*(\|)\s*|\s+)([A-Za-zÄÖÜäöü]{1,6})(?:\s+(.*?))?\s*$/;
   function parseName(caption) {
     const m = String(caption || '').replace(/ /g, ' ').match(SCHEMA_RE);
     if (!m) return null;
-    return { region: m[1].toUpperCase(), art: m[2].toUpperCase(), nr: parseInt(m[3], 10), nrText: m[3], kuerzel: m[4].toUpperCase(), ortsteil: (m[5] || '').trim() };
+    return { region: m[1].toUpperCase(), art: m[2].toUpperCase(), nr: parseInt(m[3], 10), nrText: m[3], kuerzel: m[5].toUpperCase(), ortsteil: (m[6] || '').trim(), aufbau: !m[4] };
   }
 
   let CACHE = null;   // { at, buildings } – nur ohne Skriptzentrale
@@ -1715,6 +1716,8 @@ DLK 23/12 = DLK
     const lenOut = h('span');
     const msg = h('div', { class: 'lwn-muted' });
     const applyBtn = h('button', { type: 'button', class: 'btn btn-success btn-xs' }, 'Ins Namensfeld übernehmen');
+    const aufbauCb = h('input', { type: 'checkbox', checked: !!(cur && cur.aufbau) });
+    aufbauCb.addEventListener('change', () => update());
 
     function fillKuerzel() {
       dl.innerHTML = '';
@@ -1732,7 +1735,8 @@ DLK 23/12 = DLK
         h('a', { href: '#', onclick: (e) => { e.preventDefault(); touched.nr = true; nrIn.value = padNr(free); update(); } }, padNr(free)));
       v.kuerzel = kIn.value.trim().toUpperCase();
       v.ortsteil = otIn.value.trim();
-      const name = makeName(v);
+      // Wache im Aufbau (Name ohne „|“): so lassen, bis du das Häkchen herausnimmst
+      const name = aufbauCb.checked ? makeName(v).replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim() : makeName(v);
       prev.textContent = name;
       const n = name.length;
       lenOut.className = n > MAX_LEN ? 'lwn-err' : '';
@@ -1780,7 +1784,8 @@ DLK 23/12 = DLK
         h('label', null, 'Kürzel', kIn, dl), h('label', null, 'Ortsteil', otIn),
         h('button', { type: 'button', class: 'btn btn-default btn-xs', title: 'Wachenliste neu laden (z. B. nach dem Bauen einer Wache)',
           onclick: async () => { holder.innerHTML = ''; CACHE = null; openBar(inp, holder, true); } }, '↻')),
-      h('div', { class: 'lwn-row' }, prev, lenOut, applyBtn),
+      h('div', { class: 'lwn-row' }, prev, lenOut, applyBtn,
+        h('label', { title: 'Name ohne „|“ = Wache noch nicht fertig ausgebaut (z. B. „NI-H FW 0124 SEH Bilm“)', style: { fontWeight: 'normal', marginLeft: '8px' } }, aufbauCb, ' im Aufbau (ohne „|“)')),
       msg);
     update();
   }
@@ -1869,7 +1874,7 @@ DLK 23/12 = DLK
     });
     const dups = Object.values(groups).filter((l) => l.length > 1);
     const link = (b) => h('a', { href: '/buildings/' + b.id, target: '_blank' }, b.caption);
-    body.append(h('p', null, buildings.length + ' Gebäude, ' + (buildings.length - off.length) + ' nach Schema benannt, ' + off.length + ' nicht, ' + dups.length + ' doppelte Nummern.'),
+    body.append(h('p', null, buildings.length + ' Gebäude, ' + (buildings.length - off.length) + ' nach Schema benannt (davon ' + buildings.filter((b) => b.p && b.p.aufbau).length + ' im Aufbau, ohne „|“), ' + off.length + ' nicht, ' + dups.length + ' doppelte Nummern.'),
       h('p', { class: 'muted' }, 'Nur Anzeige. Zum Umbenennen die Wache öffnen und am Namensfeld „Name nach Schema“ benutzen.'));
     body.append(h('fieldset', null, h('legend', null, 'Doppelte Nummern im selben Nummernkreis (' + dups.length + ')'),
       dups.length ? h('table', null, h('tbody', null, dups.map((l) => h('tr', null, h('td', null, l.map((b, i) => [i ? ' · ' : '', link(b)])))))) : h('p', { class: 'muted' }, 'Keine.')));
@@ -4947,11 +4952,11 @@ DLK 23/12 = DLK
   window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
 })();
     } }),
-    /* ===== Modul: Ausbau-Planer 0.4.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
-    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.4.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
+    /* ===== Modul: Ausbau-Planer 0.5.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.5.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.4.0';
+  const VERSION = '0.5.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -4966,7 +4971,10 @@ DLK 23/12 = DLK
   const STORE_KEY = 'lssAusbauPlaner.v1';
   const DEFAULTS = {
     theme: 'dark',
-    numRe: '(\\d+)\\s*\\|',   // Wachennummer: erste Klammer dieses Musters im Wachennamen
+    // Wachennummer: erste Klammer dieses Musters im Wachennamen. Erste alleinstehende Zahl (ab 2 Ziffern),
+    // passt auf „NI-H FW 0013 | LGH …“ und auf Wachen im Aufbau ohne „|“: „NI-H FW 0124 SEH Bilm“
+    numRe: '(?:^|\\s)(\\d{2,6})(?=\\s|\\||$)',
+    stage: '',                // Ausbau-Reiter: '' alle, 'aufbau' nur Wachen im Aufbau (Name ohne „|“), 'fertig' nur mit „|“
     numFrom: 'name',          // 'name' = aus dem Namen, 'order' = Reihenfolge (Gebäude-ID) je Wachentyp
     autoLevel: true,          // fehlende Ausbaustufen aus den Stellplätzen ableiten
     aliases: [
@@ -4994,6 +5002,7 @@ DLK 23/12 = DLK
     s = Object.assign({}, DEFAULTS, s || {});
     if (!Array.isArray(s.rules)) s.rules = [];
     if (!s.st || typeof s.st !== 'object') s.st = {};
+    if (s.numRe === '(\\d+)\\s*\\|') s.numRe = DEFAULTS.numRe;   // altes Muster verlangte das „|“
     // Regeln ohne oder mit doppelter ID (Fehler beim Kopieren bis v0.1.1) reparieren
     const seen = new Set();
     s.rules = s.rules.filter((r) => r && typeof r === 'object').map((r) => {
@@ -5184,6 +5193,9 @@ DLK 23/12 = DLK
     }).catch((e) => { loadError = e.message; }).finally(() => { loading = null; });
     return loading;
   }
+
+  // Name ohne „|“ = Wache noch im Aufbau (dein Merkmal in der Leitstelle)
+  const isAufbau = (b) => !String(b.caption || '').includes('|');
 
   /* ---------- Wachennummer ---------- */
   let NUM = null;   // building_id -> Nummer | null
@@ -5727,10 +5739,13 @@ DLK 23/12 = DLK
     bar.append(typeSelect(), searchBox(),
       h('label', null, onlyGaps, 'nur Wachen mit Lücken'),
       h('label', null, noPlan, 'Wachen ohne Soll zeigen'),
+      h('select', { title: 'Wachen im Aufbau erkennt der Planer am fehlenden „|“ im Namen', onchange: (e) => { S.stage = e.target.value; save(); render(); } },
+        [['', 'im Aufbau und fertig'], ['aufbau', 'nur im Aufbau (ohne „|“)'], ['fertig', 'nur fertige (mit „|“)']].map(([v, l]) => h('option', { value: v, selected: S.stage === v }, l))),
       h('button', { class: 'lap-btn', onclick: () => exportCsv() }, 'CSV'));
     const all = filtered();
     const noSoll = all.filter((p) => !hasSoll(p.soll));
-    let list = all.filter((p) => (S.showNoPlan || hasSoll(p.soll)) && (!S.onlyGaps || p.gaps || p.nSurplus || !hasSoll(p.soll)));
+    let list = all.filter((p) => (S.showNoPlan || hasSoll(p.soll)) && (!S.onlyGaps || p.gaps || p.nSurplus || !hasSoll(p.soll))
+      && (!S.stage || (S.stage === 'aufbau') === isAufbau(p.b)));
     const nr = numbers();
     const cmp = {
       cost: (a, c) => a.cost - c.cost,
@@ -5749,7 +5764,7 @@ DLK 23/12 = DLK
     for (const p of list) {
       const isOpen = openRow === p.b.id;
       tb.append(h('tr', { class: 'row' + (isOpen ? ' open' : ''), onclick: () => { openRow = isOpen ? null : p.b.id; render(true); } },
-        h('td', null, link(p.b), p.soll.mode !== 'auto' || (S.st[p.b.id] && (S.st[p.b.id].text || (S.st[p.b.id].on || []).length || (S.st[p.b.id].off || []).length))
+        h('td', null, link(p.b), isAufbau(p.b) && numbers()[p.b.id] != null ? h('span', { class: 'lap-chip rule', title: 'Name ohne „|“: Wache im Aufbau' }, 'im Aufbau') : null, p.soll.mode !== 'auto' || (S.st[p.b.id] && (S.st[p.b.id].text || (S.st[p.b.id].on || []).length || (S.st[p.b.id].off || []).length))
           ? h('span', { class: 'lap-chip rule', title: 'Ausnahme für diese Wache' }, p.soll.mode === 'skip' ? 'nicht planen' : p.soll.mode === 'own' ? 'eigenes Soll' : 'angepasst') : null),
         h('td', { class: 'r muted' }, nr[p.b.id] ?? '–'),
         h('td', { class: 'muted' }, typeName(p.b.building_type)),
@@ -5878,7 +5893,7 @@ DLK 23/12 = DLK
   function renderStations(body, bar) {
     const nr = numbers();
     const fsel = h('select', { onchange: (e) => { stFilter = e.target.value; render(); } },
-      [['all', 'alle Wachen'], ['ex', 'nur mit Ausnahme'], ['noex', 'nur ohne Ausnahme'], ['nonum', 'ohne Nummer im Namen'], ['nosoll', 'ohne Soll'], ['gaps', 'mit Lücken']]
+      [['all', 'alle Wachen'], ['ex', 'nur mit Ausnahme'], ['noex', 'nur ohne Ausnahme'], ['nonum', 'ohne Nummer im Namen'], ['nosoll', 'ohne Soll'], ['gaps', 'mit Lücken'], ['aufbau', 'im Aufbau (ohne „|“)']]
         .map(([v, l]) => h('option', { value: v, selected: stFilter === v }, l)));
     bar.append(typeSelect(), searchBox(), fsel);
     const list = filtered().filter((p) => {
@@ -5888,6 +5903,7 @@ DLK 23/12 = DLK
         case 'nonum': return nr[p.b.id] == null;
         case 'nosoll': return !hasSoll(p.soll);
         case 'gaps': return p.gaps > 0;
+        case 'aufbau': return isAufbau(p.b);
         default: return true;
       }
     }).sort((a, c) => (nr[a.b.id] ?? 1e9) - (nr[c.b.id] ?? 1e9) || String(a.b.caption).localeCompare(String(c.b.caption), 'de'));
@@ -6075,7 +6091,7 @@ DLK 23/12 = DLK
     body.append(h('div', { class: 'lap-help muted', style: { marginTop: '10px' } },
       h('div', null, 'Regeln werden von oben nach unten angewendet. Eine Standard-Regel („alle Wachen“) legt das Grund-Soll fest, Sonderwachen-Regeln („jede N. Wache“, „Nummern“, „Name enthält“) ergänzen oder ersetzen es.'),
       h('div', null, 'Soll-Text: Einträge mit Komma trennen. „3x HLF“ = Fahrzeug, „Erw: Rettungsdienst“ = Erweiterung, „Stufe 6“ = Ausbaustufe. Ohne Anzahl gilt 1. Kurznamen und Gruppen stehen unter Einstellungen.'),
-      h('div', null, 'Wachennummer: ', S.numFrom === 'order' ? 'Reihenfolge des Baus je Wachentyp' : 'aus dem Namen (Muster ' + S.numRe + '), z. B. „NI-H FW 0013 | LGH Krähenwinkel“ → 13', '. Jede 5. Wache = N 5, Rest 0; jede 10. ab Nr. 3 = N 10, Rest 3.')));
+      h('div', null, 'Wachennummer: ', S.numFrom === 'order' ? 'Reihenfolge des Baus je Wachentyp' : 'aus dem Namen, z. B. „NI-H FW 0013 | LGH Krähenwinkel“ → 13, auch ohne „|“ (im Aufbau)', '. Jede 5. Wache = N 5, Rest 0; jede 10. ab Nr. 3 = N 10, Rest 3.')));
     S.rules.forEach((r, i) => body.append(ruleCard(r, i)));
   }
   function addTemplate(kind) {
@@ -6137,7 +6153,7 @@ DLK 23/12 = DLK
       h('fieldset', null, h('legend', null, 'Wachennummer'),
         h('div', { class: 'lap-help' }, h('label', null, 'Nummer ', numFrom)),
         h('div', { class: 'lap-help' }, h('label', null, 'Muster (erste Klammer = Nummer) ', re), ' ', reInfo),
-        h('div', { class: 'lap-help muted' }, 'Standard „(\\d+)\\s*\\|“ nimmt die Zahl direkt vor dem „|“. Führende Nullen sind egal (0013 = 13).')),
+        h('div', { class: 'lap-help muted' }, 'Standard: die erste alleinstehende Zahl im Namen. Passt auf „NI-H FW 0013 | LGH Krähenwinkel“ → 13 und auf Wachen im Aufbau ohne „|“: „NI-H FW 0124 SEH Bilm“ → 124. Führende Nullen sind egal.')),
       h('fieldset', null, h('legend', null, 'Kurznamen und Gruppen'),
         h('div', { class: 'lap-help muted' }, 'Eine Zeile je Name: „Kurzname = Fahrzeugname“. Mit „|“ entsteht eine Gruppe: jedes der Fahrzeuge zählt (z. B. LF-alle = LF 20 | LF 10 | HLF 20). Zeilen mit # sind Kommentare.'),
         al),

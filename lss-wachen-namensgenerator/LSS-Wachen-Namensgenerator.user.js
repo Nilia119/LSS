@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Wachen-Namensgenerator
 // @namespace    lss-wachen-namensgenerator
-// @version      1.0.0
+// @version      1.1.0
 // @description  Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -108,11 +108,12 @@
    * 2) Daten: Wachenliste, Regionen/Kürzel, Schema lesen
    * ------------------------------------------------------------------ */
   // „NI-H FW 0013 | LGH Krähenwinkel“ -> { region, art, nr, kuerzel, ortsteil }
-  const SCHEMA_RE = /^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,6})\s+([A-Za-zÄÖÜäöü0-9-]{1,10})\s+(\d{1,6})\s*\|\s*([A-Za-zÄÖÜäöü]{1,6})(?:\s+(.*?))?\s*$/;
+  // Ohne „|“ („NI-H FW 0124 SEH Bilm“) = Wache noch im Aufbau: gehört trotzdem zum Schema (aufbau: true).
+  const SCHEMA_RE = /^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,6})\s+([A-Za-zÄÖÜäöü0-9-]{1,10})\s+(\d{1,6})(?:\s*(\|)\s*|\s+)([A-Za-zÄÖÜäöü]{1,6})(?:\s+(.*?))?\s*$/;
   function parseName(caption) {
     const m = String(caption || '').replace(/ /g, ' ').match(SCHEMA_RE);
     if (!m) return null;
-    return { region: m[1].toUpperCase(), art: m[2].toUpperCase(), nr: parseInt(m[3], 10), nrText: m[3], kuerzel: m[4].toUpperCase(), ortsteil: (m[5] || '').trim() };
+    return { region: m[1].toUpperCase(), art: m[2].toUpperCase(), nr: parseInt(m[3], 10), nrText: m[3], kuerzel: m[5].toUpperCase(), ortsteil: (m[6] || '').trim(), aufbau: !m[4] };
   }
 
   let CACHE = null;   // { at, buildings } – nur ohne Skriptzentrale
@@ -341,6 +342,8 @@
     const lenOut = h('span');
     const msg = h('div', { class: 'lwn-muted' });
     const applyBtn = h('button', { type: 'button', class: 'btn btn-success btn-xs' }, 'Ins Namensfeld übernehmen');
+    const aufbauCb = h('input', { type: 'checkbox', checked: !!(cur && cur.aufbau) });
+    aufbauCb.addEventListener('change', () => update());
 
     function fillKuerzel() {
       dl.innerHTML = '';
@@ -358,7 +361,8 @@
         h('a', { href: '#', onclick: (e) => { e.preventDefault(); touched.nr = true; nrIn.value = padNr(free); update(); } }, padNr(free)));
       v.kuerzel = kIn.value.trim().toUpperCase();
       v.ortsteil = otIn.value.trim();
-      const name = makeName(v);
+      // Wache im Aufbau (Name ohne „|“): so lassen, bis du das Häkchen herausnimmst
+      const name = aufbauCb.checked ? makeName(v).replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim() : makeName(v);
       prev.textContent = name;
       const n = name.length;
       lenOut.className = n > MAX_LEN ? 'lwn-err' : '';
@@ -406,7 +410,8 @@
         h('label', null, 'Kürzel', kIn, dl), h('label', null, 'Ortsteil', otIn),
         h('button', { type: 'button', class: 'btn btn-default btn-xs', title: 'Wachenliste neu laden (z. B. nach dem Bauen einer Wache)',
           onclick: async () => { holder.innerHTML = ''; CACHE = null; openBar(inp, holder, true); } }, '↻')),
-      h('div', { class: 'lwn-row' }, prev, lenOut, applyBtn),
+      h('div', { class: 'lwn-row' }, prev, lenOut, applyBtn,
+        h('label', { title: 'Name ohne „|“ = Wache noch nicht fertig ausgebaut (z. B. „NI-H FW 0124 SEH Bilm“)', style: { fontWeight: 'normal', marginLeft: '8px' } }, aufbauCb, ' im Aufbau (ohne „|“)')),
       msg);
     update();
   }
@@ -495,7 +500,7 @@
     });
     const dups = Object.values(groups).filter((l) => l.length > 1);
     const link = (b) => h('a', { href: '/buildings/' + b.id, target: '_blank' }, b.caption);
-    body.append(h('p', null, buildings.length + ' Gebäude, ' + (buildings.length - off.length) + ' nach Schema benannt, ' + off.length + ' nicht, ' + dups.length + ' doppelte Nummern.'),
+    body.append(h('p', null, buildings.length + ' Gebäude, ' + (buildings.length - off.length) + ' nach Schema benannt (davon ' + buildings.filter((b) => b.p && b.p.aufbau).length + ' im Aufbau, ohne „|“), ' + off.length + ' nicht, ' + dups.length + ' doppelte Nummern.'),
       h('p', { class: 'muted' }, 'Nur Anzeige. Zum Umbenennen die Wache öffnen und am Namensfeld „Name nach Schema“ benutzen.'));
     body.append(h('fieldset', null, h('legend', null, 'Doppelte Nummern im selben Nummernkreis (' + dups.length + ')'),
       dups.length ? h('table', null, h('tbody', null, dups.map((l) => h('tr', null, h('td', null, l.map((b, i) => [i ? ' · ' : '', link(b)])))))) : h('p', { class: 'muted' }, 'Keine.')));
