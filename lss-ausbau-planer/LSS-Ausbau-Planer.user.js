@@ -17,7 +17,7 @@
 
   /*
    * Wichtig: Dieses Script liest nur. Es ruft /api/buildings und /api/vehicles ab (zwei Abfragen
-   * beim Öffnen bzw. bei „Neu laden“, mit Skriptzentrale aus deren gemeinsamem Zwischenspeicher). Es kauft keine Fahrzeuge oder Erweiterungen, baut nichts aus
+   * beim Öffnen bzw. bei „Neu laden“). Es kauft keine Fahrzeuge oder Erweiterungen, baut nichts aus
    * und verschiebt keine Fahrzeuge. Links führen nur auf die passende Seite im Spiel.
    */
 
@@ -130,8 +130,23 @@
     const ck = text + '\u0001' + (types || []).join(',');
     if (parseCache.has(ck)) return parseCache.get(ck);
     const out = { veh: {}, ext: {}, level: null, bad: [] };
+    // Name auflösen: erst wie geschrieben, dann ohne Klammern („GW-H (Reserve)“ → „GW-H“)
+    const resolve = (name, forceExt) => {
+      if (!forceExt) {
+        const a = aliases()[norm(name)];
+        if (a && a.group) {
+          const ids = [...new Set(a.targets.flatMap((t) => idsOf(t, types) || []))];
+          if (ids.length) { GROUPS[a.name] = ids; return { veh: 'g:' + a.name }; }
+        }
+        const ids = idsOf(name, types);
+        if (ids) return { veh: 'v:' + ids[0] };
+      }
+      const k = norm(name);
+      if ((types || []).some((t) => EXT[t] && EXT[t][k])) return { ext: k };
+      return null;
+    };
     String(text || '').replace(/•/g, ',').split(/[,;\n]+/).forEach((raw) => {
-      let s = raw.replace(/\([^)]*\)/g, ' ').replace(/^\s*Wache\s*\d+\s*:/i, '').trim();
+      let s = raw.replace(/^\s*Wache\s*\d+\s*:/i, '').trim();
       if (!s) return;
       const lv = s.match(/^(?:Ausbau)?stufe\s*(\d+)$|^level\s*(\d+)$/i);
       if (lv) { out.level = Math.max(out.level || 0, Number(lv[1] || lv[2])); return; }
@@ -141,18 +156,11 @@
       let forceExt = false;
       const e = s.match(/^(?:Erw(?:eiterung)?|E)\s*:\s*(.+)$/i);
       if (e) { forceExt = true; s = e[1].trim(); }
-      if (!forceExt) {
-        const a = aliases()[norm(s)];
-        if (a && a.group) {
-          const ids = [...new Set(a.targets.flatMap((t) => idsOf(t, types) || []))];
-          if (ids.length) { GROUPS[a.name] = ids; out.veh['g:' + a.name] = (out.veh['g:' + a.name] || 0) + n; return; }
-        }
-        const ids = idsOf(s, types);
-        if (ids) { const key = 'v:' + ids[0]; out.veh[key] = (out.veh[key] || 0) + n; return; }
-      }
-      const k = norm(s);
-      if ((types || []).some((t) => EXT[t] && EXT[t][k])) { out.ext[k] = (out.ext[k] || 0) + n; return; }
-      out.bad.push(raw.trim());
+      const plain = s.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+      const r = resolve(s, forceExt) || (plain && plain !== s ? resolve(plain, forceExt) : null);
+      if (r && r.veh) out.veh[r.veh] = (out.veh[r.veh] || 0) + n;
+      else if (r && r.ext) out.ext[r.ext] = (out.ext[r.ext] || 0) + n;
+      else out.bad.push(raw.trim());
     });
     parseCache.set(ck, out);
     return out;
@@ -169,11 +177,9 @@
   function loadData(force) {
     if (BUILDINGS && !force) return Promise.resolve();
     if (loading) return loading;
-    // nutzt die gemeinsame Datenbasis der Skriptzentrale, sonst wie bisher fetch
-    const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
-    const o = force === 'hard' ? { force: true } : undefined;
+    const j = (u) => fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status))));
     loadError = '';
-    loading = Promise.all([lssJson('/api/buildings', o), lssJson('/api/vehicles', o)]).then(([bl, vl]) => {
+    loading = Promise.all([j('/api/buildings'), j('/api/vehicles')]).then(([bl, vl]) => {
       BUILDINGS = Array.isArray(bl) ? bl : [];
       VBY = {};
       (Array.isArray(vl) ? vl : []).forEach((v) => { (VBY[v.building_id] = VBY[v.building_id] || []).push(v); });
@@ -528,7 +534,7 @@
         h('header', null,
           h('h3', null, 'Ausbau-Planer ', h('span', { class: 'muted', style: { fontSize: '12px', fontWeight: 'normal' } }, 'v' + VERSION)),
           h('span', { id: 'lap-status', class: 'muted' }),
-          h('button', { class: 'lap-btn', title: 'Wachen und Fahrzeuge neu vom Spiel holen', onclick: () => reload('hard') }, 'Neu laden'),
+          h('button', { class: 'lap-btn', onclick: () => reload() }, 'Neu laden'),
           h('button', { class: 'lap-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
         h('div', { id: 'lap-tabs' },
           [['plan', 'Ausbau'], ['dist', 'Verteilung'], ['rules', 'Regeln'], ['st', 'Ausnahmen'], ['settings', 'Einstellungen']].map(([k, l]) =>
@@ -541,9 +547,10 @@
     document.addEventListener('keydown', onEsc, true);
     if (!S.rules.length) tab = 'rules';
     render();
-    reload(true);   // aus dem Zwischenspeicher der Skriptzentrale, wenn frisch
+    reload(!BUILDINGS);
   }
   function reload(force) {
+    if (force === undefined) force = true;
     const st = document.getElementById('lap-status');
     if (st) st.textContent = 'lädt …';
     loadData(force).then(() => { invalidate(); render(); });
@@ -632,7 +639,7 @@
     list.sort((a, c) => sortDir * cmp(a, c) || String(a.b.caption).localeCompare(String(c.b.caption), 'de'));
     const tot = list.reduce((s, p) => ({ veh: s.veh + p.costVeh, ext: s.ext + p.costExt, lvl: s.lvl + p.costLevel }), { veh: 0, ext: 0, lvl: 0 });
     if (!S.rules.length) body.append(h('p', { class: 'warn', style: { marginTop: '10px' } }, 'Noch keine Regeln. Lege im Reiter „Regeln“ deinen Standard je Wachentyp an (es gibt Vorlagen).'));
-    else if (noSoll.length && !S.showNoPlan) body.append(h('p', { class: 'muted lap-help' }, noSoll.length + ' Wachen haben kein Soll (keine Regel passt oder „nicht planen“). Einblenden mit „Wachen ohne Soll zeigen“.'));
+    else if (noSoll.length && !S.showNoPlan) body.append(h('p', { class: 'muted lap-help' }, (noSoll.length === 1 ? '1 Wache hat' : noSoll.length + ' Wachen haben') + ' kein Soll (keine Regel passt oder „nicht planen“). Einblenden mit „Wachen ohne Soll zeigen“.'));
     const th = (k, l, cls) => h('th', { class: 's ' + (cls || '') + (S.sort === k ? ' sorted' : ''), onclick: () => { if (S.sort === k) sortDir = -sortDir; else { S.sort = k; sortDir = k === 'name' || k === 'nr' ? -1 : -1; } save(); render(); } }, l + (S.sort === k ? (sortDir < 0 ? ' ▼' : ' ▲') : ''));
     const tb = h('tbody');
     for (const p of list) {
