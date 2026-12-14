@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Personal-Übersicht
 // @namespace    lss-personal-uebersicht
-// @version      0.11.1
+// @version      0.12.0
 // @description  Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.11.1';
+  const VERSION = '0.12.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -32,6 +32,7 @@
     wlfFromAB: true,      // WLF-Besatzung braucht die Ausbildungen der Abrollbehälter auf der Wache
     wlfExtra: [],         // diese Ausbildungen braucht jede WLF-Besatzung zusätzlich
     autoPerHour: 0,       // im Hintergrund so viele Wachen pro Stunde aktualisieren (0 = aus)
+    autoAdapt: false,     // Takt aus der Wachenzahl berechnen: jede Wache einmal in maxAgeH Stunden
     stationTargets: {},   // Sollwerte einzelner Wachen: { building_id: { Ausbildung: Anzahl | -1 } }
     prio: [],             // vorgemerkte Wachen: werden bei der automatischen Aktualisierung zuerst geholt
     pauseMs: 350,         // Pause nach jeder Abfrage
@@ -637,7 +638,7 @@
     const hasTarget = staffBuildings().some((b) => b.personal_count_target != null);
     const sums = { staff: 0, edu: 0, gaps: 0, tr: {} };
     const sched = schedCache;
-    const autoOn = S.autoPerHour > 0;
+    const autoOn = autoRate() > 0;
     const prioSet = new Set((S.prio || []).map(String));
     const today = new Date().toDateString();
     const fmtT = (t) => { const dt = new Date(t); const hm = dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -682,7 +683,7 @@
         th('name', 'Wache', 'l name'), th('type', 'Typ', 'l'), th('lst', 'Leitstelle', 'l'),
         th('staff', 'Personal'), hasTarget ? th('target', 'Soll', '', 'Eingestelltes Ziel-Personal der Wache') : null,
         th('edu', 'Im Unterricht', '', 'Personal, das gerade in einer Ausbildung ist'),
-        th('upd', S.autoPerHour > 0 ? 'Nächste' : 'Akt.', 'l', S.autoPerHour > 0 ? 'Uhrzeit der nächsten automatischen Aktualisierung. ↻ = jetzt, 📌 = vormerken' : '↻ = jetzt aktualisieren. Automatische Aktualisierung in den Einstellungen.'),
+        th('upd', autoRate() > 0 ? 'Nächste' : 'Akt.', 'l', autoRate() > 0 ? 'Uhrzeit der nächsten automatischen Aktualisierung. ↻ = jetzt, 📌 = vormerken' : '↻ = jetzt aktualisieren. Automatische Aktualisierung in den Einstellungen.'),
         th('gaps', 'Lücken', '', 'Summe der fehlenden Ausbildungen gegenüber dem Bedarf (Fahrzeuge der Wache und deine Sollwerte)'),
         trs.map((t) => th('tr:' + t.name, t.name, 'tr', t.name + ' (insgesamt ' + t.total + ')')))),
       tbody,
@@ -1012,9 +1013,12 @@
     body.append(
       h('fieldset', null, h('legend', null, 'Abruf'),
         num('parallel', 1, 10, 'Abfragen gleichzeitig', 'Mehr ist schneller, belastet das Spiel aber stärker. 2 bis 4 sind gute Werte.'),
-        num('autoPerHour', 0, 3600, 'Wachen pro Stunde automatisch aktualisieren', '0 = aus, 60 = jede Minute eine Wache. Läuft, solange das Spiel offen ist; vorgemerkte zuerst, dann die am längsten nicht geprüfte.'),
+        (() => { const cb = h('input', { type: 'checkbox', checked: S.autoAdapt, onchange: () => { S.autoAdapt = cb.checked; saveSettings(); render(); } });
+          return h('div', { class: 'row' }, h('label', null, cb, 'Takt an die Wachenzahl anpassen'),
+            h('span', { class: 'muted' }, 'Jede Wache wird einmal innerhalb der unten eingestellten Stunden (veraltet ab) aktualisiert, gleichmäßig verteilt. Neue Wachen erhöhen den Takt von selbst.')); })(),
+        S.autoAdapt ? null : num('autoPerHour', 0, 3600, 'Wachen pro Stunde automatisch aktualisieren', '0 = aus, 60 = jede Minute eine Wache. Läuft, solange das Spiel offen ist; vorgemerkte zuerst, dann die am längsten nicht geprüfte.'),
         (() => {
-          const n = staffBuildings().length, a = S.autoPerHour;
+          const n = staffBuildings().length, a = autoRate();
           if (!a || !n) return null;
           const hrs = n / a;
           return h('p', { class: 'muted' }, 'Ein kompletter Durchlauf über ' + n + ' Wachen dauert bei ' + a + '/h etwa ' + (hrs < 1 ? Math.round(hrs * 60) + ' Minuten' : hrs.toFixed(1).replace('.', ',') + ' Stunden') + '. ' +
@@ -1118,6 +1122,12 @@
   })();
 
   /* ---------- Automatisch im Hintergrund aktualisieren (nur lesen) ---------- */
+  // Wachen pro Stunde: fest eingestellt, oder an die Wachenzahl angepasst (jede Wache einmal in maxAgeH Stunden)
+  function autoRate() {
+    if (!S.autoAdapt) return Math.max(0, Math.min(3600, S.autoPerHour || 0));
+    const n = staffBuildings().length;
+    return n ? Math.max(1, Math.min(3600, Math.ceil(n / Math.max(1, S.maxAgeH)))) : 0;
+  }
   let autoLast = 0;
   // Reihenfolge: erst vorgemerkte Wachen, dann die am längsten nicht geprüften
   function autoOrder() {
@@ -1130,7 +1140,7 @@
   }
   // building_id -> geplanter Zeitpunkt der nächsten automatischen Aktualisierung
   function autoSchedule() {
-    const n = Math.max(0, Math.min(3600, S.autoPerHour || 0));
+    const n = autoRate();
     const out = {};
     if (!n) return out;
     const step = 3600e3 / n;
@@ -1146,7 +1156,7 @@
     render(true);
   }
   setInterval(() => {
-    const n = Math.max(0, Math.min(3600, S.autoPerHour || 0));
+    const n = autoRate();
     if (!n || running || queue.length) return;
     if (Date.now() - autoLast < 3600e3 / n) return;
     autoLast = Date.now();

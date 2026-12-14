@@ -39,14 +39,15 @@
     // Einsatzfenster liegen in einem iframe derselben Seite: dort die Datenbasis der Hauptseite nutzen
     try { if (window.top !== window && window.top.__lssData && window.top.__lssData.get) return window.top.__lssData; } catch (e) { /* fremde Seite */ }
     const MIN = 60 * 1000;
-    // Wie lange Daten als frisch gelten. Alles andere: 1 Minute, nur im Arbeitsspeicher.
+    // Wie lange Daten als frisch gelten. Alles andere: 2 Minuten, nur im Arbeitsspeicher.
     const SOURCES = {
-      '/api/buildings': { name: 'Gebäude', maxAge: 5 * MIN, persist: true },
-      '/api/vehicles': { name: 'Fahrzeuge', maxAge: 5 * MIN, persist: true },
-      '/api/alliance_buildings': { name: 'Verbandsgebäude', maxAge: 30 * MIN, persist: true },
-      '/api/v1/aaos': { name: 'AAO', maxAge: 30 * MIN, persist: true },
+      '/api/buildings': { name: 'Gebäude', maxAge: 15 * MIN, persist: true },
+      '/api/vehicles': { name: 'Fahrzeuge', maxAge: 15 * MIN, persist: true },
+      '/api/alliance_buildings': { name: 'Verbandsgebäude', maxAge: 60 * MIN, persist: true },
+      '/api/v1/aaos': { name: 'AAO', maxAge: 60 * MIN, persist: true },
     };
-    const DEFAULT = { maxAge: 1 * MIN, persist: false };
+    const DEFAULT = { maxAge: 2 * MIN, persist: false };
+    const FORCE_MIN_AGE = 30 * 1000;   // „neu laden“ innerhalb von 30 s nach dem letzten Abruf nutzt die eben geholten Daten
     const mem = {};       // url -> { at, data }
     const pending = {};   // url -> Promise (gleichzeitige Anfragen teilen sich einen Abruf)
     const stats = { net: 0, mem: 0, db: 0 };
@@ -103,7 +104,7 @@
       opts = opts || {};
       const cfg = cfgOf(url);
       const maxAge = opts.maxAge != null ? opts.maxAge : cfg.maxAge;
-      if (opts.force) return load(url, cfg);
+      if (opts.force && !fresh(mem[url], FORCE_MIN_AGE)) return load(url, cfg);
       if (fresh(mem[url], maxAge)) { stats.mem++; return Promise.resolve(mem[url].data); }
       if (pending[url]) return pending[url];
       if (!cfg.persist) return load(url, cfg);

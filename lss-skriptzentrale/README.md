@@ -22,7 +22,7 @@ Die Skriptzentrale selbst klickt nichts im Spiel. Was ein Modul tut, bleibt gena
 
 ## Gemeinsame Datenbasis
 
-Die Skriptzentrale lädt Wachen (`/api/buildings`), Fahrzeuge (`/api/vehicles`), Verbandsgebäude und AAO nur einmal und gibt sie an alle Module weiter. Der Zwischenspeicher liegt im Arbeitsspeicher (Einsatz- und Fahrzeugfenster nutzen den der Hauptseite mit) und in der IndexedDB des Browsers, übersteht also das Neuladen. Wachen und Fahrzeuge gelten 5 Minuten als frisch, Verbandsgebäude und AAO 30 Minuten. Im Reiter **Daten** sieht man den Stand und kann neu laden oder den Speicher leeren.
+Die Skriptzentrale lädt Wachen (`/api/buildings`), Fahrzeuge (`/api/vehicles`), Verbandsgebäude und AAO nur einmal und gibt sie an alle Module weiter. Der Zwischenspeicher liegt im Arbeitsspeicher (Einsatz- und Fahrzeugfenster nutzen den der Hauptseite mit) und in der IndexedDB des Browsers, übersteht also das Neuladen. Wachen und Fahrzeuge gelten 15 Minuten als frisch, Verbandsgebäude und AAO 60 Minuten. Ein erzwungenes Neuladen innerhalb von 30 Sekunden nach dem letzten Abruf nutzt die eben geholten Daten. Im Reiter **Daten** sieht man den Stand und kann neu laden oder den Speicher leeren.
 
 In einem Modul:
 

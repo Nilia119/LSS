@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Sprechwunsch-Assistent
 // @namespace    lss-sprechwunsch-assistent
-// @version      0.2.0
+// @version      0.2.1
 // @description  Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
 
   /*
    * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
@@ -261,13 +261,30 @@
   }
 
   let profile = 'std';
+  const TYPE_MEMO = 'lssSprechwunschAssistent.typen';   // Fahrzeug-ID -> Fahrzeugtyp (nicht Teil der Sicherung)
   async function detectProfile() {
     const id = (location.pathname.match(/^\/vehicles\/(\d+)/) || [])[1];
     let type = null;
-    try {
-      const r = await fetch('/api/vehicles/' + id, { credentials: 'same-origin' });
-      if (r.ok && /json/.test(r.headers.get('content-type') || '')) type = Number((await r.json()).vehicle_type);
-    } catch (e) { type = null; }
+    // Der Fahrzeugtyp ändert sich nie: einmal gemerkt, nie wieder abfragen
+    let memo = {};
+    try { memo = JSON.parse(localStorage.getItem(TYPE_MEMO)) || {}; } catch (e) { memo = {}; }
+    if (memo[id] != null) type = Number(memo[id]);
+    // sonst aus der gemeinsamen Datenbasis der Skriptzentrale (keine eigene Abfrage)
+    if (type == null && window.__lssData) {
+      try { const v = (await window.__lssData.vehicles()).find((x) => String(x.id) === String(id)); if (v) type = Number(v.vehicle_type); } catch (e) { type = null; }
+    }
+    if (type == null) {
+      try {
+        const r = await fetch('/api/vehicles/' + id, { credentials: 'same-origin' });
+        if (r.ok && /json/.test(r.headers.get('content-type') || '')) type = Number((await r.json()).vehicle_type);
+      } catch (e) { type = null; }
+    }
+    if (type != null && !isNaN(type) && memo[id] == null) {
+      const ids = Object.keys(memo);
+      if (ids.length > 5000) ids.slice(0, 1000).forEach((k) => delete memo[k]);
+      memo[id] = type;
+      try { localStorage.setItem(TYPE_MEMO, JSON.stringify(memo)); } catch (e) { /* voll */ }
+    }
     if (type != null && !isNaN(type)) return Object.keys(PROFILE_TYPES).find((k) => PROFILE_TYPES[k].indexOf(type) >= 0) || 'std';
     // Ersatz: Fahrzeugtyp aus dem Fenster lesen
     const txt = Array.from(document.querySelectorAll('h1, a[href^="/fahrzeugfarbe/"], a[href*="vehicle_type"]')).map((e) => e.textContent).join(' ');

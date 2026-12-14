@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612140849
+// @version      1.0.0.202612140910
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-14T08:49:35.254Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-14T09:10:35.582Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612140849';
+  const VERSION = '1.0.0.202612140910';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -2948,11 +2948,11 @@ DLK 23/12 = DLK
   window.__lssAlarmAssistent = { parseHelpPage, parseMissing, resolveMapping, buildPlan, loadSettings, setSettings: (s) => { S = s; }, setAaos: (a) => { AAOS = a; } };
 })();
     } }),
-    /* ===== Modul: Sprechwunsch-Assistent 0.2.0 (lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js) ===== */
-    Object.assign({"id":"sprechwunsch-assistent","name":"Sprechwunsch-Assistent","version":"0.2.0","description":"Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.","storeKeys":["lssSprechwunschAssistent.v1"],"themeKey":"lssSprechwunschAssistent.v1","launchIds":["lsa-nav","lsa-float"],"hook":"__lssSprechwunschAssistent","menuVisible":false,"source":"lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js"}, { run: function () {
+    /* ===== Modul: Sprechwunsch-Assistent 0.2.1 (lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js) ===== */
+    Object.assign({"id":"sprechwunsch-assistent","name":"Sprechwunsch-Assistent","version":"0.2.1","description":"Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.","storeKeys":["lssSprechwunschAssistent.v1"],"themeKey":"lssSprechwunschAssistent.v1","launchIds":["lsa-nav","lsa-float"],"hook":"__lssSprechwunschAssistent","menuVisible":false,"source":"lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
 
   /*
    * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
@@ -3202,13 +3202,30 @@ DLK 23/12 = DLK
   }
 
   let profile = 'std';
+  const TYPE_MEMO = 'lssSprechwunschAssistent.typen';   // Fahrzeug-ID -> Fahrzeugtyp (nicht Teil der Sicherung)
   async function detectProfile() {
     const id = (location.pathname.match(/^\/vehicles\/(\d+)/) || [])[1];
     let type = null;
-    try {
-      const r = await fetch('/api/vehicles/' + id, { credentials: 'same-origin' });
-      if (r.ok && /json/.test(r.headers.get('content-type') || '')) type = Number((await r.json()).vehicle_type);
-    } catch (e) { type = null; }
+    // Der Fahrzeugtyp ändert sich nie: einmal gemerkt, nie wieder abfragen
+    let memo = {};
+    try { memo = JSON.parse(localStorage.getItem(TYPE_MEMO)) || {}; } catch (e) { memo = {}; }
+    if (memo[id] != null) type = Number(memo[id]);
+    // sonst aus der gemeinsamen Datenbasis der Skriptzentrale (keine eigene Abfrage)
+    if (type == null && window.__lssData) {
+      try { const v = (await window.__lssData.vehicles()).find((x) => String(x.id) === String(id)); if (v) type = Number(v.vehicle_type); } catch (e) { type = null; }
+    }
+    if (type == null) {
+      try {
+        const r = await fetch('/api/vehicles/' + id, { credentials: 'same-origin' });
+        if (r.ok && /json/.test(r.headers.get('content-type') || '')) type = Number((await r.json()).vehicle_type);
+      } catch (e) { type = null; }
+    }
+    if (type != null && !isNaN(type) && memo[id] == null) {
+      const ids = Object.keys(memo);
+      if (ids.length > 5000) ids.slice(0, 1000).forEach((k) => delete memo[k]);
+      memo[id] = type;
+      try { localStorage.setItem(TYPE_MEMO, JSON.stringify(memo)); } catch (e) { /* voll */ }
+    }
     if (type != null && !isNaN(type)) return Object.keys(PROFILE_TYPES).find((k) => PROFILE_TYPES[k].indexOf(type) >= 0) || 'std';
     // Ersatz: Fahrzeugtyp aus dem Fenster lesen
     const txt = Array.from(document.querySelectorAll('h1, a[href^="/fahrzeugfarbe/"], a[href*="vehicle_type"]')).map((e) => e.textContent).join(' ');
@@ -3750,11 +3767,11 @@ DLK 23/12 = DLK
   }
 })();
     } }),
-    /* ===== Modul: Personal-Übersicht 0.11.1 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
-    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.11.1","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
+    /* ===== Modul: Personal-Übersicht 0.12.0 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
+    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.12.0","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.11.1';
+  const VERSION = '0.12.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -3775,6 +3792,7 @@ DLK 23/12 = DLK
     wlfFromAB: true,      // WLF-Besatzung braucht die Ausbildungen der Abrollbehälter auf der Wache
     wlfExtra: [],         // diese Ausbildungen braucht jede WLF-Besatzung zusätzlich
     autoPerHour: 0,       // im Hintergrund so viele Wachen pro Stunde aktualisieren (0 = aus)
+    autoAdapt: false,     // Takt aus der Wachenzahl berechnen: jede Wache einmal in maxAgeH Stunden
     stationTargets: {},   // Sollwerte einzelner Wachen: { building_id: { Ausbildung: Anzahl | -1 } }
     prio: [],             // vorgemerkte Wachen: werden bei der automatischen Aktualisierung zuerst geholt
     pauseMs: 350,         // Pause nach jeder Abfrage
@@ -4380,7 +4398,7 @@ DLK 23/12 = DLK
     const hasTarget = staffBuildings().some((b) => b.personal_count_target != null);
     const sums = { staff: 0, edu: 0, gaps: 0, tr: {} };
     const sched = schedCache;
-    const autoOn = S.autoPerHour > 0;
+    const autoOn = autoRate() > 0;
     const prioSet = new Set((S.prio || []).map(String));
     const today = new Date().toDateString();
     const fmtT = (t) => { const dt = new Date(t); const hm = dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -4425,7 +4443,7 @@ DLK 23/12 = DLK
         th('name', 'Wache', 'l name'), th('type', 'Typ', 'l'), th('lst', 'Leitstelle', 'l'),
         th('staff', 'Personal'), hasTarget ? th('target', 'Soll', '', 'Eingestelltes Ziel-Personal der Wache') : null,
         th('edu', 'Im Unterricht', '', 'Personal, das gerade in einer Ausbildung ist'),
-        th('upd', S.autoPerHour > 0 ? 'Nächste' : 'Akt.', 'l', S.autoPerHour > 0 ? 'Uhrzeit der nächsten automatischen Aktualisierung. ↻ = jetzt, 📌 = vormerken' : '↻ = jetzt aktualisieren. Automatische Aktualisierung in den Einstellungen.'),
+        th('upd', autoRate() > 0 ? 'Nächste' : 'Akt.', 'l', autoRate() > 0 ? 'Uhrzeit der nächsten automatischen Aktualisierung. ↻ = jetzt, 📌 = vormerken' : '↻ = jetzt aktualisieren. Automatische Aktualisierung in den Einstellungen.'),
         th('gaps', 'Lücken', '', 'Summe der fehlenden Ausbildungen gegenüber dem Bedarf (Fahrzeuge der Wache und deine Sollwerte)'),
         trs.map((t) => th('tr:' + t.name, t.name, 'tr', t.name + ' (insgesamt ' + t.total + ')')))),
       tbody,
@@ -4755,9 +4773,12 @@ DLK 23/12 = DLK
     body.append(
       h('fieldset', null, h('legend', null, 'Abruf'),
         num('parallel', 1, 10, 'Abfragen gleichzeitig', 'Mehr ist schneller, belastet das Spiel aber stärker. 2 bis 4 sind gute Werte.'),
-        num('autoPerHour', 0, 3600, 'Wachen pro Stunde automatisch aktualisieren', '0 = aus, 60 = jede Minute eine Wache. Läuft, solange das Spiel offen ist; vorgemerkte zuerst, dann die am längsten nicht geprüfte.'),
+        (() => { const cb = h('input', { type: 'checkbox', checked: S.autoAdapt, onchange: () => { S.autoAdapt = cb.checked; saveSettings(); render(); } });
+          return h('div', { class: 'row' }, h('label', null, cb, 'Takt an die Wachenzahl anpassen'),
+            h('span', { class: 'muted' }, 'Jede Wache wird einmal innerhalb der unten eingestellten Stunden (veraltet ab) aktualisiert, gleichmäßig verteilt. Neue Wachen erhöhen den Takt von selbst.')); })(),
+        S.autoAdapt ? null : num('autoPerHour', 0, 3600, 'Wachen pro Stunde automatisch aktualisieren', '0 = aus, 60 = jede Minute eine Wache. Läuft, solange das Spiel offen ist; vorgemerkte zuerst, dann die am längsten nicht geprüfte.'),
         (() => {
-          const n = staffBuildings().length, a = S.autoPerHour;
+          const n = staffBuildings().length, a = autoRate();
           if (!a || !n) return null;
           const hrs = n / a;
           return h('p', { class: 'muted' }, 'Ein kompletter Durchlauf über ' + n + ' Wachen dauert bei ' + a + '/h etwa ' + (hrs < 1 ? Math.round(hrs * 60) + ' Minuten' : hrs.toFixed(1).replace('.', ',') + ' Stunden') + '. ' +
@@ -4861,6 +4882,12 @@ DLK 23/12 = DLK
   })();
 
   /* ---------- Automatisch im Hintergrund aktualisieren (nur lesen) ---------- */
+  // Wachen pro Stunde: fest eingestellt, oder an die Wachenzahl angepasst (jede Wache einmal in maxAgeH Stunden)
+  function autoRate() {
+    if (!S.autoAdapt) return Math.max(0, Math.min(3600, S.autoPerHour || 0));
+    const n = staffBuildings().length;
+    return n ? Math.max(1, Math.min(3600, Math.ceil(n / Math.max(1, S.maxAgeH)))) : 0;
+  }
   let autoLast = 0;
   // Reihenfolge: erst vorgemerkte Wachen, dann die am längsten nicht geprüften
   function autoOrder() {
@@ -4873,7 +4900,7 @@ DLK 23/12 = DLK
   }
   // building_id -> geplanter Zeitpunkt der nächsten automatischen Aktualisierung
   function autoSchedule() {
-    const n = Math.max(0, Math.min(3600, S.autoPerHour || 0));
+    const n = autoRate();
     const out = {};
     if (!n) return out;
     const step = 3600e3 / n;
@@ -4889,7 +4916,7 @@ DLK 23/12 = DLK
     render(true);
   }
   setInterval(() => {
-    const n = Math.max(0, Math.min(3600, S.autoPerHour || 0));
+    const n = autoRate();
     if (!n || running || queue.length) return;
     if (Date.now() - autoLast < 3600e3 / n) return;
     autoLast = Date.now();
@@ -4909,11 +4936,11 @@ DLK 23/12 = DLK
   window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
 })();
     } }),
-    /* ===== Modul: Ausbau-Planer 0.1.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
-    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.1.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
+    /* ===== Modul: Ausbau-Planer 0.1.1 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.1.1","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.1.0';
+  const VERSION = '0.1.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -5079,7 +5106,8 @@ DLK 23/12 = DLK
   function loadData(force) {
     if (BUILDINGS && !force) return Promise.resolve();
     if (loading) return loading;
-    const j = (u) => fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status))));
+    // Gemeinsame Datenbasis der Skriptzentrale nutzen, sonst selbst laden
+    const j = (u) => (window.__lssData ? window.__lssData.get(u, { force }) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
     loadError = '';
     loading = Promise.all([j('/api/buildings'), j('/api/vehicles')]).then(([bl, vl]) => {
       BUILDINGS = Array.isArray(bl) ? bl : [];
@@ -5951,14 +5979,15 @@ DLK 23/12 = DLK
     // Einsatzfenster liegen in einem iframe derselben Seite: dort die Datenbasis der Hauptseite nutzen
     try { if (window.top !== window && window.top.__lssData && window.top.__lssData.get) return window.top.__lssData; } catch (e) { /* fremde Seite */ }
     const MIN = 60 * 1000;
-    // Wie lange Daten als frisch gelten. Alles andere: 1 Minute, nur im Arbeitsspeicher.
+    // Wie lange Daten als frisch gelten. Alles andere: 2 Minuten, nur im Arbeitsspeicher.
     const SOURCES = {
-      '/api/buildings': { name: 'Gebäude', maxAge: 5 * MIN, persist: true },
-      '/api/vehicles': { name: 'Fahrzeuge', maxAge: 5 * MIN, persist: true },
-      '/api/alliance_buildings': { name: 'Verbandsgebäude', maxAge: 30 * MIN, persist: true },
-      '/api/v1/aaos': { name: 'AAO', maxAge: 30 * MIN, persist: true },
+      '/api/buildings': { name: 'Gebäude', maxAge: 15 * MIN, persist: true },
+      '/api/vehicles': { name: 'Fahrzeuge', maxAge: 15 * MIN, persist: true },
+      '/api/alliance_buildings': { name: 'Verbandsgebäude', maxAge: 60 * MIN, persist: true },
+      '/api/v1/aaos': { name: 'AAO', maxAge: 60 * MIN, persist: true },
     };
-    const DEFAULT = { maxAge: 1 * MIN, persist: false };
+    const DEFAULT = { maxAge: 2 * MIN, persist: false };
+    const FORCE_MIN_AGE = 30 * 1000;   // „neu laden“ innerhalb von 30 s nach dem letzten Abruf nutzt die eben geholten Daten
     const mem = {};       // url -> { at, data }
     const pending = {};   // url -> Promise (gleichzeitige Anfragen teilen sich einen Abruf)
     const stats = { net: 0, mem: 0, db: 0 };
@@ -6015,7 +6044,7 @@ DLK 23/12 = DLK
       opts = opts || {};
       const cfg = cfgOf(url);
       const maxAge = opts.maxAge != null ? opts.maxAge : cfg.maxAge;
-      if (opts.force) return load(url, cfg);
+      if (opts.force && !fresh(mem[url], FORCE_MIN_AGE)) return load(url, cfg);
       if (fresh(mem[url], maxAge)) { stats.mem++; return Promise.resolve(mem[url].data); }
       if (pending[url]) return pending[url];
       if (!cfg.persist) return load(url, cfg);
