@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612140832
-// @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Wachen-Namensgenerator. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
+// @version      1.0.0.202612140834
+// @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-14T08:32:37.375Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-14T08:34:28.569Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612140832';
+  const VERSION = '1.0.0.202612140834';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -728,6 +728,8 @@ DLK 23/12 = DLK
       body: body.toString(),
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
+    // Gemeinsame Datenbasis der Skriptzentrale auf den neuen Namen bringen
+    try { if (window.__lssData && window.__lssData.patch) window.__lssData.patch('/api/vehicles', id, (v) => { v.caption = name; }); } catch (e) { /* egal */ }
   }
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -944,9 +946,11 @@ DLK 23/12 = DLK
   let CHECK = null;            // { buildings, vehicles, loadedAt }
   const CHECK_UI = { filter: '', limit: 300, open: { wrong: true, norule: false, dup: true, dupNew: false, exc: false, off: false } };
 
-  async function loadAllVehicles() {
+  // nutzt die gemeinsame Datenbasis der Skriptzentrale, wenn sie läuft, sonst fetch
+  const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : getJson(u));
+  async function loadAllVehicles(force) {
     try {
-      const j = await getJson('/api/vehicles');
+      const j = await lssJson('/api/vehicles', { force: !!force });
       if (Array.isArray(j)) return j;
       if (j && Array.isArray(j.result)) return j.result;
     } catch (e) { /* Ersatz unten */ }
@@ -960,10 +964,11 @@ DLK 23/12 = DLK
     }
     return all;
   }
-  async function loadAll() {
-    const buildings = await getJson('/api/buildings');
-    const vehicles = await loadAllVehicles();
-    return { buildings: Array.isArray(buildings) ? buildings : [], vehicles, loadedAt: new Date() };
+  async function loadAll(force) {
+    const buildings = await lssJson('/api/buildings', { force: !!force });
+    const vehicles = await loadAllVehicles(force);
+    // Kopien: die Objekte der Datenbasis werden von allen Modulen geteilt
+    return { buildings: (Array.isArray(buildings) ? buildings : []).map((b) => Object.assign({}, b)), vehicles: vehicles.map((v) => Object.assign({}, v)), loadedAt: new Date() };
   }
 
   function computeCheck() {
@@ -1017,7 +1022,7 @@ DLK 23/12 = DLK
       if (force || !CHECK) {
         status.textContent = 'Lade Wachen und Fahrzeuge …';
         loadBtn.disabled = true;
-        try { CHECK = await loadAll(); } catch (e) { status.textContent = 'Fehler beim Laden: ' + e.message; loadBtn.disabled = false; return; }
+        try { CHECK = await loadAll(force && !!CHECK); } catch (e) { status.textContent = 'Fehler beim Laden: ' + e.message; loadBtn.disabled = false; return; }
         loadBtn.disabled = false; loadBtn.textContent = 'Neu laden';
       }
       G = computeCheck();
@@ -1037,7 +1042,7 @@ DLK 23/12 = DLK
     function section(key, title, count, content) {
       const fs = h('fieldset', null, h('legend', { style: { cursor: 'pointer' }, onclick: () => { CHECK_UI.open[key] = !CHECK_UI.open[key]; draw(); } },
         (CHECK_UI.open[key] ? '▾ ' : '▸ ') + title + ' (' + count + ')'));
-      if (CHECK_UI.open[key]) fs.append(count ? content() : h('p', { class: 'muted' }, 'Keine.'));
+      if (CHECK_UI.open[key]) fs.append(...[].concat(count ? content() : h('p', { class: 'muted' }, 'Keine.')).flat().filter((x) => x != null));
       return fs;
     }
     function more(n) { return n > CHECK_UI.limit ? h('p', { class: 'muted' }, '… und ' + (n - CHECK_UI.limit) + ' weitere. Mit dem Filter eingrenzen.') : null; }
@@ -1127,7 +1132,7 @@ DLK 23/12 = DLK
       wrap.append(section('off', 'Wachen mit „nicht benennen“', off.length, () => {
         const ws = {};
         off.forEach((x) => { ws[x.building.id] = ws[x.building.id] || { x, n: 0 }; ws[x.building.id].n++; });
-        return h('p', null, Object.values(ws).map((w, i) => [i ? ', ' : '', wLink(w.x), ' (' + w.n + ')']));
+        return h('p', null, Object.values(ws).map((w, i) => [i ? ', ' : '', wLink(w.x), ' (' + w.n + ')']).flat());
       }));
       updateFoot();
     }
@@ -1374,6 +1379,545 @@ DLK 23/12 = DLK
   addLaunchers();
   // Für Tests ohne Spiel
   window.__lssNamensgenerator = { computeVorschlag, computeNames, parseOrte, parseCaption, getSettings: () => S, loadSettings, DEFAULT_ROWS, LSS_TYPES, setSettings: (s) => { S = s; } };
+})();
+    } }),
+    /* ===== Modul: Wachen-Namensgenerator 1.0.0 (lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.0.0","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
+(function () {
+  'use strict';
+
+  /*
+   * Was dieses Script tut:
+   * - Neben jedem Namensfeld für Gebäude (Bauen und Umbenennen) steht ein Knopf „Name nach Schema“.
+   *   Er öffnet eine kleine Leiste mit Region, Art, Nr., Kürzel und Ortsteil. Erst „Ins Namensfeld
+   *   übernehmen“ schreibt den Namen ins Feld. Gebaut oder gespeichert wird weiterhin nur über die
+   *   Knöpfe des Spiels.
+   * - LSSM v4 (Allgemeine Erweiterungen) setzt bei jeder Eingabe maxlength=40 auf das Gebäudenamen-Feld.
+   *   Das Spiel erlaubt inzwischen 150 Zeichen. Dieses Script setzt die Grenze danach wieder auf 150
+   *   und korrigiert den Zähler „(n/40)“. LSSM selbst wird nicht verändert.
+   * - Gelesen wird nur /api/buildings, über die gemeinsame Datenbasis der Skriptzentrale, wenn sie
+   *   läuft (sonst selbst, 2 Minuten zwischengespeichert).
+   */
+
+  const STORE_KEY = 'lssWachenNamen.v1';
+  const NG_STORE = 'lssNamensgenerator.v1';     // Regions-/Kürzelliste des Fahrzeug-Namensgenerators
+  const MAX_LEN = 150;
+  const LSSM_LEN = 40;
+  const NAME_SEL = 'input[name="building[name]"], input[name="building[caption]"]';
+
+  const BUILDING_TYPES = { 0: 'Feuerwache', 1: 'Feuerwehrschule', 2: 'Rettungswache', 3: 'Rettungsschule', 4: 'Krankenhaus',
+    5: 'Rettungshubschrauber-Station', 6: 'Polizeiwache', 7: 'Leitstelle', 8: 'Polizeischule', 9: 'THW', 10: 'THW Bundesschule',
+    11: 'Bereitschaftspolizei', 12: 'Schnelleinsatzgruppe (SEG)', 13: 'Polizeihubschrauberstation', 14: 'Bereitstellungsraum',
+    15: 'Wasserrettung', 16: 'Verbandszellen', 17: 'Polizei-Sondereinheiten', 18: 'Feuerwache (Kleinwache)', 19: 'Polizeiwache (Kleinwache)',
+    20: 'Rettungswache (Kleinwache)', 21: 'Rettungshundestaffel', 22: 'Großer Komplex', 23: 'Kleiner Komplex', 24: 'Reiterstaffel',
+    25: 'Bergrettungswache', 26: 'Seenotrettungswache', 27: 'Schule für Seefahrt und Seenotrettung', 28: 'Hubschrauberstation (Seenotrettung)',
+    29: 'Autobahnpolizei' };
+  // Voreinstellung „Art“ pro Gebäudetyp. Vorrang haben: eigene Einstellung > was in deinen Wachennamen am häufigsten vorkommt > diese Liste.
+  const DEFAULT_ART = { 0: 'FW', 18: 'FW', 1: 'FWS', 2: 'RW', 20: 'RW', 3: 'RDS', 4: 'KH', 5: 'RTH', 6: 'POL', 19: 'POL', 7: 'LST', 8: 'POLS',
+    9: 'THW', 10: 'THWS', 11: 'BEPOL', 12: 'SEG', 13: 'POLH', 14: 'BR', 15: 'WR', 16: 'ZELL', 17: 'SEK', 21: 'RHS', 22: 'KOMPL', 23: 'KOMPL',
+    24: 'REIT', 25: 'BW', 26: 'SRW', 27: 'SEES', 28: 'SAR', 29: 'AP' };
+
+  const DEFAULT_SETTINGS = {
+    theme: 'dark',
+    template: '{region} {art} {nr} | {kuerzel} {ortsteil}',
+    digits: 4,
+    scope: 'art',          // Nummernkreis: 'art' = Region + Art, 'region' = ganze Region, 'all' = alle Wachen
+    mode: 'luecke',        // 'luecke' = erste freie Nr. ab 1, 'max' = höchste vergebene + 1
+    fixMaxLen: true,
+    art: {},               // Gebäudetyp -> eigene Art
+    lastRegion: '',
+  };
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+    const d = clone(DEFAULT_SETTINGS);
+    if (!s || typeof s !== 'object') return d;
+    return Object.assign(d, s, { art: Object.assign({}, s.art || {}) });
+  }
+  function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+  let S = loadSettings();
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    if (attrs) Object.entries(attrs).forEach(([k, v]) => {
+      if (v == null) return;
+      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
+      else if (k === 'value') el.value = v;
+      else el.setAttribute(k, v);
+    });
+    kids.flat(Infinity).forEach((c) => { if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    return el;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 1) 40-Zeichen-Grenze von LSSM wieder auf 150 setzen
+   * ------------------------------------------------------------------ */
+  function fixLen(inp) {
+    if (!S.fixMaxLen || !inp || !inp.matches || !inp.matches(NAME_SEL)) return;
+    const ml = inp.getAttribute('maxlength');
+    if (ml !== null && Number(ml) < MAX_LEN) inp.setAttribute('maxlength', String(MAX_LEN));
+    ['placeholder', 'title'].forEach((a) => {
+      const v = inp.getAttribute(a);
+      if (v && new RegExp('\\b' + LSSM_LEN + '\\b[^\\[\\]]*\\]$').test(v)) inp.setAttribute(a, v.replace(new RegExp('\\b' + LSSM_LEN + '\\b(?=[^\\[\\]]*\\]$)'), String(MAX_LEN)));
+    });
+    // Zähler „(n/40)“, den LSSM hinter das Label schreibt
+    const labels = inp.id ? document.querySelectorAll('label[for="' + inp.id.replace(/"/g, '\\"') + '"] small') : [];
+    labels.forEach((sm) => {
+      const m = sm.textContent.match(new RegExp('^\\((\\d+)/' + LSSM_LEN + '\\)$'));
+      if (!m) return;
+      const n = Number(m[1]);
+      sm.textContent = '(' + n + '/' + MAX_LEN + ')';
+      sm.classList.toggle('text-success', n >= 2 && n <= MAX_LEN);
+      sm.classList.toggle('text-danger', !(n >= 2 && n <= MAX_LEN));
+    });
+  }
+  // Läuft nach LSSMs eigenem input-Handler (der hängt am document, dieser am window)
+  window.addEventListener('input', (e) => fixLen(e.target));
+  window.addEventListener('focusin', (e) => fixLen(e.target));
+
+  /* ------------------------------------------------------------------ *
+   * 2) Daten: Wachenliste, Regionen/Kürzel, Schema lesen
+   * ------------------------------------------------------------------ */
+  // „NI-H FW 0013 | LGH Krähenwinkel“ -> { region, art, nr, kuerzel, ortsteil }
+  const SCHEMA_RE = /^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,6})\s+([A-Za-zÄÖÜäöü0-9-]{1,10})\s+(\d{1,6})\s*\|\s*([A-Za-zÄÖÜäöü]{1,6})(?:\s+(.*?))?\s*$/;
+  function parseName(caption) {
+    const m = String(caption || '').replace(/ /g, ' ').match(SCHEMA_RE);
+    if (!m) return null;
+    return { region: m[1].toUpperCase(), art: m[2].toUpperCase(), nr: parseInt(m[3], 10), nrText: m[3], kuerzel: m[4].toUpperCase(), ortsteil: (m[5] || '').trim() };
+  }
+
+  let CACHE = null;   // { at, buildings } – nur ohne Skriptzentrale
+  async function loadBuildings(force) {
+    let list;
+    if (window.__lssData) list = await window.__lssData.get('/api/buildings', { force: !!force });
+    else {
+      if (!force && CACHE && Date.now() - CACHE.at < 120000) return CACHE.buildings;
+      const res = await fetch('/api/buildings', { credentials: 'same-origin' });
+      if (!res.ok) throw new Error('/api/buildings -> HTTP ' + res.status);
+      list = await res.json();
+    }
+    // Kopien (die Objekte der Datenbasis werden geteilt)
+    const buildings = (Array.isArray(list) ? list : []).map((b) => Object.assign({}, b, { p: parseName(b.caption) }));
+    CACHE = { at: Date.now(), buildings };
+    return buildings;
+  }
+
+  // Regionsliste aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort). Kommentar hinter # = Gemeinde.
+  function orteText() {
+    try {
+      const ng = window.__lssNamensgenerator;
+      if (ng && typeof ng.getSettings === 'function') return ng.getSettings().orte || '';
+    } catch (e) { /* weiter */ }
+    try { const s = JSON.parse(localStorage.getItem(NG_STORE)); if (s && typeof s.orte === 'string') return s.orte; } catch (e) { /* weiter */ }
+    return '';
+  }
+  // -> { 'NI-H': { label: 'Region Hannover', list: [{ k:'LGH', ort:'Hannover-Land', gemeinde:'Langenhagen' }] } }
+  function parseRegions(text) {
+    const out = {};
+    let region = '';
+    String(text || '').split(/\r?\n/).forEach((line) => {
+      const comment = (line.match(/#\s*(.*)$/) || [])[1] || '';
+      const t = line.replace(/#.*$/, '').trim();
+      if (!t) return;
+      const sec = t.match(/^\[\s*([^\]]*)\s*\]$/);
+      if (sec) { region = sec[1].trim().toUpperCase(); out[region] = out[region] || { label: comment.trim(), list: [] }; return; }
+      const m = t.match(/^([^=]+)=(.+)$/);
+      if (!m) return;
+      let key = m[1].trim().toUpperCase();
+      let reg = region;
+      const pre = key.match(/^([^:]+):(.+)$/);
+      if (pre) { reg = pre[1].trim(); key = pre[2].trim(); }
+      if (!reg || key === '*') return;
+      out[reg] = out[reg] || { label: '', list: [] };
+      if (!out[reg].list.some((x) => x.k === key)) out[reg].list.push({ k: key, ort: m[2].trim(), gemeinde: comment.trim() });
+    });
+    return out;
+  }
+  // Regionen aus der Liste plus alles, was in deinen Wachennamen vorkommt
+  function regionsWith(buildings) {
+    const R = parseRegions(orteText());
+    buildings.forEach((b) => {
+      if (!b.p) return;
+      const r = R[b.p.region] = R[b.p.region] || { label: '', list: [], learned: true };
+      if (!r.list.some((x) => x.k === b.p.kuerzel)) r.list.push({ k: b.p.kuerzel, ort: '', gemeinde: '', learned: true });
+    });
+    Object.values(R).forEach((r) => r.list.sort((a, c) => a.k.localeCompare(c.k, 'de')));
+    return R;
+  }
+
+  // Art pro Gebäudetyp: eigene Einstellung > häufigste in deinen Namen > Voreinstellung
+  function learnedArt(buildings) {
+    const cnt = {};
+    buildings.forEach((b) => {
+      if (!b.p) return;
+      const c = cnt[b.building_type] = cnt[b.building_type] || {};
+      c[b.p.art] = (c[b.p.art] || 0) + 1;
+    });
+    const out = {};
+    Object.keys(cnt).forEach((t) => { out[t] = Object.entries(cnt[t]).sort((a, c) => c[1] - a[1])[0][0]; });
+    return out;
+  }
+  function artFor(type, buildings) {
+    if (type == null || type === '') return '';
+    const own = (S.art[type] || '').trim();
+    if (own) return own.toUpperCase();
+    const l = learnedArt(buildings)[type];
+    return l || DEFAULT_ART[type] || '';
+  }
+
+  // Belegte Nummern im gewählten Nummernkreis (ohne die Wache selbst)
+  function taken(buildings, region, art, excludeId) {
+    const map = new Map();
+    buildings.forEach((b) => {
+      if (!b.p || b.id === excludeId) return;
+      if (S.scope !== 'all' && b.p.region !== region) return;
+      if (S.scope === 'art' && b.p.art !== art) return;
+      if (!map.has(b.p.nr)) map.set(b.p.nr, []);
+      map.get(b.p.nr).push(b);
+    });
+    return map;
+  }
+  function nextFree(map) {
+    if (S.mode === 'max') return (map.size ? Math.max(...map.keys()) : 0) + 1;
+    let n = 1;
+    while (map.has(n)) n++;
+    return n;
+  }
+  const padNr = (n) => { const x = parseInt(n, 10); return isNaN(x) ? String(n || '') : String(x).padStart(Math.max(1, Number(S.digits) || 4), '0'); };
+  function makeName(v) {
+    return S.template.replace(/\{(\w+)\}/g, (all, k) => (k === 'nr' ? padNr(v.nr) : v[k] != null ? String(v[k]) : all))
+      .replace(/\s+/g, ' ').replace(/\s*\|\s*$/, '').trim();
+  }
+
+  // nächstgelegene eigene Wache mit Schema-Namen (für neue Wachen: Region und Kürzel vorschlagen)
+  function nearest(buildings, lat, lng, excludeId) {
+    lat = parseFloat(lat); lng = parseFloat(lng);
+    if (isNaN(lat) || isNaN(lng)) return null;
+    let best = null;
+    const k = Math.cos(lat * Math.PI / 180);
+    buildings.forEach((b) => {
+      if (!b.p || b.id === excludeId || b.latitude == null) return;
+      const dy = (b.latitude - lat) * 111.2, dx = (b.longitude - lng) * 111.2 * k;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (!best || d < best.d) best = { b, d };
+    });
+    return best;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 3) Leiste am Namensfeld
+   * ------------------------------------------------------------------ */
+  const CSS = `
+  .lwn-bar{margin:6px 0 8px;padding:8px 10px;border:1px solid #888;border-radius:6px;font-size:12px;line-height:1.5}
+  .lwn-bar .lwn-row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
+  .lwn-bar label{font-weight:normal;margin:0;display:inline-flex;gap:4px;align-items:center}
+  .lwn-bar input,.lwn-bar select{height:24px;padding:1px 4px;font-size:12px;color:#222;background:#fff;border:1px solid #aaa;border-radius:3px}
+  .lwn-bar .lwn-prev{font-family:Consolas,Menlo,monospace;font-size:13px;font-weight:600}
+  .lwn-bar .lwn-muted{opacity:.75}
+  .lwn-bar .lwn-warn{color:#d9822b}
+  .lwn-bar .lwn-err{color:#d9534f}
+  .lwn-bar .lwn-ok{color:#3c9a3c}
+  #lwn-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lwn-box{--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--warn:#f0b44c;--btn:#33383f}
+  #lwn-box.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--warn:#a86200;--btn:#f0f0f0}
+  #lwn-box{background:var(--bg);color:var(--fg);width:min(1000px,96vw);height:min(860px,92vh);border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #lwn-box *{box-sizing:border-box}
+  #lwn-box p,#lwn-box label,#lwn-box span,#lwn-box legend,#lwn-box h3,#lwn-box td,#lwn-box th{color:var(--fg)}
+  #lwn-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #lwn-box header h3{margin:0;font-size:16px;flex:1}
+  #lwn-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  #lwn-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
+  #lwn-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
+  #lwn-body{flex:1;overflow:auto;padding:12px 14px}
+  #lwn-foot{padding:8px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center}
+  .lwn-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:4px 10px;cursor:pointer;color:var(--fg)}
+  .lwn-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  #lwn-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
+  #lwn-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  #lwn-box .muted{color:var(--fg2) !important}
+  #lwn-box .warn{color:var(--warn) !important}
+  #lwn-box .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  #lwn-box input[type=text],#lwn-box input[type=number],#lwn-box select{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #lwn-box table{border-collapse:collapse;width:100%}
+  #lwn-box th,#lwn-box td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;background:transparent}
+  #lwn-box th{background:var(--bg2);position:sticky;top:-12px}
+  #lwn-box a{color:var(--link)}
+  #lwn-box code{background:var(--bg3);padding:0 3px;border-radius:3px}
+  `;
+  function ensureCss() { if (!document.getElementById('lwn-style')) (document.head || document.documentElement).append(h('style', { id: 'lwn-style' }, CSS)); }
+
+  function ctxOf(inp) {
+    const form = inp.form || inp.closest('form');
+    const q = (n) => (form || document).querySelector('[name="building[' + n + ']"]');
+    const act = form ? form.getAttribute('action') || '' : '';
+    const m = act.match(/\/buildings\/(\d+)/) || location.pathname.match(/^\/buildings\/(\d+)/);
+    return { form, typeSel: q('building_type'), lat: q('latitude'), lng: q('longitude'), bid: m ? Number(m[1]) : null };
+  }
+
+  function attach(inp) {
+    if (inp.dataset.lwn) return;
+    inp.dataset.lwn = '1';
+    // Nach Bauen/Umbenennen ist die Gebäudeliste veraltet
+    const form = inp.form || inp.closest('form');
+    if (form) form.addEventListener('submit', () => {
+      CACHE = null;
+      try { if (window.__lssData && window.__lssData.invalidate) window.__lssData.invalidate('/api/buildings'); } catch (e) { /* egal */ }
+    });
+    fixLen(inp);
+    ensureCss();
+    const holder = h('div', { class: 'lwn-holder' });
+    const btn = h('button', { type: 'button', class: 'btn btn-default btn-xs', style: { margin: '4px 0' }, title: 'Namen nach deinem Wachen-Schema vorschlagen' }, 'Name nach Schema');
+    btn.addEventListener('click', () => {
+      if (holder.firstChild) { holder.innerHTML = ''; return; }
+      openBar(inp, holder);
+    });
+    inp.after(h('div', null, btn, holder));
+  }
+
+  async function openBar(inp, holder, force) {
+    const bar = h('div', { class: 'lwn-bar' }, h('span', { class: 'lwn-muted' }, 'Lade deine Wachen …'));
+    holder.append(bar);
+    let buildings;
+    try { buildings = await loadBuildings(!!force); } catch (e) { bar.textContent = 'Wachen konnten nicht geladen werden: ' + e.message; return; }
+    const ctx = ctxOf(inp);
+    const self = ctx.bid ? buildings.find((b) => b.id === ctx.bid) : null;
+    const typeNow = () => (ctx.typeSel && ctx.typeSel.value !== '' ? Number(ctx.typeSel.value) : self ? self.building_type : null);
+    const R = regionsWith(buildings);
+    const cur = parseName(inp.value) || (self && self.p) || null;
+    const near = !self ? nearest(buildings, ctx.lat && ctx.lat.value, ctx.lng && ctx.lng.value, null)
+      : nearest(buildings, self.latitude, self.longitude, self.id);
+    // Region: aktueller Name > nächste Wache > zuletzt benutzt > häufigste
+    const freq = {};
+    buildings.forEach((b) => { if (b.p) freq[b.p.region] = (freq[b.p.region] || 0) + 1; });
+    const topRegion = Object.entries(freq).sort((a, c) => c[1] - a[1]).map((x) => x[0])[0] || '';
+    const v = {
+      region: (cur && cur.region) || (near && near.b.p.region) || S.lastRegion || topRegion,
+      art: '', nr: '', kuerzel: (cur && cur.kuerzel) || (near && near.b.p.kuerzel) || '', ortsteil: (cur && cur.ortsteil) || '',
+    };
+    const touched = { art: false, nr: false, ortsteil: !!v.ortsteil };
+    const gemeinde = (reg, k) => { const e = R[reg] && R[reg].list.find((x) => x.k === k); return e ? e.gemeinde || '' : ''; };
+    if (!v.ortsteil) v.ortsteil = gemeinde(v.region, v.kuerzel);
+
+    bar.innerHTML = '';
+    const regSel = h('select', null, Object.keys(R).sort().map((k) => h('option', { value: k, selected: k === v.region }, k + (R[k].label ? ' – ' + R[k].label : ''))));
+    if (!R[v.region] && v.region) regSel.prepend(h('option', { value: v.region, selected: true }, v.region));
+    const artIn = h('input', { type: 'text', size: 6 });
+    const nrIn = h('input', { type: 'text', size: 6 });
+    const dlId = 'lwn-k-' + Math.random().toString(36).slice(2, 8);
+    const dl = h('datalist', { id: dlId });
+    const kIn = h('input', { type: 'text', size: 6, list: dlId, value: v.kuerzel, placeholder: 'LGH' });
+    const otIn = h('input', { type: 'text', size: 22, value: v.ortsteil, placeholder: 'Ortsteil' });
+    const nrHint = h('span', { class: 'lwn-muted' });
+    const prev = h('span', { class: 'lwn-prev' });
+    const lenOut = h('span');
+    const msg = h('div', { class: 'lwn-muted' });
+    const applyBtn = h('button', { type: 'button', class: 'btn btn-success btn-xs' }, 'Ins Namensfeld übernehmen');
+
+    function fillKuerzel() {
+      dl.innerHTML = '';
+      (R[v.region] ? R[v.region].list : []).forEach((x) => dl.append(h('option', { value: x.k }, x.k + (x.gemeinde ? ' – ' + x.gemeinde : '') + (x.learned ? ' (aus deinen Wachen)' : ''))));
+    }
+    function update() {
+      v.region = regSel.value;
+      if (!touched.art) { v.art = (cur && self && cur.art && !ctx.typeSel) ? cur.art : artFor(typeNow(), buildings); artIn.value = v.art; } else v.art = artIn.value.trim().toUpperCase();
+      const map = taken(buildings, v.region, v.art, ctx.bid);
+      const free = nextFree(map);
+      const keepOwn = cur && self && self.p && cur.region === v.region && cur.art === v.art && !map.has(cur.nr);
+      if (!touched.nr) { v.nr = keepOwn ? cur.nr : free; nrIn.value = padNr(v.nr); } else v.nr = parseInt(nrIn.value, 10);
+      nrHint.textContent = '';
+      nrHint.append(keepOwn ? 'bisherige Nr. behalten, ' : '', 'nächste freie: ',
+        h('a', { href: '#', onclick: (e) => { e.preventDefault(); touched.nr = true; nrIn.value = padNr(free); update(); } }, padNr(free)));
+      v.kuerzel = kIn.value.trim().toUpperCase();
+      v.ortsteil = otIn.value.trim();
+      const name = makeName(v);
+      prev.textContent = name;
+      const n = name.length;
+      lenOut.className = n > MAX_LEN ? 'lwn-err' : '';
+      lenOut.textContent = n + '/' + MAX_LEN + ' Zeichen' + (n > LSSM_LEN && !S.fixMaxLen ? ' (LSSM begrenzt auf 40, Fix in den Einstellungen ist aus)' : '');
+      msg.innerHTML = '';
+      const notes = [];
+      const clash = !isNaN(v.nr) && map.get(v.nr);
+      if (clash) notes.push(h('span', { class: 'lwn-warn' }, 'Nr. ' + padNr(v.nr) + ' ist schon vergeben: ', clash.map((b, i) => [i ? ', ' : '', h('a', { href: '/buildings/' + b.id, target: '_blank' }, b.caption)])));
+      if (!v.art) notes.push(h('span', { class: 'lwn-warn' }, 'Keine Art für diesen Gebäudetyp hinterlegt (Einstellungen).'));
+      if (v.kuerzel && R[v.region] && !R[v.region].list.some((x) => x.k === v.kuerzel)) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel ' + v.kuerzel + ' steht nicht in der Regionsliste ' + v.region + '.'));
+      if (!v.kuerzel) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel fehlt.'));
+      if (near && !self && !cur) notes.push(h('span', null, 'Region und Kürzel von der nächsten eigenen Wache (' + near.d.toFixed(1).replace('.', ',') + ' km): ' + near.b.caption + '.'));
+      if (!Object.keys(parseRegions(orteText())).length) notes.push(h('span', null, 'Keine Regionsliste gefunden. Sie kommt aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort); bis dahin werden nur Kürzel aus deinen Wachennamen angeboten.'));
+      notes.forEach((x, i) => { if (i) msg.append(h('br')); msg.append(x); });
+      applyBtn.disabled = !name || n > MAX_LEN;
+    }
+    regSel.addEventListener('change', () => { S.lastRegion = regSel.value; saveSettings(); fillKuerzel(); if (!touched.nr) touched.nr = false; update(); });
+    artIn.addEventListener('input', () => { touched.art = true; update(); });
+    nrIn.addEventListener('input', () => { touched.nr = true; update(); });
+    kIn.addEventListener('input', () => {
+      const old = gemeinde(v.region, v.kuerzel);
+      if (!touched.ortsteil || otIn.value.trim() === old) { otIn.value = gemeinde(v.region, kIn.value.trim().toUpperCase()); }
+      update();
+    });
+    otIn.addEventListener('input', () => { touched.ortsteil = true; update(); });
+    if (ctx.typeSel) ctx.typeSel.addEventListener('change', () => { if (!touched.art) update(); });
+    applyBtn.addEventListener('click', () => {
+      update();
+      const name = prev.textContent;
+      if (!name) return;
+      fixLen(inp);
+      inp.value = name;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      fixLen(inp);
+      S.lastRegion = v.region; saveSettings();
+      msg.innerHTML = '';
+      msg.append(h('span', { class: 'lwn-ok' }, 'Eingetragen. Gebaut bzw. gespeichert wird erst mit dem Knopf des Spiels.'));
+    });
+
+    fillKuerzel();
+    bar.append(
+      h('div', { class: 'lwn-row' },
+        h('label', null, 'Region', regSel), h('label', null, 'Art', artIn), h('label', null, 'Nr.', nrIn), nrHint,
+        h('label', null, 'Kürzel', kIn, dl), h('label', null, 'Ortsteil', otIn),
+        h('button', { type: 'button', class: 'btn btn-default btn-xs', title: 'Wachenliste neu laden (z. B. nach dem Bauen einer Wache)',
+          onclick: async () => { holder.innerHTML = ''; CACHE = null; openBar(inp, holder, true); } }, '↻')),
+      h('div', { class: 'lwn-row' }, prev, lenOut, applyBtn),
+      msg);
+    update();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 4) Einstellungen und Übersicht (Profil-Menü)
+   * ------------------------------------------------------------------ */
+  let TAB = 'settings';
+  function openUI() {
+    if (document.getElementById('lwn-overlay')) return;
+    ensureCss();
+    const ov = h('div', { id: 'lwn-overlay', onmousedown: (e) => { if (e.target === ov) ov.remove(); } },
+      h('div', { id: 'lwn-box', class: S.theme === 'light' ? 'light' : '' },
+        h('header', null, h('h3', null, 'Wachen-Namensgenerator'), h('button', { class: 'lwn-btn', onclick: () => ov.remove() }, 'Schließen')),
+        h('div', { id: 'lwn-tabs' }), h('div', { id: 'lwn-body' }), h('div', { id: 'lwn-foot' })));
+    document.body.append(ov);
+    render();
+  }
+  function setFoot(...kids) { const f = document.getElementById('lwn-foot'); if (f) { f.innerHTML = ''; f.append(...kids.flat().filter((x) => x != null)); } }
+  function render() {
+    const tabs = document.getElementById('lwn-tabs');
+    if (!tabs) return;
+    tabs.innerHTML = '';
+    [['settings', 'Einstellungen'], ['check', 'Wachen prüfen']].forEach(([id, l]) => tabs.append(h('button', { class: TAB === id ? 'on' : '', onclick: () => { TAB = id; render(); } }, l)));
+    const body = document.getElementById('lwn-body');
+    body.innerHTML = '';
+    setFoot();
+    Promise.resolve((TAB === 'check' ? renderCheck : renderSettings)(body)).catch((e) => body.append(h('p', { class: 'warn' }, 'Fehler: ' + e.message)));
+  }
+
+  async function renderSettings(body) {
+    const t = clone(S);
+    const field = (label, ...input) => h('div', { class: 'row' }, h('label', { style: { minWidth: '190px' } }, label), ...input);
+    body.append(h('fieldset', null, h('legend', null, 'Schema'),
+      field('Vorlage', h('input', { type: 'text', size: 50, value: t.template, oninput: (e) => { t.template = e.target.value; } })),
+      h('p', { class: 'muted' }, 'Platzhalter: {region} {art} {nr} {kuerzel} {ortsteil}. Erkannt werden bestehende Namen in der Form „REGION ART NR | KÜRZEL Ortsteil“, z. B. „NI-H FW 0013 | LGH Krähenwinkel“.'),
+      field('Stellen der Nr.', h('input', { type: 'number', min: 1, max: 6, value: t.digits, oninput: (e) => { t.digits = Number(e.target.value) || 4; } })),
+      field('Nummernkreis', h('select', { onchange: (e) => { t.scope = e.target.value; } },
+        [['art', 'pro Region und Art (FW und RW zählen getrennt)'], ['region', 'pro Region (alle Arten zusammen)'], ['all', 'über alle Wachen']].map(([v, l]) => h('option', { value: v, selected: t.scope === v }, l)))),
+      field('Nächste freie Nr.', h('select', { onchange: (e) => { t.mode = e.target.value; } },
+        [['luecke', 'erste Lücke ab 1'], ['max', 'höchste vergebene + 1']].map(([v, l]) => h('option', { value: v, selected: t.mode === v }, l)))),
+      field('Zeichengrenze', h('label', null, h('input', { type: 'checkbox', checked: t.fixMaxLen, onchange: (e) => { t.fixMaxLen = e.target.checked; } }),
+        ' LSSM-Grenze von 40 Zeichen für Gebäudenamen auf 150 anheben')),
+      field('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } }, [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: t.theme === v }, l))))));
+
+    const artBox = h('fieldset', null, h('legend', null, 'Art pro Gebäudetyp'), h('p', { class: 'muted' }, 'Lade deine Wachen …'));
+    body.append(artBox);
+    const R = parseRegions(orteText());
+    body.append(h('fieldset', null, h('legend', null, 'Regionen und Kürzel'),
+      h('p', null, Object.keys(R).length
+        ? Object.keys(R).length + ' Regionen aus dem Fahrzeug-Namensgenerator: ' + Object.keys(R).map((k) => k + ' (' + R[k].list.length + ' Kürzel)').join(', ') + '.'
+        : 'Keine Regionsliste gefunden.'),
+      h('p', { class: 'muted' }, 'Die Liste pflegst du im Fahrzeug-Namensgenerator unter Einstellungen → Region / Kürzel → Ort. Der Text hinter # (z. B. „# Langenhagen“) wird hier als Gemeinde angezeigt und als Ortsteil vorgeschlagen.')));
+    setFoot(h('button', { class: 'lwn-btn primary', onclick: () => {
+      Object.keys(t.art).forEach((k) => { t.art[k] = String(t.art[k] || '').trim().toUpperCase(); if (!t.art[k]) delete t.art[k]; });
+      S = Object.assign(S, t); saveSettings();
+      const box = document.getElementById('lwn-box'); if (box) box.classList.toggle('light', S.theme === 'light');
+      setFoot(h('span', null, 'Gespeichert.'));
+    } }, 'Speichern'));
+
+    let buildings = [];
+    try { buildings = await loadBuildings(false); } catch (e) { /* ohne Wachen geht es auch */ }
+    const learned = learnedArt(buildings);
+    const tb = h('tbody');
+    Object.keys(BUILDING_TYPES).forEach((id) => {
+      tb.append(h('tr', null, h('td', null, BUILDING_TYPES[id] + ' (' + id + ')'), h('td', { class: 'muted' }, DEFAULT_ART[id] || '–'),
+        h('td', { class: 'muted' }, learned[id] || '–'),
+        h('td', null, h('input', { type: 'text', size: 8, value: t.art[id] || '', placeholder: learned[id] || DEFAULT_ART[id] || '', oninput: (e) => { t.art[id] = e.target.value; } }))));
+    });
+    artBox.innerHTML = '';
+    artBox.append(h('legend', null, 'Art pro Gebäudetyp'),
+      h('p', { class: 'muted' }, 'Leer = automatisch: was in deinen Wachennamen dieses Typs am häufigsten steht, sonst die Voreinstellung.'),
+      h('table', null, h('thead', null, h('tr', null, h('th', null, 'Gebäudetyp'), h('th', null, 'Voreinstellung'), h('th', null, 'aus deinen Namen'), h('th', null, 'Eigene'))), tb));
+  }
+
+  async function renderCheck(body) {
+    body.append(h('p', { class: 'muted' }, 'Lade deine Wachen …'));
+    const buildings = await loadBuildings(true);
+    body.innerHTML = '';
+    const off = buildings.filter((b) => !b.p).sort((a, c) => a.building_type - c.building_type || String(a.caption).localeCompare(String(c.caption), 'de'));
+    const groups = {};
+    buildings.forEach((b) => {
+      if (!b.p) return;
+      const key = (S.scope === 'all' ? '' : b.p.region) + '|' + (S.scope === 'art' ? b.p.art : '') + '|' + b.p.nr;
+      (groups[key] = groups[key] || []).push(b);
+    });
+    const dups = Object.values(groups).filter((l) => l.length > 1);
+    const link = (b) => h('a', { href: '/buildings/' + b.id, target: '_blank' }, b.caption);
+    body.append(h('p', null, buildings.length + ' Gebäude, ' + (buildings.length - off.length) + ' nach Schema benannt, ' + off.length + ' nicht, ' + dups.length + ' doppelte Nummern.'),
+      h('p', { class: 'muted' }, 'Nur Anzeige. Zum Umbenennen die Wache öffnen und am Namensfeld „Name nach Schema“ benutzen.'));
+    body.append(h('fieldset', null, h('legend', null, 'Doppelte Nummern im selben Nummernkreis (' + dups.length + ')'),
+      dups.length ? h('table', null, h('tbody', null, dups.map((l) => h('tr', null, h('td', null, l.map((b, i) => [i ? ' · ' : '', link(b)])))))) : h('p', { class: 'muted' }, 'Keine.')));
+    const tb = h('tbody');
+    off.forEach((b) => tb.append(h('tr', null, h('td', { class: 'muted' }, BUILDING_TYPES[b.building_type] || ('Typ ' + b.building_type)), h('td', null, link(b)))));
+    body.append(h('fieldset', null, h('legend', null, 'Nicht nach Schema benannt (' + off.length + ')'),
+      off.length ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Gebäudetyp'), h('th', null, 'Name'))), tb) : h('p', { class: 'muted' }, 'Keine.')));
+  }
+
+  // Eintrag im Profil-Menü direkt unter „Erweiterungs-Manager“
+  function addProfileEntry(tries) {
+    tries = tries || 0;
+    if (document.getElementById('lwn-nav')) return;
+    const item = () => h('li', { id: 'lwn-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
+        h('span', { class: 'glyphicon glyphicon-home', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        'Wachen-Namensgenerator (Einstellungen)'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const ext = links.find((a) => /Erweiterungs-Manager/i.test(a.textContent));
+    if (ext && ext.closest('li')) { ext.closest('li').after(item()); return; }
+    if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
+    if (!document.getElementById('lwn-float')) {
+      document.body.append(h('button', { id: 'lwn-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '34px', zIndex: 9999 }, onclick: () => openUI() }, 'Wachen-Namen'));
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Start: Namensfelder finden (Bauen-Formular wird nachgeladen) und LSSM-Grenze beobachten
+   * ------------------------------------------------------------------ */
+  function scan() { document.querySelectorAll(NAME_SEL).forEach(attach); }
+  let scanTimer = null;
+  const obs = new MutationObserver((records) => {
+    let added = false;
+    for (const r of records) {
+      if (r.type === 'attributes') fixLen(r.target);
+      else if (r.addedNodes.length) added = true;
+    }
+    if (added && !scanTimer) scanTimer = setTimeout(() => { scanTimer = null; scan(); }, 250);
+  });
+  obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['maxlength', 'placeholder', 'title'] });
+  scan();
+  if (window.top === window) addProfileEntry();
+
+  // Für Tests ohne Spiel
+  window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
 })();
     } }),
     /* ===== Modul: Alarm-Assistent 1.4.1 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
@@ -4315,531 +4859,1014 @@ DLK 23/12 = DLK
   window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
 })();
     } }),
-    /* ===== Modul: Wachen-Namensgenerator 1.0.0 (lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.0.0","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1","lssNamensgenerator.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
+    /* ===== Modul: Ausbau-Planer 0.1.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.1.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
+  const VERSION = '0.1.0';
+  // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
+  const LSZ_MENU_VISIBLE = true;
 
   /*
-   * Was dieses Script tut:
-   * - Neben jedem Namensfeld für Gebäude (Bauen und Umbenennen) steht ein Knopf „Name nach Schema“.
-   *   Er öffnet eine kleine Leiste mit Region, Art, Nr., Kürzel und Ortsteil. Erst „Ins Namensfeld
-   *   übernehmen“ schreibt den Namen ins Feld. Gebaut oder gespeichert wird weiterhin nur über die
-   *   Knöpfe des Spiels.
-   * - LSSM v4 (Allgemeine Erweiterungen) setzt bei jeder Eingabe maxlength=40 auf das Gebäudenamen-Feld.
-   *   Das Spiel erlaubt inzwischen 150 Zeichen. Dieses Script setzt die Grenze danach wieder auf 150
-   *   und korrigiert den Zähler „(n/40)“. LSSM selbst wird nicht verändert.
-   * - Gelesen wird nur /api/buildings (einmal beim Öffnen, danach 2 Minuten zwischengespeichert).
+   * Wichtig: Dieses Script liest nur. Es ruft /api/buildings und /api/vehicles ab (zwei Abfragen
+   * beim Öffnen bzw. bei „Neu laden“, mit Skriptzentrale aus deren gemeinsamem Zwischenspeicher). Es kauft keine Fahrzeuge oder Erweiterungen, baut nichts aus
+   * und verschiebt keine Fahrzeuge. Links führen nur auf die passende Seite im Spiel.
    */
 
-  const STORE_KEY = 'lssWachenNamen.v1';
-  const NG_KEY = 'lssNamensgenerator.v1';     // Regions-/Kürzelliste des Fahrzeug-Namensgenerators
-  const MAX_LEN = 150;
-  const LSSM_LEN = 40;
-  const NAME_SEL = 'input[name="building[name]"], input[name="building[caption]"]';
+  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
 
-  const BUILDING_TYPES = { 0: 'Feuerwache', 1: 'Feuerwehrschule', 2: 'Rettungswache', 3: 'Rettungsschule', 4: 'Krankenhaus',
-    5: 'Rettungshubschrauber-Station', 6: 'Polizeiwache', 7: 'Leitstelle', 8: 'Polizeischule', 9: 'THW', 10: 'THW Bundesschule',
-    11: 'Bereitschaftspolizei', 12: 'Schnelleinsatzgruppe (SEG)', 13: 'Polizeihubschrauberstation', 14: 'Bereitstellungsraum',
-    15: 'Wasserrettung', 16: 'Verbandszellen', 17: 'Polizei-Sondereinheiten', 18: 'Feuerwache (Kleinwache)', 19: 'Polizeiwache (Kleinwache)',
-    20: 'Rettungswache (Kleinwache)', 21: 'Rettungshundestaffel', 22: 'Großer Komplex', 23: 'Kleiner Komplex', 24: 'Reiterstaffel',
-    25: 'Bergrettungswache', 26: 'Seenotrettungswache', 27: 'Schule für Seefahrt und Seenotrettung', 28: 'Hubschrauberstation (Seenotrettung)',
-    29: 'Autobahnpolizei' };
-  // Voreinstellung „Art“ pro Gebäudetyp. Vorrang haben: eigene Einstellung > was in deinen Wachennamen am häufigsten vorkommt > diese Liste.
-  const DEFAULT_ART = { 0: 'FW', 18: 'FW', 1: 'FWS', 2: 'RW', 20: 'RW', 3: 'RDS', 4: 'KH', 5: 'RTH', 6: 'POL', 19: 'POL', 7: 'LST', 8: 'POLS',
-    9: 'THW', 10: 'THWS', 11: 'BEPOL', 12: 'SEG', 13: 'POLH', 14: 'BR', 15: 'WR', 16: 'ZELL', 17: 'SEK', 21: 'RHS', 22: 'KOMPL', 23: 'KOMPL',
-    24: 'REIT', 25: 'BW', 26: 'SRW', 27: 'SEES', 28: 'SAR', 29: 'AP' };
-
-  const DEFAULT_SETTINGS = {
+  const STORE_KEY = 'lssAusbauPlaner.v1';
+  const DEFAULTS = {
     theme: 'dark',
-    template: '{region} {art} {nr} | {kuerzel} {ortsteil}',
-    digits: 4,
-    scope: 'art',          // Nummernkreis: 'art' = Region + Art, 'region' = ganze Region, 'all' = alle Wachen
-    mode: 'luecke',        // 'luecke' = erste freie Nr. ab 1, 'max' = höchste vergebene + 1
-    fixMaxLen: true,
-    art: {},               // Gebäudetyp -> eigene Art
-    lastRegion: '',
+    numRe: '(\\d+)\\s*\\|',   // Wachennummer: erste Klammer dieses Musters im Wachennamen
+    numFrom: 'name',          // 'name' = aus dem Namen, 'order' = Reihenfolge (Gebäude-ID) je Wachentyp
+    autoLevel: true,          // fehlende Ausbaustufen aus den Stellplätzen ableiten
+    aliases: [
+      'HLF = HLF 20', 'LF = LF 20', 'DLK = DLK 23', 'DLK 23/12 = DLK 23', 'FWK = FwK',
+      'GW-G = GW-Gefahrgut', 'GW-Mess = GW-Messtechnik', 'GW-H = GW-Höhenrettung', 'GW-Atemschutz = GW-A',
+      'GW-L = GW-L2', 'L2 = GW-L2', 'AB-A = AB-Atemschutz', 'AB-G = AB-Gefahrgut', 'AB-Dekon = AB-Dekon-P',
+      'AB-ELW = AB-Einsatzleitung', 'AB-SLM = AB-Sonderlöschmittel', 'Anh-S = Anh Schlauch', 'SW = SW 2000',
+      'TeSi = GW-TeSi', 'Bt = GW-Bt', 'ELW-SEG = ELW 1 (SEG)', 'KTW-B = KTW Typ B',
+      '# Gruppe: jeder der Typen zählt, z. B.:', '# LF-alle = LF 20 | LF 10 | HLF 20 | HLF 10',
+    ].join('\n'),
+    noSurplus: '',            // diese Fahrzeuge nie als überzählig zeigen (Liste wie im Soll)
+    rules: [],                // siehe newRule()
+    st: {},                   // Ausnahmen je Wache: { id: { mode: 'auto'|'own'|'skip', on: [], off: [], text: '', note: '' } }
+    typeFilter: '',
+    onlyGaps: true,
+    showNoPlan: false,
+    sort: 'cost',
   };
-  function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function loadSettings() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
-    const d = clone(DEFAULT_SETTINGS);
-    if (!s || typeof s !== 'object') return d;
-    return Object.assign(d, s, { art: Object.assign({}, s.art || {}) });
+    s = Object.assign({}, DEFAULTS, s || {});
+    if (!Array.isArray(s.rules)) s.rules = [];
+    if (!s.st || typeof s.st !== 'object') s.st = {};
+    return s;
   }
-  function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   let S = loadSettings();
+  function save() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
 
+  /*
+   * Spieldaten (Quelle: LSS-Manager V.4, de_DE, Stand Dezember 2026)
+   * Fahrzeuge: id: [Name, Credits, [Gebäudetypen]]
+   * Gebäude:   id: [Name, Start-Stellplätze (-1 = keine), max. Stufe, [Preis je Stufe], [[Erweiterung, Credits, Stellplätze, Anzahl]]]
+   */
+  const VEH = {"0":["LF 20",5000,[0,18]],"1":["LF 10",5000,[0,18]],"2":["DLK 23",10000,[0,18]],"3":["ELW 1",10000,[0,18]],"4":["RW",12180,[0,18]],"5":["GW-A",11680,[0,18]],"6":["LF 8/6",5000,[0,18]],"7":["LF 20/16",5000,[0,18]],"8":["LF 10/6",5000,[0,18]],"9":["LF 16-TS",5000,[0,18]],"10":["GW-Öl",12000,[0,18]],"11":["GW-L2-Wasser",17300,[0,18]],"12":["GW-Messtechnik",18300,[0,18]],"13":["SW 1000",17300,[0,18]],"14":["SW 2000",17300,[0,18]],"15":["SW 2000-Tr",17300,[0,18]],"16":["SW-Kats",17300,[0,18]],"17":["TLF 2000",5000,[0,18]],"18":["TLF 3000",5000,[0,18]],"19":["TLF 8/8",5000,[0,18]],"20":["TLF 8/18",5000,[0,18]],"21":["TLF 16/24-Tr",5000,[0,18]],"22":["TLF 16/25",5000,[0,18]],"23":["TLF 16/45",5000,[0,18]],"24":["TLF 20/40",5000,[0,18]],"25":["TLF 20/40-SL",5000,[0,18]],"26":["TLF 16",5000,[0,18]],"27":["GW-Gefahrgut",19200,[0,18]],"28":["RTW",5000,[0,18,2,12,20,25]],"29":["NEF",20000,[0,18,2,20,25]],"30":["HLF 20",20000,[0,18]],"31":["RTH",300000,[5]],"32":["FuStW",5000,[6,19]],"33":["GW-Höhenrettung",19500,[0,18]],"34":["ELW 2",25500,[0,18]],"35":["leBefKw",10000,[11]],"36":["MTW",2500,[0,18]],"37":["TSF-W",5000,[0,18]],"38":["KTW",5000,[0,2,18,20,25]],"39":["GKW",13000,[9]],"40":["MTW-TZ",2500,[9]],"41":["MzGW (FGr N)",15000,[9]],"42":["LKW K 9",15000,[9]],"43":["BRmG R",15000,[9]],"44":["Anh DLE",10000,[9]],"45":["MLW 5",2500,[9]],"46":["WLF",5000,[0,18]],"47":["AB-Rüst",6000,[0,18]],"48":["AB-Atemschutz",6000,[0,18]],"49":["AB-Öl",6000,[0,18]],"50":["GruKw",10000,[11]],"51":["FüKW (Polizei)",17500,[11,17]],"52":["GefKw",13000,[6,11]],"53":["Dekon-P",23100,[0,18]],"54":["AB-Dekon-P",6000,[0,18]],"55":["KdoW-LNA",20000,[2,20]],"56":["KdoW-OrgL",20000,[2,20]],"57":["FwK",30000,[0,18]],"58":["KTW Typ B",5000,[12]],"59":["ELW 1 (SEG)",5000,[12]],"60":["GW-San",10000,[12]],"61":["Polizeihubschrauber",300000,[13]],"62":["AB-Schlauch",6000,[0,18]],"63":["GW-Taucher",10000,[0,12,15,18]],"64":["GW-Wasserrettung",10000,[0,12,15,18]],"65":["LKW 7 Lkr 19 tm",15000,[9]],"66":["Anh MzB",6000,[9]],"67":["Anh SchlB",6000,[9]],"68":["Anh MzAB",6000,[9]],"69":["Tauchkraftwagen",10000,[9]],"70":["MZB",6000,[0,12,15,18]],"71":["AB-MZB",6000,[0,18]],"72":["WaWe 10",32000,[11]],"73":["GRTW",25000,[0,2,18,20,25]],"74":["NAW",25000,[0,2,18,20,25]],"75":["FLF",80000,[0,18]],"76":["Rettungstreppe",20000,[0,18]],"77":["AB-Gefahrgut",6000,[0,18]],"78":["AB-Einsatzleitung",6000,[0,18]],"79":["SEK - ZF",10000,[11,17]],"80":["SEK - MTF",10000,[11,17]],"81":["MEK - ZF",10000,[11,17]],"82":["MEK - MTF",10000,[11,17]],"83":["GW-Werkfeuerwehr",15000,[0,18]],"84":["ULF mit Löscharm",20000,[0,18]],"85":["TM 50",20000,[0,18]],"86":["Turbolöscher",12500,[0,18]],"87":["TLF 4000",5000,[0,18]],"88":["KLF",5000,[0,18]],"89":["MLF",5000,[0,18]],"90":["HLF 10",20000,[0,18]],"91":["Rettungshundefahrzeug",25000,[12,21]],"92":["Anh Hund",6000,[9]],"93":["MTW-O",19000,[9]],"94":["DHuFüKW",15000,[6,11,17,19]],"95":["Polizeimotorrad",3000,[6,19]],"96":["Außenlastbehälter (allgemein)",50000,[13]],"97":["ITW",30000,[0,2,18,20,25]],"98":["Zivilstreifenwagen",5000,[6,19]],"100":["MLW 4",15000,[9]],"101":["Anh SwPu",15000,[9]],"102":["Anh 7",15000,[9]],"103":["FuStW (DGL)",25000,[6,19]],"104":["GW-L1",8000,[0,18]],"105":["GW-L2",12000,[0,18]],"106":["MTF-L",4000,[0,18]],"107":["LF-L",9000,[0,18]],"108":["AB-L",7000,[0,18]],"109":["MzGW SB",15000,[9]],"110":["NEA50",10000,[9]],"111":["NEA50",10000,[0,18]],"112":["NEA200",50000,[9]],"113":["NEA200",50000,[0]],"114":["GW-Lüfter",25000,[0,18]],"115":["Anh Lüfter",10000,[0,18]],"116":["AB-Lüfter",7000,[0,18]],"117":["AB-Tank",4000,[0,18]],"118":["Kleintankwagen",10000,[0,18]],"119":["AB-Lösch",8000,[0,18]],"120":["Tankwagen",15000,[0,18]],"121":["GTLF",10000,[0,18]],"122":["LKW 7 Lbw (FGr E)",15000,[9]],"123":["LKW 7 Lbw (FGr WP)",15000,[9]],"124":["MTW-OV",15000,[9]],"125":["MTW-Tr UL",10000,[9]],"126":["MTF Drohne",10000,[0,18]],"127":["GW-UAS",10000,[12]],"128":["ELW Drohne",20000,[0,18]],"129":["ELW 2 Drohne",35000,[0,18]],"130":["GW-Bt",35000,[12]],"131":["Bt-Kombi",25000,[12]],"132":["FKH",20000,[12]],"133":["Bt LKW",15000,[12]],"134":["Pferdetransporter klein",20000,[11,24]],"135":["Pferdetransporter groß",120000,[11,24]],"136":["Anh Pferdetransport",15000,[11,24]],"137":["Zugfahrzeug Pferdetransport",5000,[11,24]],"138":["GW-Verpflegung",20000,[0,18]],"139":["GW-Küche",35000,[0,18]],"140":["MTW-Verpflegung",15000,[0,18]],"141":["FKH",10000,[0,18]],"142":["AB-Küche",7000,[0,18]],"143":["Anh Schlauch",5000,[0,18]],"144":["FüKW (THW)",15000,[9]],"145":["FüKomKW",25000,[9]],"146":["Anh FüLa",10000,[9]],"147":["FmKW",20000,[9]],"148":["MTW-FGr K",20000,[9]],"149":["GW-Bergrettung (NEF)",25000,[25]],"150":["GW-Bergrettung",15000,[25]],"151":["ELW Bergrettung",25000,[25]],"152":["ATV",5000,[25]],"153":["Hundestaffel (Bergrettung)",25000,[25]],"154":["Schneefahrzeug",10000,[25]],"155":["Anh Höhenrettung (Bergrettung)",10000,[25]],"156":["Polizeihubschrauber mit verbauter Winde",400000,[13]],"157":["RTH Winde",400000,[5]],"158":["GW-Höhenrettung (Bergrettung)",25000,[25]],"159":["Seenotrettungskreuzer",75000,[26]],"160":["Seenotrettungsboot",50000,[26]],"161":["Hubschrauber (Seenotrettung)",400000,[28]],"162":["RW-Schiene",18500,[0,18]],"163":["HLF Schiene",30000,[0,18]],"164":["AB-Schiene",7000,[0,18]],"165":["LauKw",32000,[11]],"166":["PTLF 4000",10000,[0,18]],"167":["SLF",10000,[0,18]],"168":["Anh Sonderlöschmittel",5000,[0,18]],"169":["AB-Sonderlöschmittel",6000,[0,18]],"170":["AB-Wasser/Schaum",6000,[0,18]],"171":["GW-TeSi",35000,[12]],"172":["LKW Technik (Notstrom)",30000,[12]],"173":["MTW-TeSi",20000,[12]],"174":["Anh TeSi",10000,[12]],"175":["Anh NEA 50",10000,[12]],"176":["LKW 7 Lbw (FGr Log-V)",15000,[9]],"177":["MTW-FGr Log-V",2500,[9]],"178":["Anh 12 Lbw (FGr Log-V)",5000,[9]],"179":["AB-NEA50",5000,[0,18]],"180":["AB-NEA200",8000,[0]],"181":["MzGW (FGr BrB)",15000,[9]],"182":["Mobilkran",30000,[9]],"183":["Anh Plattform (FGr BrB)",6000,[9]],"184":["FuStW (AP)",12500,[6,19,29]],"185":["GW-Tierrettung",15000,[0,18]],"186":["Anh Tierrettung",6500,[0,18]],"187":["TLF 3000 W",5000,[0,18]],"188":["TLF 5000 W",5000,[0,18]],"189":["GTLF 10000 W",10000,[0,18]],"190":["GW-Waldbrand",20000,[0,18]],"191":["Anh Waldbrand",15000,[0,18]],"192":["AB-Waldbrand",6000,[0,18]],"193":["ITH",400000,[5]]};
+  const BLD = {"0":["Feuerwache",1,19,[10000,50000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000],[["Rettungsdienst",100000,0,1],["Abrollbehälter-Stellplatz",100000,1,5],["Wasserrettung",400000,0,1],["Abrollbehälter-Stellplatz",100000,1,1],["Flughafenfeuerwehr",300000,0,1],["Großwache",1000000,10,1],["Abrollbehälter-Stellplatz",100000,1,3],["Werkfeuerwehr",100000,0,1],["Netzersatzanlage 50",100000,0,1],["Netzersatzanlage 200",200000,2,1],["Großlüfter",75000,0,1],["Abrollbehälter-Stellplatz",100000,1,1],["Drohneneinheit",150000,1,1],["Verpflegungsdienst",200000,2,1],["Anhänger-Stellplatz",75000,1,5],["Bahnrettung",150000,1,1],["Abrollbehälter-Stellplatz",150000,1,3],["Tierrettung",100000,1,1],["Wald- und Vegetationsbrandbekämpfung",200000,4,1]]],"1":["Feuerwehrschule",-1,0,[],[["Weiterer Klassenraum",400000,0,3]]],"2":["Rettungswache",1,14,[10000,50000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000],[["Großwache",1000000,10,1]]],"3":["Rettungsschule",-1,0,[],[["Weiterer Klassenraum",400000,0,3]]],"4":["Krankenhaus",-1,20,[19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000],[["Allgemeine Innere",10000,0,1],["Allgemeine Chirurgie",10000,0,1],["Gynäkologie",70000,0,1],["Urologie",70000,0,1],["Unfallchirurgie",70000,0,1],["Neurologie",70000,0,1],["Neurochirurgie",70000,0,1],["Kardiologie",70000,0,1],["Kardiochirurgie",70000,0,1],["Großkrankenhaus",200000,0,1]]],"5":["Rettungshubschrauber-Station",1,-1,[1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000],[["Windenrettung",200000,0,1]]],"6":["Polizeiwache",1,14,[10000,50000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000],[["Zelle",25000,0,1],["Zelle",25000,0,9],["Diensthundestaffel",100000,1,1],["Kriminalpolizei",100000,0,1],["Dienstgruppenleitung",200000,1,1],["Motorradstaffel",75000,2,1],["Großwache",1000000,10,1],["Großgewahrsam",200000,1,1],["Autobahnpolizei",75000,2,1]]],"7":["Leitstelle",-1,0,[],[]],"8":["Polizeischule",-1,0,[],[["Weiterer Klassenraum",400000,0,3]]],"9":["THW",1,0,[],[["1. Technischer Zug: Fachgruppe Notversorgung/Notinstandsetzung",25000,2,1],["1. Technischer Zug: Zugtrupp",25000,1,1],["Fachgruppe Räumen",25000,4,1],["Fachgruppe Wassergefahren",500000,5,1],["2. Technischer Zug - Bergungsgruppe",25000,1,1],["2. Technischer Zug: Fachgruppe Notversorgung/Notinstandsetzung",25000,2,1],["2. Technischer Zug: Zugtrupp",25000,1,1],["Fachgruppe Ortung",450000,4,1],["Fachgruppe Wasserschaden/Pumpen",200000,4,1],["Fachgruppe Schwere Bergung",200000,1,1],["Fachgruppe Elektroversorgung",200000,2,1],["Ortsverbands-Mannschaftstransportwagen",50000,2,1],["Trupp Unbemannte Luftfahrtsysteme",50000,1,1],["Fachzug Führung und Kommunikation",300000,5,1],["Fachgruppe Logistik-Verpflegung",50000,3,1],["Fachgruppe Brückenbau",50000,3,1]]],"10":["THW Bundesschule",-1,0,[],[["Weiterer Klassenraum",400000,0,3]]],"11":["Bereitschaftspolizei",4,0,[],[["2. Zug der 1. Hundertschaft",25000,4,1],["3. Zug der 1. Hundertschaft",25000,5,1],["Sonderfahrzeug: Gefangenenkraftwagen",25000,1,1],["Technischer Zug: Wasserwerfer",25000,4,1],["SEK: 1. Zug",100000,5,1],["SEK: 2. Zug",100000,5,1],["MEK: 1. Zug",100000,5,1],["MEK: 2. Zug",100000,5,1],["Diensthundestaffel",100000,3,1],["Reiterstaffel",300000,6,1],["Sonderfahrzeug: Lautsprecherkraftwagen",100000,1,1]]],"12":["Schnelleinsatzgruppe (SEG)",1,0,[],[["Führung",25000,1,1],["Sanitätsdienst",25500,4,1],["Wasserrettung",500000,3,1],["Rettungshundestaffel",350000,2,1],["SEG Drohne",50000,1,1],["Betreuungs- und Verpflegungsdienst",200000,10,1],["Technik und Sicherheit",200000,6,1]]],"13":["Polizeihubschrauberstation",1,-1,[1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000],[["Außenlastbehälter",200000,1,1],["Windenrettung",200000,0,1]]],"14":["Bereitstellungsraum",-1,0,[],[]],"15":["Wasserrettung",1,5,[10000,50000,100000,100000,100000],[]],"16":["Verbandszellen",-1,0,[],[["Zelle",25000,0,1],["Zelle",25000,0,9],["Großgewahrsam",200000,0,1]]],"17":["Polizei-Sondereinheiten",0,0,[],[["SEK: 1. Zug",100000,5,1],["SEK: 2. Zug",100000,5,1],["MEK: 1. Zug",100000,5,1],["MEK: 2. Zug",100000,5,1],["Diensthundestaffel",100000,3,1]]],"18":["Feuerwache (Kleinwache)",1,5,[10000,50000,100000,100000,100000],[["Rettungsdienst",100000,0,1],["Abrollbehälter-Stellplatz",100000,1,2],["Wasserrettung",400000,0,1],["Flughafenfeuerwehr",300000,0,10],["Werkfeuerwehr",100000,0,1],["Netzersatzanlage 50",100000,0,1],["Großlüfter",75000,0,1],["Drohneneinheit",150000,1,1],["Verpflegungsdienst",200000,2,1],["Anhänger-Stellplatz",75000,1,2],["Bahnrettung",150000,1,1],["Tierrettung",100000,1,1],["Wald- und Vegetationsbrandbekämpfung",200000,4,1]]],"19":["Polizeiwache (Kleinwache)",1,5,[10000,50000,100000,100000,100000],[["Zelle",25000,0,1],["Zelle",25000,0,1],["Diensthundestaffel",100000,1,1],["Kriminalpolizei",100000,0,1],["Dienstgruppenleitung",200000,1,1],["Motorradstaffel",75000,2,1],["Autobahnpolizei",75000,2,1]]],"20":["Rettungswache (Kleinwache)",1,5,[10000,50000,100000,100000,100000],[]],"21":["Rettungshundestaffel",2,5,[10000,50000,100000,100000,100000],[]],"22":["Großer Komplex",0,5,[],[]],"23":["Kleiner Komplex",0,5,[],[]],"24":["Reiterstaffel",6,0,[],[["Reiterstaffel",300000,6,6]]],"25":["Bergrettungswache",1,14,[10000,50000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000],[["Höhenrettung",50000,2,1],["Drohneneinheit",75000,0,1],["Rettungshundestaffel",350000,2,1],["Rettungsdienst",100000,0,1]]],"26":["Seenotrettungswache",1,4,[10000,50000,100000,100000],[]],"27":["Schule für Seefahrt und Seenotrettung",-1,0,[],[["Weiterer Klassenraum",400000,0,3]]],"28":["Hubschrauberstation (Seenotrettung)",1,0,[],[]],"29":["Autobahnpolizei",1,9,[10000,50000,100000,100000,100000,100000,100000,100000,100000],[["Zelle",25000,0,1],["Zelle",25000,0,9]]]};
+
+  const typeName = (t) => (BLD[t] ? BLD[t][0] : 'Gebäudetyp ' + t);
+  const vehName = (id) => (VEH[id] ? VEH[id][0] : 'Typ ' + id);
+  const vehPrice = (id) => (VEH[id] ? VEH[id][1] : 0);
+  const fits = (vid, btype) => !VEH[vid] || VEH[vid][2].includes(Number(btype));
+  // Gebäudetypen, die geplant werden können (nicht Schulen, Leitstelle, Krankenhaus, Bereitstellungsraum)
+  const PLAN_TYPES = Object.keys(BLD).map(Number).filter((t) => ![1, 3, 4, 7, 8, 10, 14, 16, 27].includes(t));
+
+  const norm = (n) => String(n || '').toLowerCase().replace(/ß/g, 'ss').replace(/[\s\-–_.:]+/g, '');
+  const fmt = (n) => Math.round(n).toLocaleString('de-DE');
+  const fmtCr = (n) => fmt(n) + ' Cr';
+
+  /* ------------------------------------------------------------------ *
+   * Namen im Soll-Text auflösen
+   * ------------------------------------------------------------------ */
+  const VBYNAME = {};
+  for (const [id, v] of Object.entries(VEH)) (VBYNAME[norm(v[0])] = VBYNAME[norm(v[0])] || []).push(Number(id));
+  // Erweiterungen je Gebäudetyp: normName -> { name, slots: [Credits…], parking }
+  const EXT = {};
+  for (const [t, b] of Object.entries(BLD)) {
+    const m = {};
+    for (const [name, cr, park, cnt] of b[4]) {
+      const k = norm(name);
+      if (!m[k]) m[k] = { name, slots: [], parking: park };
+      for (let i = 0; i < cnt; i++) m[k].slots.push(cr);
+    }
+    EXT[t] = m;
+  }
+
+  let ALIAS = null;   // normName -> { name, targets: [Text], group: bool }
+  function aliases() {
+    if (ALIAS) return ALIAS;
+    ALIAS = {};
+    String(S.aliases || '').split('\n').forEach((line) => {
+      const l = line.trim();
+      if (!l || l.startsWith('#')) return;
+      const i = l.indexOf('=');
+      if (i < 1) return;
+      const name = l.slice(0, i).trim();
+      const targets = l.slice(i + 1).split('|').map((x) => x.trim()).filter(Boolean);
+      if (targets.length) ALIAS[norm(name)] = { name, targets, group: targets.length > 1 };
+    });
+    return ALIAS;
+  }
+  // Fahrzeug-IDs zu einem Namen (ohne Gruppen), passend zu den Gebäudetypen
+  function idsOf(name, types, depth) {
+    const k = norm(name);
+    let ids = VBYNAME[k];
+    if (!ids && (depth || 0) < 4) {
+      const a = aliases()[k];
+      if (a && !a.group) return idsOf(a.targets[0], types, (depth || 0) + 1);
+    }
+    if (!ids) return null;
+    const ok = ids.filter((id) => !types || !types.length || types.some((t) => fits(id, t)));
+    return ok.length ? ok : ids;
+  }
+  const GROUPS = {};   // Gruppenname -> [Fahrzeug-IDs]
+  /*
+   * Soll-Text lesen: „3x HLF, 1x ELW 1, Erw: Rettungsdienst, Stufe 6“
+   * Trennzeichen: Komma, Semikolon, Zeilenumbruch. Ohne Anzahl = 1. Negative Anzahl (-1x) nur bei Ergänzungen.
+   * Ergebnis: { veh: { 'v:30': 3, 'g:LF-alle': 2 }, ext: { normName: n }, level: n|null, bad: [Text] }
+   */
+  const parseCache = new Map();
+  function parseItems(text, types) {
+    const ck = text + '\u0001' + (types || []).join(',');
+    if (parseCache.has(ck)) return parseCache.get(ck);
+    const out = { veh: {}, ext: {}, level: null, bad: [] };
+    String(text || '').replace(/•/g, ',').split(/[,;\n]+/).forEach((raw) => {
+      let s = raw.replace(/\([^)]*\)/g, ' ').replace(/^\s*Wache\s*\d+\s*:/i, '').trim();
+      if (!s) return;
+      const lv = s.match(/^(?:Ausbau)?stufe\s*(\d+)$|^level\s*(\d+)$/i);
+      if (lv) { out.level = Math.max(out.level || 0, Number(lv[1] || lv[2])); return; }
+      let n = 1;
+      const m = s.match(/^([+-]?\d+)\s*[x×*]?\s+(.+)$/i) || s.match(/^([+-]?\d+)\s*[x×*]\s*(.+)$/i);
+      if (m) { n = Number(m[1]); s = m[2].trim(); }
+      let forceExt = false;
+      const e = s.match(/^(?:Erw(?:eiterung)?|E)\s*:\s*(.+)$/i);
+      if (e) { forceExt = true; s = e[1].trim(); }
+      if (!forceExt) {
+        const a = aliases()[norm(s)];
+        if (a && a.group) {
+          const ids = [...new Set(a.targets.flatMap((t) => idsOf(t, types) || []))];
+          if (ids.length) { GROUPS[a.name] = ids; out.veh['g:' + a.name] = (out.veh['g:' + a.name] || 0) + n; return; }
+        }
+        const ids = idsOf(s, types);
+        if (ids) { const key = 'v:' + ids[0]; out.veh[key] = (out.veh[key] || 0) + n; return; }
+      }
+      const k = norm(s);
+      if ((types || []).some((t) => EXT[t] && EXT[t][k])) { out.ext[k] = (out.ext[k] || 0) + n; return; }
+      out.bad.push(raw.trim());
+    });
+    parseCache.set(ck, out);
+    return out;
+  }
+  const keyIds = (key) => (key.startsWith('g:') ? (GROUPS[key.slice(2)] || []) : [Number(key.slice(2))]);
+  const keyName = (key) => (key.startsWith('g:') ? key.slice(2) : vehName(key.slice(2)));
+  const keyPrice = (key) => vehPrice(keyIds(key)[0]);
+  function extName(k, btype) { const e = EXT[btype] && EXT[btype][k]; if (e) return e.name; for (const m of Object.values(EXT)) if (m[k]) return m[k].name; return k; }
+
+  /* ------------------------------------------------------------------ *
+   * Daten abrufen (nur lesen)
+   * ------------------------------------------------------------------ */
+  let BUILDINGS = null, VBY = {}, loading = null, loadError = '', loadedAt = null;
+  function loadData(force) {
+    if (BUILDINGS && !force) return Promise.resolve();
+    if (loading) return loading;
+    // nutzt die gemeinsame Datenbasis der Skriptzentrale, sonst wie bisher fetch
+    const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
+    const o = force === 'hard' ? { force: true } : undefined;
+    loadError = '';
+    loading = Promise.all([lssJson('/api/buildings', o), lssJson('/api/vehicles', o)]).then(([bl, vl]) => {
+      BUILDINGS = Array.isArray(bl) ? bl : [];
+      VBY = {};
+      (Array.isArray(vl) ? vl : []).forEach((v) => { (VBY[v.building_id] = VBY[v.building_id] || []).push(v); });
+      loadedAt = new Date();
+      NUM = null;
+    }).catch((e) => { loadError = e.message; }).finally(() => { loading = null; });
+    return loading;
+  }
+
+  /* ---------- Wachennummer ---------- */
+  let NUM = null;   // building_id -> Nummer | null
+  function numbers() {
+    if (NUM) return NUM;
+    NUM = {};
+    if (S.numFrom === 'order') {
+      const byType = {};
+      (BUILDINGS || []).forEach((b) => (byType[b.building_type] = byType[b.building_type] || []).push(b));
+      Object.values(byType).forEach((list) => list.sort((a, b) => a.id - b.id).forEach((b, i) => { NUM[b.id] = i + 1; }));
+      return NUM;
+    }
+    let re = null;
+    try { re = new RegExp(S.numRe || '(\\d+)'); } catch (e) { re = /(\d+)\s*\|/; }
+    (BUILDINGS || []).forEach((b) => {
+      const m = String(b.caption || '').match(re);
+      const v = m ? Number(m[1] != null ? m[1] : m[0]) : NaN;
+      NUM[b.id] = Number.isFinite(v) ? v : null;
+    });
+    return NUM;
+  }
+  function parseNums(text) {
+    const set = new Set();
+    String(text || '').split(/[,;\s]+/).forEach((p) => {
+      const m = p.match(/^(\d+)(?:-(\d+))?$/);
+      if (!m) return;
+      const a = Number(m[1]), b = m[2] ? Number(m[2]) : a;
+      for (let i = Math.min(a, b); i <= Math.max(a, b) && i - a < 5000; i++) set.add(i);
+    });
+    return set;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Regeln
+   * ------------------------------------------------------------------ */
+  // when: 'all' = alle Wachen der Typen, 'mod' = Nummer % n in rest, 'nums' = Nummernliste,
+  //       'name' = Name enthält Text, 'manual' = nur wenn bei der Wache eingeschaltet
+  // op:   'add' = ergänzt, 'set' = setzt die genannten Werte, 'replace' = ersetzt alles bisherige
+  function newRule(o) {
+    return Object.assign({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'Neue Regel', on: true,
+      types: [0], when: 'all', n: 10, rest: '0', nums: '', text: '', op: 'add', items: '' }, o || {});
+  }
+  function ruleMatches(r, b) {
+    if (!r.on || !r.types.includes(b.building_type)) return false;
+    const nr = numbers()[b.id];
+    switch (r.when) {
+      case 'all': return true;
+      case 'mod': {
+        if (nr == null || !(r.n > 0)) return false;
+        const rests = String(r.rest || '0').split(/[,;\s]+/).filter(Boolean).map(Number);
+        return rests.includes(nr % r.n);
+      }
+      case 'nums': return nr != null && parseNums(r.nums).has(nr);
+      case 'name': return !!r.text && String(b.caption || '').toLowerCase().includes(String(r.text).toLowerCase());
+      default: return false;   // manual
+    }
+  }
+  function whenText(r) {
+    switch (r.when) {
+      case 'all': return 'alle Wachen';
+      case 'mod': return r.rest === '0' || r.rest === '' ? 'jede ' + r.n + '. Wache (Nummer teilbar durch ' + r.n + ')' : 'Nummer ÷ ' + r.n + ' Rest ' + r.rest;
+      case 'nums': return 'Nummern ' + (r.nums || '–');
+      case 'name': return 'Name enthält „' + (r.text || '') + '“';
+      default: return 'nur von Hand bei der Wache';
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Soll und Ist je Wache
+   * ------------------------------------------------------------------ */
+  const opApply = (dst, src, op) => {
+    for (const [k, n] of Object.entries(src)) dst[k] = op === 'set' ? n : (dst[k] || 0) + n;
+  };
+  function sollOf(b) {
+    const ex = S.st[b.id] || {};
+    const types = [b.building_type];
+    const soll = { veh: {}, ext: {}, level: null, rules: [], bad: [], mode: ex.mode || 'auto' };
+    if (ex.mode === 'skip') return soll;
+    if (ex.mode === 'own') {
+      const p = parseItems(ex.text || '', types);
+      opApply(soll.veh, p.veh, 'add'); opApply(soll.ext, p.ext, 'add'); soll.level = p.level; soll.bad = p.bad.slice();
+      return soll;
+    }
+    const on = ex.on || [], off = ex.off || [];
+    for (const r of S.rules) {
+      if (!r.types.includes(b.building_type) || off.includes(r.id)) continue;
+      if (!(ruleMatches(r, b) || (r.on && on.includes(r.id)))) continue;
+      const p = parseItems(r.items, types);
+      if (r.op === 'replace') { soll.veh = {}; soll.ext = {}; soll.level = null; }
+      opApply(soll.veh, p.veh, r.op); opApply(soll.ext, p.ext, r.op);
+      if (p.level != null) soll.level = r.op === 'add' ? Math.max(soll.level || 0, p.level) : p.level;
+      soll.rules.push(r);
+      p.bad.forEach((x) => soll.bad.push(x));
+    }
+    if (ex.text) {
+      const p = parseItems(ex.text, types);
+      opApply(soll.veh, p.veh, 'add'); opApply(soll.ext, p.ext, 'add');
+      if (p.level != null) soll.level = p.level;
+      p.bad.forEach((x) => soll.bad.push(x));
+    }
+    for (const k of Object.keys(soll.veh)) if (soll.veh[k] <= 0) delete soll.veh[k];
+    for (const k of Object.keys(soll.ext)) if (soll.ext[k] <= 0) delete soll.ext[k];
+    return soll;
+  }
+  const hasSoll = (s) => Object.keys(s.veh).length || Object.keys(s.ext).length || s.level != null;
+
+  let NOSURPLUS = null;
+  function noSurplusIds() {
+    if (NOSURPLUS) return NOSURPLUS;
+    NOSURPLUS = new Set();
+    const p = parseItems(S.noSurplus || '', PLAN_TYPES);
+    for (const k of Object.keys(p.veh)) keyIds(k).forEach((id) => NOSURPLUS.add(id));
+    return NOSURPLUS;
+  }
+
+  // Ergebnis je Wache (wird pro Darstellung einmal berechnet)
+  let PLAN = null;
+  function plan() {
+    if (PLAN) return PLAN;
+    PLAN = {};
+    for (const b of BUILDINGS || []) {
+      if (!PLAN_TYPES.includes(b.building_type)) continue;
+      PLAN[b.id] = planOf(b);
+    }
+    return PLAN;
+  }
+  function planOf(b) {
+    const soll = sollOf(b);
+    const vs = VBY[b.id] || [];
+    const left = {};   // Fahrzeugtyp -> [Fahrzeuge], noch nicht einem Soll zugeordnet
+    vs.forEach((v) => (left[v.vehicle_type] = left[v.vehicle_type] || []).push(v));
+    const missVeh = {}, have = {};
+    // erst feste Typen, dann Gruppen
+    const keys = Object.keys(soll.veh).sort((a, c) => (a[0] === 'g' ? 1 : 0) - (c[0] === 'g' ? 1 : 0));
+    for (const key of keys) {
+      let need = soll.veh[key], got = 0;
+      for (const id of keyIds(key)) {
+        const l = left[id] || [];
+        while (need > 0 && l.length) { l.pop(); need--; got++; }
+      }
+      have[key] = got;
+      if (need > 0) missVeh[key] = need;
+    }
+    const surplus = {};   // Fahrzeugtyp -> [Fahrzeuge]
+    if (hasSoll(soll)) for (const [id, l] of Object.entries(left)) if (l.length && !noSurplusIds().has(Number(id))) surplus[id] = l;
+    // Erweiterungen
+    const ext = Array.isArray(b.extensions) ? b.extensions : [];
+    const built = {}, inBau = {};
+    ext.forEach((e) => {
+      const k = norm(e.caption);
+      if (e.available === false) inBau[k] = (inBau[k] || 0) + 1; else built[k] = (built[k] || 0) + 1;
+    });
+    const missExt = {};
+    let costExt = 0;
+    for (const [k, n] of Object.entries(soll.ext)) {
+      const hv = (built[k] || 0) + (inBau[k] || 0);
+      if (n > hv) {
+        missExt[k] = n - hv;
+        const slots = (EXT[b.building_type] && EXT[b.building_type][k] && EXT[b.building_type][k].slots) || [];
+        for (let i = hv; i < n; i++) costExt += slots[Math.min(i, slots.length - 1)] || 0;
+      }
+    }
+    let costVeh = 0;
+    for (const [k, n] of Object.entries(missVeh)) costVeh += n * keyPrice(k);
+    // Ausbaustufe und Stellplätze
+    const bd = BLD[b.building_type];
+    const level = Number(b.level) || 0;
+    let wantLevel = soll.level, park = null, parkNeed = null, levelNote = '';
+    if (bd && bd[1] >= 0 && hasSoll(soll)) {
+      const extPark = (counts) => Object.entries(counts).reduce((s, [k, n]) => s + n * ((EXT[b.building_type][k] || {}).parking || 0), 0);
+      const extAfter = {};
+      for (const k of new Set([...Object.keys(built), ...Object.keys(inBau), ...Object.keys(soll.ext)])) extAfter[k] = Math.max((built[k] || 0) + (inBau[k] || 0), soll.ext[k] || 0);
+      const vehAfter = vs.length - Object.values(surplus).reduce((s, l) => s + l.length, 0) + Object.values(missVeh).reduce((s, n) => s + n, 0);
+      const lv = Math.max(level, wantLevel || 0);
+      park = bd[1] + lv + extPark(extAfter);
+      parkNeed = vehAfter;
+      if (S.autoLevel && bd[2] > 0 && parkNeed > park) {
+        const need = lv + (parkNeed - park);
+        wantLevel = Math.min(need, bd[2]);
+        park = bd[1] + wantLevel + extPark(extAfter);
+        if (need > bd[2]) levelNote = 'Auch mit Stufe ' + bd[2] + ' fehlen ' + (parkNeed - park) + ' Stellplätze';
+      }
+    }
+    let costLevel = 0;
+    if (wantLevel != null && wantLevel > level && bd) for (let i = level; i < wantLevel; i++) costLevel += bd[3][Math.min(i, bd[3].length - 1)] || 0;
+    const missLevel = wantLevel != null && wantLevel > level ? wantLevel : null;
+    const gaps = Object.keys(missVeh).length + Object.keys(missExt).length + (missLevel ? 1 : 0);
+    return { b, soll, missVeh, have, surplus, built, inBau, missExt, missLevel, level, park, parkNeed, levelNote,
+      costVeh, costExt, costLevel, cost: costVeh + costExt + costLevel, gaps,
+      nSurplus: Object.values(surplus).reduce((s, l) => s + l.length, 0) };
+  }
+  function invalidate() { PLAN = null; NOSURPLUS = null; ALIAS = null; parseCache.clear(); }
+
+  /* ------------------------------------------------------------------ *
+   * Fahrzeug-Verteiler
+   * ------------------------------------------------------------------ */
+  function dist(a, b) {
+    if (a.latitude == null || b.latitude == null) return Infinity;
+    const R = 6371, rad = Math.PI / 180;
+    const dLa = (b.latitude - a.latitude) * rad, dLo = (b.longitude - a.longitude) * rad;
+    const x = Math.sin(dLa / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLo / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  function distribution() {
+    const P = Object.values(plan()).filter((p) => p.soll.mode !== 'skip' && hasSoll(p.soll));
+    const rows = {};   // key -> { key, soll, have, miss: [{p, n}], over: [{p, v}] }
+    const row = (key) => (rows[key] = rows[key] || { key, soll: 0, have: 0, missN: 0, miss: [], over: [], moves: [] });
+    for (const p of P) {
+      for (const [key, n] of Object.entries(p.soll.veh)) { const r = row(key); r.soll += n; r.have += p.have[key] || 0; }
+      for (const [key, n] of Object.entries(p.missVeh)) { const r = row(key); r.missN += n; r.miss.push({ p, n }); }
+    }
+    // Überzählige Fahrzeuge allen Zeilen zuordnen, deren Typen sie abdecken
+    const planned = new Set(Object.keys(rows).flatMap(keyIds));
+    for (const p of P) for (const [id, l] of Object.entries(p.surplus)) {
+      if (!planned.has(Number(id))) continue;
+      for (const key of Object.keys(rows)) if (keyIds(key).includes(Number(id))) l.forEach((v) => rows[key].over.push({ p, v }));
+    }
+    // Vorschläge: nächstgelegenes überzähliges Fahrzeug, das auf die Zielwache passt
+    const used = new Set();
+    const order = Object.values(rows).sort((a, c) => (a.key[0] === 'g' ? 1 : 0) - (c.key[0] === 'g' ? 1 : 0));
+    for (const r of order) {
+      for (const m of r.miss) {
+        for (let i = 0; i < m.n; i++) {
+          let best = null, bd = Infinity;
+          for (const o of r.over) {
+            if (used.has(o.v.id) || o.p === m.p || !fits(o.v.vehicle_type, m.p.b.building_type)) continue;
+            const d = dist(o.p.b, m.p.b);
+            if (d < bd) { bd = d; best = o; }
+          }
+          if (!best) break;
+          used.add(best.v.id);
+          r.moves.push({ from: best.p, v: best.v, to: m.p, km: bd });
+        }
+      }
+    }
+    for (const r of Object.values(rows)) r.overN = r.over.length;
+    return Object.values(rows).sort((a, c) => (c.missN + c.overN) - (a.missN + a.overN) || keyName(a.key).localeCompare(keyName(c.key), 'de'));
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Oberfläche
+   * ------------------------------------------------------------------ */
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
-    if (attrs) Object.entries(attrs).forEach(([k, v]) => {
-      if (v == null) return;
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
       if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
-      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
-      else if (k === 'value') el.value = v;
-      else el.setAttribute(k, v);
-    });
-    kids.flat().forEach((c) => { if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else if (k === 'checked' || k === 'selected' || k === 'disabled' || k === 'value') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
     return el;
   }
 
-  /* ------------------------------------------------------------------ *
-   * 1) 40-Zeichen-Grenze von LSSM wieder auf 150 setzen
-   * ------------------------------------------------------------------ */
-  function fixLen(inp) {
-    if (!S.fixMaxLen || !inp || !inp.matches || !inp.matches(NAME_SEL)) return;
-    const ml = inp.getAttribute('maxlength');
-    if (ml !== null && Number(ml) < MAX_LEN) inp.setAttribute('maxlength', String(MAX_LEN));
-    ['placeholder', 'title'].forEach((a) => {
-      const v = inp.getAttribute(a);
-      if (v && new RegExp('\\b' + LSSM_LEN + '\\b[^\\[\\]]*\\]$').test(v)) inp.setAttribute(a, v.replace(new RegExp('\\b' + LSSM_LEN + '\\b(?=[^\\[\\]]*\\]$)'), String(MAX_LEN)));
-    });
-    // Zähler „(n/40)“, den LSSM hinter das Label schreibt
-    const labels = inp.id ? document.querySelectorAll('label[for="' + inp.id.replace(/"/g, '\\"') + '"] small') : [];
-    labels.forEach((sm) => {
-      const m = sm.textContent.match(new RegExp('^\\((\\d+)/' + LSSM_LEN + '\\)$'));
-      if (!m) return;
-      const n = Number(m[1]);
-      sm.textContent = '(' + n + '/' + MAX_LEN + ')';
-      sm.classList.toggle('text-success', n >= 2 && n <= MAX_LEN);
-      sm.classList.toggle('text-danger', !(n >= 2 && n <= MAX_LEN));
-    });
-  }
-  // Läuft nach LSSMs eigenem input-Handler (der hängt am document, dieser am window)
-  window.addEventListener('input', (e) => fixLen(e.target));
-  window.addEventListener('focusin', (e) => fixLen(e.target));
-
-  /* ------------------------------------------------------------------ *
-   * 2) Daten: Wachenliste, Regionen/Kürzel, Schema lesen
-   * ------------------------------------------------------------------ */
-  // „NI-H FW 0013 | LGH Krähenwinkel“ -> { region, art, nr, kuerzel, ortsteil }
-  const SCHEMA_RE = /^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,6})\s+([A-Za-zÄÖÜäöü0-9-]{1,10})\s+(\d{1,6})\s*\|\s*([A-Za-zÄÖÜäöü]{1,6})(?:\s+(.*?))?\s*$/;
-  function parseName(caption) {
-    const m = String(caption || '').replace(/ /g, ' ').match(SCHEMA_RE);
-    if (!m) return null;
-    return { region: m[1].toUpperCase(), art: m[2].toUpperCase(), nr: parseInt(m[3], 10), nrText: m[3], kuerzel: m[4].toUpperCase(), ortsteil: (m[5] || '').trim() };
-  }
-
-  let CACHE = null;   // { at, buildings }
-  async function loadBuildings(force) {
-    if (!force && CACHE && Date.now() - CACHE.at < 120000) return CACHE.buildings;
-    const res = await fetch('/api/buildings', { credentials: 'same-origin' });
-    if (!res.ok) throw new Error('/api/buildings -> HTTP ' + res.status);
-    const list = await res.json();
-    const buildings = (Array.isArray(list) ? list : []).map((b) => Object.assign({}, b, { p: parseName(b.caption) }));
-    CACHE = { at: Date.now(), buildings };
-    return buildings;
-  }
-
-  // Regionsliste aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort). Kommentar hinter # = Gemeinde.
-  function orteText() {
-    try {
-      const ng = window.__lssNamensgenerator;
-      if (ng && typeof ng.getSettings === 'function') return ng.getSettings().orte || '';
-    } catch (e) { /* weiter */ }
-    try { const s = JSON.parse(localStorage.getItem(NG_KEY)); if (s && typeof s.orte === 'string') return s.orte; } catch (e) { /* weiter */ }
-    return '';
-  }
-  // -> { 'NI-H': { label: 'Region Hannover', list: [{ k:'LGH', ort:'Hannover-Land', gemeinde:'Langenhagen' }] } }
-  function parseRegions(text) {
-    const out = {};
-    let region = '';
-    String(text || '').split(/\r?\n/).forEach((line) => {
-      const comment = (line.match(/#\s*(.*)$/) || [])[1] || '';
-      const t = line.replace(/#.*$/, '').trim();
-      if (!t) return;
-      const sec = t.match(/^\[\s*([^\]]*)\s*\]$/);
-      if (sec) { region = sec[1].trim().toUpperCase(); out[region] = out[region] || { label: comment.trim(), list: [] }; return; }
-      const m = t.match(/^([^=]+)=(.+)$/);
-      if (!m) return;
-      let key = m[1].trim().toUpperCase();
-      let reg = region;
-      const pre = key.match(/^([^:]+):(.+)$/);
-      if (pre) { reg = pre[1].trim(); key = pre[2].trim(); }
-      if (!reg || key === '*') return;
-      out[reg] = out[reg] || { label: '', list: [] };
-      if (!out[reg].list.some((x) => x.k === key)) out[reg].list.push({ k: key, ort: m[2].trim(), gemeinde: comment.trim() });
-    });
-    return out;
-  }
-  // Regionen aus der Liste plus alles, was in deinen Wachennamen vorkommt
-  function regionsWith(buildings) {
-    const R = parseRegions(orteText());
-    buildings.forEach((b) => {
-      if (!b.p) return;
-      const r = R[b.p.region] = R[b.p.region] || { label: '', list: [], learned: true };
-      if (!r.list.some((x) => x.k === b.p.kuerzel)) r.list.push({ k: b.p.kuerzel, ort: '', gemeinde: '', learned: true });
-    });
-    Object.values(R).forEach((r) => r.list.sort((a, c) => a.k.localeCompare(c.k, 'de')));
-    return R;
-  }
-
-  // Art pro Gebäudetyp: eigene Einstellung > häufigste in deinen Namen > Voreinstellung
-  function learnedArt(buildings) {
-    const cnt = {};
-    buildings.forEach((b) => {
-      if (!b.p) return;
-      const c = cnt[b.building_type] = cnt[b.building_type] || {};
-      c[b.p.art] = (c[b.p.art] || 0) + 1;
-    });
-    const out = {};
-    Object.keys(cnt).forEach((t) => { out[t] = Object.entries(cnt[t]).sort((a, c) => c[1] - a[1])[0][0]; });
-    return out;
-  }
-  function artFor(type, buildings) {
-    if (type == null || type === '') return '';
-    const own = (S.art[type] || '').trim();
-    if (own) return own.toUpperCase();
-    const l = learnedArt(buildings)[type];
-    return l || DEFAULT_ART[type] || '';
-  }
-
-  // Belegte Nummern im gewählten Nummernkreis (ohne die Wache selbst)
-  function taken(buildings, region, art, excludeId) {
-    const map = new Map();
-    buildings.forEach((b) => {
-      if (!b.p || b.id === excludeId) return;
-      if (S.scope !== 'all' && b.p.region !== region) return;
-      if (S.scope === 'art' && b.p.art !== art) return;
-      if (!map.has(b.p.nr)) map.set(b.p.nr, []);
-      map.get(b.p.nr).push(b);
-    });
-    return map;
-  }
-  function nextFree(map) {
-    if (S.mode === 'max') return (map.size ? Math.max(...map.keys()) : 0) + 1;
-    let n = 1;
-    while (map.has(n)) n++;
-    return n;
-  }
-  const padNr = (n) => { const x = parseInt(n, 10); return isNaN(x) ? String(n || '') : String(x).padStart(Math.max(1, Number(S.digits) || 4), '0'); };
-  function makeName(v) {
-    return S.template.replace(/\{(\w+)\}/g, (all, k) => (k === 'nr' ? padNr(v.nr) : v[k] != null ? String(v[k]) : all))
-      .replace(/\s+/g, ' ').replace(/\s*\|\s*$/, '').trim();
-  }
-
-  // nächstgelegene eigene Wache mit Schema-Namen (für neue Wachen: Region und Kürzel vorschlagen)
-  function nearest(buildings, lat, lng, excludeId) {
-    lat = parseFloat(lat); lng = parseFloat(lng);
-    if (isNaN(lat) || isNaN(lng)) return null;
-    let best = null;
-    const k = Math.cos(lat * Math.PI / 180);
-    buildings.forEach((b) => {
-      if (!b.p || b.id === excludeId || b.latitude == null) return;
-      const dy = (b.latitude - lat) * 111.2, dx = (b.longitude - lng) * 111.2 * k;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      if (!best || d < best.d) best = { b, d };
-    });
-    return best;
-  }
-
-  /* ------------------------------------------------------------------ *
-   * 3) Leiste am Namensfeld
-   * ------------------------------------------------------------------ */
+  const VARS = '--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--info:#79c0ff;--btn:#33383f;--chip:#2f343b';
+  const VARS_LIGHT = '--bg:#fff;--bg2:#f6f6f6;--bg3:#eef1f5;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--info:#1a5fb4;--btn:#f0f0f0;--chip:#eceff3';
   const CSS = `
-  .lwn-bar{margin:6px 0 8px;padding:8px 10px;border:1px solid #888;border-radius:6px;font-size:12px;line-height:1.5}
-  .lwn-bar .lwn-row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
-  .lwn-bar label{font-weight:normal;margin:0;display:inline-flex;gap:4px;align-items:center}
-  .lwn-bar input,.lwn-bar select{height:24px;padding:1px 4px;font-size:12px;color:#222;background:#fff;border:1px solid #aaa;border-radius:3px}
-  .lwn-bar .lwn-prev{font-family:Consolas,Menlo,monospace;font-size:13px;font-weight:600}
-  .lwn-bar .lwn-muted{opacity:.75}
-  .lwn-bar .lwn-warn{color:#d9822b}
-  .lwn-bar .lwn-err{color:#d9534f}
-  .lwn-bar .lwn-ok{color:#3c9a3c}
-  #lwn-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
-  #lwn-box{--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--warn:#f0b44c;--btn:#33383f}
-  #lwn-box.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--warn:#a86200;--btn:#f0f0f0}
-  #lwn-box{background:var(--bg);color:var(--fg);width:min(1000px,96vw);height:min(860px,92vh);border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
-  #lwn-box *{box-sizing:border-box}
-  #lwn-box p,#lwn-box label,#lwn-box span,#lwn-box legend,#lwn-box h3,#lwn-box td,#lwn-box th{color:var(--fg)}
-  #lwn-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
-  #lwn-box header h3{margin:0;font-size:16px;flex:1}
-  #lwn-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
-  #lwn-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
-  #lwn-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
-  #lwn-body{flex:1;overflow:auto;padding:12px 14px}
-  #lwn-foot{padding:8px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center}
-  .lwn-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:4px 10px;cursor:pointer;color:var(--fg)}
-  .lwn-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  #lwn-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
-  #lwn-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
-  #lwn-box .muted{color:var(--fg2) !important}
-  #lwn-box .warn{color:var(--warn) !important}
-  #lwn-box .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
-  #lwn-box input[type=text],#lwn-box input[type=number],#lwn-box select{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
-  #lwn-box table{border-collapse:collapse;width:100%}
-  #lwn-box th,#lwn-box td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;background:transparent}
-  #lwn-box th{background:var(--bg2);position:sticky;top:-12px}
-  #lwn-box a{color:var(--link)}
-  #lwn-box code{background:var(--bg3);padding:0 3px;border-radius:3px}
+  .lap-theme{${VARS}}
+  .lap-theme.light{${VARS_LIGHT}}
+  #lap-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif;overscroll-behavior:contain}
+  #lap-box{background:var(--bg);color:var(--fg);width:min(1400px,98vw);height:94vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #lap-box *{box-sizing:border-box}
+  #lap-box,#lap-box p,#lap-box label,#lap-box span,#lap-box h3,#lap-box h4,#lap-box legend,#lap-box td,#lap-box th,#lap-box li{color:var(--fg)}
+  #lap-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #lap-box header h3{margin:0;font-size:16px;flex:1}
+  #lap-box .muted{color:var(--fg2) !important}
+  #lap-box .ok{color:var(--ok) !important}
+  #lap-box .warn{color:var(--warn) !important}
+  #lap-box .err{color:var(--err) !important}
+  #lap-box .info{color:var(--info) !important}
+  #lap-box a{color:var(--link)}
+  #lap-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  #lap-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
+  #lap-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
+  #lap-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line)}
+  #lap-bar:empty{display:none}
+  #lap-body{flex:1;overflow:auto;padding:0 14px 12px;overscroll-behavior:contain}
+  .lap-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:3px 10px;cursor:pointer;color:var(--fg);font:inherit}
+  .lap-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff !important}
+  .lap-btn.danger{border-color:var(--err);color:var(--err) !important}
+  .lap-btn.sm{padding:0 6px;font-size:12px}
+  .lap-btn:disabled{opacity:.5;cursor:default}
+  .lap-x{border:0;background:none;color:var(--fg2);font-size:20px;line-height:1;cursor:pointer}
+  #lap-box input[type=text],#lap-box input[type=number],#lap-box select,#lap-box textarea{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #lap-box textarea{width:100%;min-height:54px;resize:vertical;font:12px/1.4 Consolas,Menlo,monospace}
+  #lap-box input[type=number]{width:64px}
+  #lap-box option{color:var(--in-fg);background:var(--in-bg)}
+  #lap-box label{font-weight:normal;margin:0;display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+  .lap-tbl{border-collapse:separate;border-spacing:0;font-size:12px;width:100%;margin-top:6px}
+  .lap-tbl th,.lap-tbl td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+  .lap-tbl th{position:sticky;top:0;background:var(--bg2);z-index:2;user-select:none;white-space:nowrap}
+  .lap-tbl th.s{cursor:pointer}
+  .lap-tbl th.sorted{color:var(--accent) !important}
+  .lap-tbl td.r,.lap-tbl th.r{text-align:right;white-space:nowrap}
+  .lap-tbl tbody tr.row{cursor:pointer}
+  .lap-tbl tbody tr.row:hover td{background:var(--bg3)}
+  .lap-tbl tr.open td{background:var(--bg3)}
+  .lap-tbl tr.det td{background:var(--bg2);padding:8px 12px}
+  .lap-tbl tfoot td{background:var(--bg2);font-weight:600;border-top:2px solid var(--line);position:sticky;bottom:0}
+  .lap-chip{display:inline-block;border-radius:10px;padding:0 7px;margin:1px 3px 1px 0;background:var(--chip);font-size:11.5px;line-height:18px;white-space:nowrap;border:1px solid transparent}
+  .lap-chip.miss{border-color:var(--err);color:var(--err) !important}
+  .lap-chip.ext{border-color:var(--warn);color:var(--warn) !important}
+  .lap-chip.bau{border-color:var(--fg2);color:var(--fg2) !important;border-style:dashed}
+  .lap-chip.over{border-color:var(--info);color:var(--info) !important}
+  .lap-chip.rule{color:var(--fg2) !important}
+  .lap-chip.bad{border-color:var(--err);color:var(--err) !important;text-decoration:line-through}
+  .lap-card{border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:10px 0;background:var(--bg2)}
+  .lap-card.off{opacity:.6}
+  .lap-card .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .lap-card .hd input[type=text].name{font-weight:600;min-width:220px;flex:1}
+  .lap-card .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}
+  .lap-types{display:flex;flex-wrap:wrap;gap:2px 10px;max-height:72px;overflow:auto}
+  #lap-box fieldset{border:1px solid var(--line);border-radius:6px;margin:12px 0;padding:8px 12px}
+  #lap-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  .lap-help{font-size:12px;margin:6px 0}
+  .lap-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .lap-mini{width:100%;border-collapse:collapse;font-size:12px}
+  .lap-mini td,.lap-mini th{padding:2px 8px 2px 0;border-bottom:1px solid var(--line);text-align:left}
+  .lap-mini td.r,.lap-mini th.r{text-align:right}
   `;
-  function ensureCss() { if (!document.getElementById('lwn-style')) (document.head || document.documentElement).append(h('style', { id: 'lwn-style' }, CSS)); }
+  function ensureStyle() { if (!document.getElementById('lap-style')) document.head.append(h('style', { id: 'lap-style' }, CSS)); }
+  const themeClass = () => 'lap-theme' + (S.theme === 'light' ? ' light' : '');
 
-  function ctxOf(inp) {
-    const form = inp.form || inp.closest('form');
-    const q = (n) => (form || document).querySelector('[name="building[' + n + ']"]');
-    const act = form ? form.getAttribute('action') || '' : '';
-    const m = act.match(/\/buildings\/(\d+)/) || location.pathname.match(/^\/buildings\/(\d+)/);
-    return { form, typeSel: q('building_type'), lat: q('latitude'), lng: q('longitude'), bid: m ? Number(m[1]) : null };
+  let tab = 'plan', search = '', openRow = null, openDist = null, sortDir = -1;
+  let scrollLock = null;
+  function closeUI() {
+    const ov = document.getElementById('lap-overlay');
+    if (ov) ov.remove();
+    if (scrollLock) { document.documentElement.style.overflow = scrollLock.html; document.body.style.overflow = scrollLock.body; scrollLock = null; }
+    document.removeEventListener('keydown', onEsc, true);
   }
-
-  function attach(inp) {
-    if (inp.dataset.lwn) return;
-    inp.dataset.lwn = '1';
-    fixLen(inp);
-    ensureCss();
-    const holder = h('div', { class: 'lwn-holder' });
-    const btn = h('button', { type: 'button', class: 'btn btn-default btn-xs', style: { margin: '4px 0' }, title: 'Namen nach deinem Wachen-Schema vorschlagen' }, 'Name nach Schema');
-    btn.addEventListener('click', () => {
-      if (holder.firstChild) { holder.innerHTML = ''; return; }
-      openBar(inp, holder);
-    });
-    inp.after(h('div', null, btn, holder));
+  function onEsc(e) {
+    if (e.key !== 'Escape') return;
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.target.blur(); e.stopPropagation(); return; }
+    e.stopPropagation(); closeUI();
   }
-
-  async function openBar(inp, holder) {
-    const bar = h('div', { class: 'lwn-bar' }, h('span', { class: 'lwn-muted' }, 'Lade deine Wachen …'));
-    holder.append(bar);
-    let buildings;
-    try { buildings = await loadBuildings(false); } catch (e) { bar.textContent = 'Wachen konnten nicht geladen werden: ' + e.message; return; }
-    const ctx = ctxOf(inp);
-    const self = ctx.bid ? buildings.find((b) => b.id === ctx.bid) : null;
-    const typeNow = () => (ctx.typeSel && ctx.typeSel.value !== '' ? Number(ctx.typeSel.value) : self ? self.building_type : null);
-    const R = regionsWith(buildings);
-    const cur = parseName(inp.value) || (self && self.p) || null;
-    const near = !self ? nearest(buildings, ctx.lat && ctx.lat.value, ctx.lng && ctx.lng.value, null)
-      : nearest(buildings, self.latitude, self.longitude, self.id);
-    // Region: aktueller Name > nächste Wache > zuletzt benutzt > häufigste
-    const freq = {};
-    buildings.forEach((b) => { if (b.p) freq[b.p.region] = (freq[b.p.region] || 0) + 1; });
-    const topRegion = Object.entries(freq).sort((a, c) => c[1] - a[1]).map((x) => x[0])[0] || '';
-    const v = {
-      region: (cur && cur.region) || (near && near.b.p.region) || S.lastRegion || topRegion,
-      art: '', nr: '', kuerzel: (cur && cur.kuerzel) || (near && near.b.p.kuerzel) || '', ortsteil: (cur && cur.ortsteil) || '',
-    };
-    const touched = { art: false, nr: false, ortsteil: !!v.ortsteil };
-    const gemeinde = (reg, k) => { const e = R[reg] && R[reg].list.find((x) => x.k === k); return e ? e.gemeinde || '' : ''; };
-    if (!v.ortsteil) v.ortsteil = gemeinde(v.region, v.kuerzel);
-
-    bar.innerHTML = '';
-    const regSel = h('select', null, Object.keys(R).sort().map((k) => h('option', { value: k, selected: k === v.region }, k + (R[k].label ? ' – ' + R[k].label : ''))));
-    if (!R[v.region] && v.region) regSel.prepend(h('option', { value: v.region, selected: true }, v.region));
-    const artIn = h('input', { type: 'text', size: 6 });
-    const nrIn = h('input', { type: 'text', size: 6 });
-    const dlId = 'lwn-k-' + Math.random().toString(36).slice(2, 8);
-    const dl = h('datalist', { id: dlId });
-    const kIn = h('input', { type: 'text', size: 6, list: dlId, value: v.kuerzel, placeholder: 'LGH' });
-    const otIn = h('input', { type: 'text', size: 22, value: v.ortsteil, placeholder: 'Ortsteil' });
-    const nrHint = h('span', { class: 'lwn-muted' });
-    const prev = h('span', { class: 'lwn-prev' });
-    const lenOut = h('span');
-    const msg = h('div', { class: 'lwn-muted' });
-    const applyBtn = h('button', { type: 'button', class: 'btn btn-success btn-xs' }, 'Ins Namensfeld übernehmen');
-
-    function fillKuerzel() {
-      dl.innerHTML = '';
-      (R[v.region] ? R[v.region].list : []).forEach((x) => dl.append(h('option', { value: x.k }, x.k + (x.gemeinde ? ' – ' + x.gemeinde : '') + (x.learned ? ' (aus deinen Wachen)' : ''))));
-    }
-    function update() {
-      v.region = regSel.value;
-      if (!touched.art) { v.art = (cur && self && cur.art && !ctx.typeSel) ? cur.art : artFor(typeNow(), buildings); artIn.value = v.art; } else v.art = artIn.value.trim().toUpperCase();
-      const map = taken(buildings, v.region, v.art, ctx.bid);
-      const free = nextFree(map);
-      const keepOwn = cur && self && self.p && cur.region === v.region && cur.art === v.art && !map.has(cur.nr);
-      if (!touched.nr) { v.nr = keepOwn ? cur.nr : free; nrIn.value = padNr(v.nr); } else v.nr = parseInt(nrIn.value, 10);
-      nrHint.textContent = '';
-      nrHint.append(keepOwn ? 'bisherige Nr. behalten, ' : '', 'nächste freie: ',
-        h('a', { href: '#', onclick: (e) => { e.preventDefault(); touched.nr = true; nrIn.value = padNr(free); update(); } }, padNr(free)));
-      v.kuerzel = kIn.value.trim().toUpperCase();
-      v.ortsteil = otIn.value.trim();
-      const name = makeName(v);
-      prev.textContent = name;
-      const n = name.length;
-      lenOut.className = n > MAX_LEN ? 'lwn-err' : '';
-      lenOut.textContent = n + '/' + MAX_LEN + ' Zeichen' + (n > LSSM_LEN && !S.fixMaxLen ? ' (LSSM begrenzt auf 40, Fix in den Einstellungen ist aus)' : '');
-      msg.innerHTML = '';
-      const notes = [];
-      const clash = !isNaN(v.nr) && map.get(v.nr);
-      if (clash) notes.push(h('span', { class: 'lwn-warn' }, 'Nr. ' + padNr(v.nr) + ' ist schon vergeben: ', clash.map((b, i) => [i ? ', ' : '', h('a', { href: '/buildings/' + b.id, target: '_blank' }, b.caption)])));
-      if (!v.art) notes.push(h('span', { class: 'lwn-warn' }, 'Keine Art für diesen Gebäudetyp hinterlegt (Einstellungen).'));
-      if (v.kuerzel && R[v.region] && !R[v.region].list.some((x) => x.k === v.kuerzel)) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel ' + v.kuerzel + ' steht nicht in der Regionsliste ' + v.region + '.'));
-      if (!v.kuerzel) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel fehlt.'));
-      if (near && !self && !cur) notes.push(h('span', null, 'Region und Kürzel von der nächsten eigenen Wache (' + near.d.toFixed(1).replace('.', ',') + ' km): ' + near.b.caption + '.'));
-      if (!Object.keys(parseRegions(orteText())).length) notes.push(h('span', null, 'Keine Regionsliste gefunden. Sie kommt aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort); bis dahin werden nur Kürzel aus deinen Wachennamen angeboten.'));
-      notes.forEach((x, i) => msg.append(i ? h('br') : null, x));
-      applyBtn.disabled = !name || n > MAX_LEN;
-    }
-    regSel.addEventListener('change', () => { S.lastRegion = regSel.value; saveSettings(); fillKuerzel(); if (!touched.nr) touched.nr = false; update(); });
-    artIn.addEventListener('input', () => { touched.art = true; update(); });
-    nrIn.addEventListener('input', () => { touched.nr = true; update(); });
-    kIn.addEventListener('input', () => {
-      const old = gemeinde(v.region, v.kuerzel);
-      if (!touched.ortsteil || otIn.value.trim() === old) { otIn.value = gemeinde(v.region, kIn.value.trim().toUpperCase()); }
-      update();
-    });
-    otIn.addEventListener('input', () => { touched.ortsteil = true; update(); });
-    if (ctx.typeSel) ctx.typeSel.addEventListener('change', () => { if (!touched.art) update(); });
-    applyBtn.addEventListener('click', () => {
-      update();
-      const name = prev.textContent;
-      if (!name) return;
-      fixLen(inp);
-      inp.value = name;
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-      inp.dispatchEvent(new Event('change', { bubbles: true }));
-      fixLen(inp);
-      S.lastRegion = v.region; saveSettings();
-      msg.innerHTML = '';
-      msg.append(h('span', { class: 'lwn-ok' }, 'Eingetragen. Gebaut bzw. gespeichert wird erst mit dem Knopf des Spiels.'));
-    });
-
-    fillKuerzel();
-    bar.append(
-      h('div', { class: 'lwn-row' },
-        h('label', null, 'Region', regSel), h('label', null, 'Art', artIn), h('label', null, 'Nr.', nrIn), nrHint,
-        h('label', null, 'Kürzel', kIn, dl), h('label', null, 'Ortsteil', otIn),
-        h('button', { type: 'button', class: 'btn btn-default btn-xs', title: 'Wachenliste neu laden (z. B. nach dem Bauen einer Wache)',
-          onclick: async () => { holder.innerHTML = ''; CACHE = null; openBar(inp, holder); } }, '↻')),
-      h('div', { class: 'lwn-row' }, prev, lenOut, applyBtn),
-      msg);
-    update();
-  }
-
-  /* ------------------------------------------------------------------ *
-   * 4) Einstellungen und Übersicht (Profil-Menü)
-   * ------------------------------------------------------------------ */
-  let TAB = 'settings';
   function openUI() {
-    if (document.getElementById('lwn-overlay')) return;
-    ensureCss();
-    const ov = h('div', { id: 'lwn-overlay', onmousedown: (e) => { if (e.target === ov) ov.remove(); } },
-      h('div', { id: 'lwn-box', class: S.theme === 'light' ? 'light' : '' },
-        h('header', null, h('h3', null, 'Wachen-Namensgenerator'), h('button', { class: 'lwn-btn', onclick: () => ov.remove() }, 'Schließen')),
-        h('div', { id: 'lwn-tabs' }), h('div', { id: 'lwn-body' }), h('div', { id: 'lwn-foot' })));
+    closeUI();
+    ensureStyle();
+    const ov = h('div', { id: 'lap-overlay', onmousedown: (e) => { if (e.target === ov) closeUI(); } },
+      h('div', { id: 'lap-box', class: themeClass(), role: 'dialog', 'aria-label': 'Ausbau-Planer' },
+        h('header', null,
+          h('h3', null, 'Ausbau-Planer ', h('span', { class: 'muted', style: { fontSize: '12px', fontWeight: 'normal' } }, 'v' + VERSION)),
+          h('span', { id: 'lap-status', class: 'muted' }),
+          h('button', { class: 'lap-btn', title: 'Wachen und Fahrzeuge neu vom Spiel holen', onclick: () => reload('hard') }, 'Neu laden'),
+          h('button', { class: 'lap-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
+        h('div', { id: 'lap-tabs' },
+          [['plan', 'Ausbau'], ['dist', 'Verteilung'], ['rules', 'Regeln'], ['st', 'Ausnahmen'], ['settings', 'Einstellungen']].map(([k, l]) =>
+            h('button', { 'data-tab': k, onclick: () => { tab = k; render(); } }, l))),
+        h('div', { id: 'lap-bar' }),
+        h('div', { id: 'lap-body' })));
     document.body.append(ov);
+    scrollLock = { html: document.documentElement.style.overflow, body: document.body.style.overflow };
+    document.documentElement.style.overflow = 'hidden'; document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onEsc, true);
+    if (!S.rules.length) tab = 'rules';
     render();
+    reload(true);   // aus dem Zwischenspeicher der Skriptzentrale, wenn frisch
   }
-  function setFoot(...kids) { const f = document.getElementById('lwn-foot'); if (f) { f.innerHTML = ''; f.append(...kids.flat().filter((x) => x != null)); } }
-  function render() {
-    const tabs = document.getElementById('lwn-tabs');
-    if (!tabs) return;
-    tabs.innerHTML = '';
-    [['settings', 'Einstellungen'], ['check', 'Wachen prüfen']].forEach(([id, l]) => tabs.append(h('button', { class: TAB === id ? 'on' : '', onclick: () => { TAB = id; render(); } }, l)));
-    const body = document.getElementById('lwn-body');
-    body.innerHTML = '';
-    setFoot();
-    Promise.resolve((TAB === 'check' ? renderCheck : renderSettings)(body)).catch((e) => body.append(h('p', { class: 'warn' }, 'Fehler: ' + e.message)));
+  function reload(force) {
+    const st = document.getElementById('lap-status');
+    if (st) st.textContent = 'lädt …';
+    loadData(force).then(() => { invalidate(); render(); });
+  }
+  function renderStatus() {
+    const st = document.getElementById('lap-status');
+    if (!st) return;
+    st.className = loadError ? 'err' : 'muted';
+    st.textContent = loadError ? 'Fehler: ' + loadError
+      : loading ? 'lädt …'
+        : BUILDINGS ? (BUILDINGS.length + ' Gebäude, ' + Object.values(VBY).reduce((s, l) => s + l.length, 0) + ' Fahrzeuge · Stand ' + loadedAt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) : '';
   }
 
-  async function renderSettings(body) {
-    const t = clone(S);
-    const field = (label, ...input) => h('div', { class: 'row' }, h('label', { style: { minWidth: '190px' } }, label), ...input);
-    body.append(h('fieldset', null, h('legend', null, 'Schema'),
-      field('Vorlage', h('input', { type: 'text', size: 50, value: t.template, oninput: (e) => { t.template = e.target.value; } })),
-      h('p', { class: 'muted' }, 'Platzhalter: {region} {art} {nr} {kuerzel} {ortsteil}. Erkannt werden bestehende Namen in der Form „REGION ART NR | KÜRZEL Ortsteil“, z. B. „NI-H FW 0013 | LGH Krähenwinkel“.'),
-      field('Stellen der Nr.', h('input', { type: 'number', min: 1, max: 6, value: t.digits, oninput: (e) => { t.digits = Number(e.target.value) || 4; } })),
-      field('Nummernkreis', h('select', { onchange: (e) => { t.scope = e.target.value; } },
-        [['art', 'pro Region und Art (FW und RW zählen getrennt)'], ['region', 'pro Region (alle Arten zusammen)'], ['all', 'über alle Wachen']].map(([v, l]) => h('option', { value: v, selected: t.scope === v }, l)))),
-      field('Nächste freie Nr.', h('select', { onchange: (e) => { t.mode = e.target.value; } },
-        [['luecke', 'erste Lücke ab 1'], ['max', 'höchste vergebene + 1']].map(([v, l]) => h('option', { value: v, selected: t.mode === v }, l)))),
-      field('Zeichengrenze', h('label', null, h('input', { type: 'checkbox', checked: t.fixMaxLen, onchange: (e) => { t.fixMaxLen = e.target.checked; } }),
-        ' LSSM-Grenze von 40 Zeichen für Gebäudenamen auf 150 anheben')),
-      field('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } }, [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: t.theme === v }, l))))));
+  function render(keep) {
+    const box = document.getElementById('lap-box');
+    if (!box) return;
+    box.className = themeClass();
+    box.querySelectorAll('#lap-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    const body = document.getElementById('lap-body'), bar = document.getElementById('lap-bar');
+    const top = body.scrollTop;
+    renderStatus();
+    body.innerHTML = ''; bar.innerHTML = '';
+    if (tab === 'rules') renderRules(body, bar);
+    else if (tab === 'settings') renderSettings(body);
+    else if (!BUILDINGS) body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, loadError ? 'Daten konnten nicht geladen werden.' : 'Lade Wachen und Fahrzeuge …'));
+    else if (tab === 'plan') renderPlan(body, bar);
+    else if (tab === 'dist') renderDist(body, bar);
+    else if (tab === 'st') renderStations(body, bar);
+    if (keep) body.scrollTop = top;
+  }
+  const rerender = () => { invalidate(); render(true); };
+  const link = (b) => h('a', { href: '/buildings/' + b.id, target: '_blank', rel: 'noopener', onclick: (e) => e.stopPropagation() }, b.caption);
 
-    const artBox = h('fieldset', null, h('legend', null, 'Art pro Gebäudetyp'), h('p', { class: 'muted' }, 'Lade deine Wachen …'));
-    body.append(artBox);
-    const R = parseRegions(orteText());
-    body.append(h('fieldset', null, h('legend', null, 'Regionen und Kürzel'),
-      h('p', null, Object.keys(R).length
-        ? Object.keys(R).length + ' Regionen aus dem Fahrzeug-Namensgenerator: ' + Object.keys(R).map((k) => k + ' (' + R[k].list.length + ' Kürzel)').join(', ') + '.'
-        : 'Keine Regionsliste gefunden.'),
-      h('p', { class: 'muted' }, 'Die Liste pflegst du im Fahrzeug-Namensgenerator unter Einstellungen → Region / Kürzel → Ort. Der Text hinter # (z. B. „# Langenhagen“) wird hier als Gemeinde angezeigt und als Ortsteil vorgeschlagen.')));
-    setFoot(h('button', { class: 'lwn-btn primary', onclick: () => {
-      Object.keys(t.art).forEach((k) => { t.art[k] = String(t.art[k] || '').trim().toUpperCase(); if (!t.art[k]) delete t.art[k]; });
-      S = Object.assign(S, t); saveSettings();
-      const box = document.getElementById('lwn-box'); if (box) box.classList.toggle('light', S.theme === 'light');
-      setFoot(h('span', null, 'Gespeichert.'));
-    } }, 'Speichern'));
-
-    let buildings = [];
-    try { buildings = await loadBuildings(false); } catch (e) { /* ohne Wachen geht es auch */ }
-    const learned = learnedArt(buildings);
-    const tb = h('tbody');
-    Object.keys(BUILDING_TYPES).forEach((id) => {
-      tb.append(h('tr', null, h('td', null, BUILDING_TYPES[id] + ' (' + id + ')'), h('td', { class: 'muted' }, DEFAULT_ART[id] || '–'),
-        h('td', { class: 'muted' }, learned[id] || '–'),
-        h('td', null, h('input', { type: 'text', size: 8, value: t.art[id] || '', placeholder: learned[id] || DEFAULT_ART[id] || '', oninput: (e) => { t.art[id] = e.target.value; } }))));
+  /* ---------- Reiter: Ausbau ---------- */
+  function typeSelect() {
+    const types = [...new Set(Object.values(plan()).map((p) => p.b.building_type))].sort((a, c) => typeName(a).localeCompare(typeName(c), 'de'));
+    return h('select', { onchange: (e) => { S.typeFilter = e.target.value; save(); render(); } },
+      h('option', { value: '' }, 'Alle Wachentypen'),
+      types.map((t) => h('option', { value: String(t), selected: String(S.typeFilter) === String(t) }, typeName(t))));
+  }
+  function searchBox() {
+    const inp = h('input', { type: 'text', placeholder: 'Wache suchen …', value: search, style: { width: '200px' } });
+    let t = null;
+    inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { search = inp.value; render(); const n = document.querySelector('#lap-bar input[type=text]'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
+    return inp;
+  }
+  function filtered() {
+    const q = search.trim().toLowerCase();
+    return Object.values(plan()).filter((p) => {
+      if (S.typeFilter !== '' && String(p.b.building_type) !== String(S.typeFilter)) return false;
+      if (q && !String(p.b.caption).toLowerCase().includes(q)) return false;
+      return true;
     });
-    artBox.innerHTML = '';
-    artBox.append(h('legend', null, 'Art pro Gebäudetyp'),
-      h('p', { class: 'muted' }, 'Leer = automatisch: was in deinen Wachennamen dieses Typs am häufigsten steht, sonst die Voreinstellung.'),
-      h('table', null, h('thead', null, h('tr', null, h('th', null, 'Gebäudetyp'), h('th', null, 'Voreinstellung'), h('th', null, 'aus deinen Namen'), h('th', null, 'Eigene'))), tb));
   }
-
-  async function renderCheck(body) {
-    body.append(h('p', { class: 'muted' }, 'Lade deine Wachen …'));
-    const buildings = await loadBuildings(true);
-    body.innerHTML = '';
-    const off = buildings.filter((b) => !b.p).sort((a, c) => a.building_type - c.building_type || String(a.caption).localeCompare(String(c.caption), 'de'));
-    const groups = {};
-    buildings.forEach((b) => {
-      if (!b.p) return;
-      const key = (S.scope === 'all' ? '' : b.p.region) + '|' + (S.scope === 'art' ? b.p.art : '') + '|' + b.p.nr;
-      (groups[key] = groups[key] || []).push(b);
-    });
-    const dups = Object.values(groups).filter((l) => l.length > 1);
-    const link = (b) => h('a', { href: '/buildings/' + b.id, target: '_blank' }, b.caption);
-    body.append(h('p', null, buildings.length + ' Gebäude, ' + (buildings.length - off.length) + ' nach Schema benannt, ' + off.length + ' nicht, ' + dups.length + ' doppelte Nummern.'),
-      h('p', { class: 'muted' }, 'Nur Anzeige. Zum Umbenennen die Wache öffnen und am Namensfeld „Name nach Schema“ benutzen.'));
-    body.append(h('fieldset', null, h('legend', null, 'Doppelte Nummern im selben Nummernkreis (' + dups.length + ')'),
-      dups.length ? h('table', null, h('tbody', null, dups.map((l) => h('tr', null, h('td', null, l.map((b, i) => [i ? ' · ' : '', link(b)])))))) : h('p', { class: 'muted' }, 'Keine.')));
+  function chipsMiss(p) {
+    const bt = p.b.building_type;
+    return [
+      p.missLevel != null ? h('span', { class: 'lap-chip ext', title: p.levelNote || ('Stellplätze nach Ausbau: ' + p.park + ', Fahrzeuge laut Soll: ' + p.parkNeed) }, 'Stufe ' + p.level + ' → ' + p.missLevel) : null,
+      p.levelNote ? h('span', { class: 'lap-chip miss' }, p.levelNote) : null,
+      Object.entries(p.missExt).map(([k, n]) => h('span', { class: 'lap-chip ext' }, (n > 1 ? n + '× ' : '') + extName(k, bt))),
+      Object.entries(p.soll.ext).filter(([k]) => p.inBau[k]).map(([k]) => h('span', { class: 'lap-chip bau', title: 'Erweiterung wird gerade gebaut' }, extName(k, bt) + ' (im Bau)')),
+      Object.entries(p.missVeh).map(([k, n]) => h('span', { class: 'lap-chip miss', title: fmtCr(keyPrice(k)) + ' je Fahrzeug' }, n + '× ' + keyName(k))),
+    ];
+  }
+  function chipsOver(p) {
+    return Object.entries(p.surplus).map(([id, l]) => h('span', { class: 'lap-chip over', title: l.map((v) => v.caption).join('\n') }, '+' + l.length + ' ' + vehName(id)));
+  }
+  function renderPlan(body, bar) {
+    const onlyGaps = h('input', { type: 'checkbox', checked: S.onlyGaps, onchange: (e) => { S.onlyGaps = e.target.checked; save(); render(); } });
+    const noPlan = h('input', { type: 'checkbox', checked: S.showNoPlan, onchange: (e) => { S.showNoPlan = e.target.checked; save(); render(); } });
+    bar.append(typeSelect(), searchBox(),
+      h('label', null, onlyGaps, 'nur Wachen mit Lücken'),
+      h('label', null, noPlan, 'Wachen ohne Soll zeigen'),
+      h('button', { class: 'lap-btn', onclick: () => exportCsv() }, 'CSV'));
+    const all = filtered();
+    const noSoll = all.filter((p) => !hasSoll(p.soll));
+    let list = all.filter((p) => (S.showNoPlan || hasSoll(p.soll)) && (!S.onlyGaps || p.gaps || p.nSurplus || !hasSoll(p.soll)));
+    const nr = numbers();
+    const cmp = {
+      cost: (a, c) => a.cost - c.cost,
+      name: (a, c) => String(c.b.caption).localeCompare(String(a.b.caption), 'de'),
+      nr: (a, c) => (nr[c.b.id] ?? 1e9) - (nr[a.b.id] ?? 1e9),
+      gaps: (a, c) => a.gaps - c.gaps,
+      over: (a, c) => a.nSurplus - c.nSurplus,
+    }[S.sort] || ((a, c) => a.cost - c.cost);
+    list.sort((a, c) => sortDir * cmp(a, c) || String(a.b.caption).localeCompare(String(c.b.caption), 'de'));
+    const tot = list.reduce((s, p) => ({ veh: s.veh + p.costVeh, ext: s.ext + p.costExt, lvl: s.lvl + p.costLevel }), { veh: 0, ext: 0, lvl: 0 });
+    if (!S.rules.length) body.append(h('p', { class: 'warn', style: { marginTop: '10px' } }, 'Noch keine Regeln. Lege im Reiter „Regeln“ deinen Standard je Wachentyp an (es gibt Vorlagen).'));
+    else if (noSoll.length && !S.showNoPlan) body.append(h('p', { class: 'muted lap-help' }, noSoll.length + ' Wachen haben kein Soll (keine Regel passt oder „nicht planen“). Einblenden mit „Wachen ohne Soll zeigen“.'));
+    const th = (k, l, cls) => h('th', { class: 's ' + (cls || '') + (S.sort === k ? ' sorted' : ''), onclick: () => { if (S.sort === k) sortDir = -sortDir; else { S.sort = k; sortDir = k === 'name' || k === 'nr' ? -1 : -1; } save(); render(); } }, l + (S.sort === k ? (sortDir < 0 ? ' ▼' : ' ▲') : ''));
     const tb = h('tbody');
-    off.forEach((b) => tb.append(h('tr', null, h('td', { class: 'muted' }, BUILDING_TYPES[b.building_type] || ('Typ ' + b.building_type)), h('td', null, link(b)))));
-    body.append(h('fieldset', null, h('legend', null, 'Nicht nach Schema benannt (' + off.length + ')'),
-      off.length ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Gebäudetyp'), h('th', null, 'Name'))), tb) : h('p', { class: 'muted' }, 'Keine.')));
+    for (const p of list) {
+      const isOpen = openRow === p.b.id;
+      tb.append(h('tr', { class: 'row' + (isOpen ? ' open' : ''), onclick: () => { openRow = isOpen ? null : p.b.id; render(true); } },
+        h('td', null, link(p.b), p.soll.mode !== 'auto' || (S.st[p.b.id] && (S.st[p.b.id].text || (S.st[p.b.id].on || []).length || (S.st[p.b.id].off || []).length))
+          ? h('span', { class: 'lap-chip rule', title: 'Ausnahme für diese Wache' }, p.soll.mode === 'skip' ? 'nicht planen' : p.soll.mode === 'own' ? 'eigenes Soll' : 'angepasst') : null),
+        h('td', { class: 'r muted' }, nr[p.b.id] ?? '–'),
+        h('td', { class: 'muted' }, typeName(p.b.building_type)),
+        h('td', null, !hasSoll(p.soll) ? h('span', { class: 'muted' }, p.soll.mode === 'skip' ? 'wird nicht geplant' : 'kein Soll') : p.gaps ? chipsMiss(p) : h('span', { class: 'ok' }, '✓ komplett'),
+          p.soll.bad.length ? h('span', { class: 'lap-chip bad', title: 'Nicht erkannt: ' + p.soll.bad.join(', ') }, p.soll.bad.length + ' unbekannt') : null),
+        h('td', null, chipsOver(p)),
+        h('td', { class: 'r' }, p.cost ? fmtCr(p.cost) : '')));
+      if (isOpen) tb.append(h('tr', { class: 'det' }, h('td', { colspan: 6 }, detail(p))));
+    }
+    // Kaufliste: fehlende Fahrzeuge und Erweiterungen über alle gezeigten Wachen
+    const buyV = {}, buyE = {};
+    list.forEach((p) => {
+      for (const [k, n] of Object.entries(p.missVeh)) buyV[k] = (buyV[k] || 0) + n;
+      for (const [k, n] of Object.entries(p.missExt)) { const name = extName(k, p.b.building_type); buyE[name] = (buyE[name] || 0) + n; }
+    });
+    body.append(h('table', { class: 'lap-tbl' },
+      h('thead', null, h('tr', null, th('name', 'Wache'), th('nr', 'Nr.', 'r'), h('th', null, 'Typ'), th('gaps', 'Fehlt'), th('over', 'Überzählig'), th('cost', 'Kosten', 'r'))),
+      tb,
+      h('tfoot', null, h('tr', null, h('td', { colspan: 5 }, list.length + ' Wachen · Fahrzeuge ' + fmtCr(tot.veh) + ' · Erweiterungen ' + fmtCr(tot.ext) + ' · Ausbaustufen ' + fmtCr(tot.lvl)),
+        h('td', { class: 'r' }, fmtCr(tot.veh + tot.ext + tot.lvl))))));
+    if (Object.keys(buyV).length || Object.keys(buyE).length) {
+      body.append(h('div', { class: 'lap-grid2', style: { marginTop: '12px' } },
+        h('fieldset', null, h('legend', null, 'Fehlende Fahrzeuge (gezeigte Wachen)'),
+          h('table', { class: 'lap-mini' }, Object.entries(buyV).sort((a, c) => c[1] * keyPrice(c[0]) - a[1] * keyPrice(a[0])).map(([k, n]) =>
+            h('tr', null, h('td', null, keyName(k)), h('td', { class: 'r' }, n + '×'), h('td', { class: 'r muted' }, fmtCr(n * keyPrice(k))))))),
+        h('fieldset', null, h('legend', null, 'Fehlende Erweiterungen (gezeigte Wachen)'),
+          h('table', { class: 'lap-mini' }, Object.entries(buyE).sort((a, c) => c[1] - a[1]).map(([k, n]) => h('tr', null, h('td', null, k), h('td', { class: 'r' }, n + '×')))))));
+    }
   }
 
-  // Eintrag im Profil-Menü direkt unter „Erweiterungs-Manager“
+  // Aufgeklappte Zeile: Soll/Ist im Detail und Ausnahmen
+  function detail(p) {
+    const b = p.b, bt = b.building_type;
+    const vs = VBY[b.id] || [];
+    const istBy = {};
+    vs.forEach((v) => { istBy[v.vehicle_type] = (istBy[v.vehicle_type] || 0) + 1; });
+    const vehRows = Object.entries(p.soll.veh).map(([k, n]) => h('tr', null, h('td', null, keyName(k)), h('td', { class: 'r' }, n), h('td', { class: 'r' }, p.have[k] || 0),
+      h('td', { class: 'r ' + (p.missVeh[k] ? 'err' : 'ok') }, p.missVeh[k] ? '−' + p.missVeh[k] : '✓')));
+    Object.entries(p.surplus).forEach(([id, l]) => vehRows.push(h('tr', null, h('td', null, vehName(id)), h('td', { class: 'r muted' }, '–'), h('td', { class: 'r' }, istBy[id]),
+      h('td', { class: 'r info' }, '+' + l.length))));
+    const extRows = Object.entries(p.soll.ext).map(([k, n]) => h('tr', null, h('td', null, extName(k, bt)), h('td', { class: 'r' }, n), h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] ? ' (+' + p.inBau[k] + ' im Bau)' : '')),
+      h('td', { class: 'r ' + (p.missExt[k] ? 'warn' : 'ok') }, p.missExt[k] ? '−' + p.missExt[k] : '✓')));
+    return h('div', null,
+      h('div', { class: 'lap-grid2' },
+        h('div', null,
+          h('b', null, 'Fahrzeuge'),
+          h('table', { class: 'lap-mini' }, h('tr', null, h('th', null, ''), h('th', { class: 'r' }, 'Soll'), h('th', { class: 'r' }, 'Ist'), h('th', { class: 'r' }, '')), vehRows),
+          h('div', { style: { marginTop: '6px' } }, h('a', { href: '/buildings/' + b.id + '/vehicles/new', target: '_blank', rel: 'noopener' }, '→ Fahrzeug kaufen (Seite im Spiel)'))),
+        h('div', null,
+          h('b', null, 'Erweiterungen und Ausbau'),
+          h('table', { class: 'lap-mini' }, h('tr', null, h('th', null, ''), h('th', { class: 'r' }, 'Soll'), h('th', { class: 'r' }, 'Ist'), h('th', { class: 'r' }, '')), extRows,
+            p.park != null ? h('tr', null, h('td', null, 'Ausbaustufe'), h('td', { class: 'r' }, p.missLevel != null ? p.missLevel : (p.soll.level ?? '–')), h('td', { class: 'r' }, p.level),
+              h('td', { class: 'r ' + (p.missLevel != null ? 'warn' : 'ok') }, p.missLevel != null ? fmtCr(p.costLevel) : '✓')) : null,
+            p.park != null ? h('tr', null, h('td', { class: 'muted' }, 'Stellplätze (ca.) nach Ausbau'), h('td', { class: 'r muted' }, p.parkNeed), h('td', { class: 'r muted' }, p.park), h('td', null, '')) : null),
+          h('div', { style: { marginTop: '6px' } }, h('a', { href: '/buildings/' + b.id, target: '_blank', rel: 'noopener' }, '→ Wache öffnen (Ausbau und Erweiterungen)')))),
+      h('div', { class: 'lap-help muted' }, 'Regeln: ', p.soll.mode === 'own' ? 'eigenes Soll dieser Wache' : p.soll.rules.length ? p.soll.rules.map((r) => h('span', { class: 'lap-chip rule' }, r.name)) : 'keine',
+        ' · Nummer: ', numbers()[b.id] ?? 'keine'),
+      exceptionEditor(b));
+  }
+
+  /* ---------- Ausnahmen je Wache ---------- */
+  function currentText(b) {
+    const by = {};
+    (VBY[b.id] || []).forEach((v) => { by[v.vehicle_type] = (by[v.vehicle_type] || 0) + 1; });
+    const parts = Object.entries(by).sort((a, c) => c[1] - a[1]).map(([id, n]) => n + 'x ' + vehName(id));
+    const ex = {};
+    (b.extensions || []).forEach((e) => { ex[e.caption] = (ex[e.caption] || 0) + 1; });
+    Object.entries(ex).forEach(([name, n]) => parts.push((n > 1 ? n + 'x ' : '') + 'Erw: ' + name));
+    if (b.level) parts.push('Stufe ' + b.level);
+    return parts.join(', ');
+  }
+  function setEx(id, patch) {
+    const ex = Object.assign({ mode: 'auto', on: [], off: [], text: '' }, S.st[id] || {}, patch);
+    if (ex.mode === 'auto' && !ex.text && !ex.on.length && !ex.off.length && !ex.note) delete S.st[id]; else S.st[id] = ex;
+    save();
+  }
+  function exceptionEditor(b) {
+    const ex = Object.assign({ mode: 'auto', on: [], off: [], text: '', note: '' }, S.st[b.id] || {});
+    const rules = S.rules.filter((r) => r.types.includes(b.building_type));
+    const mode = h('select', { onchange: (e) => { setEx(b.id, { mode: e.target.value }); rerender(); } },
+      [['auto', 'Regeln anwenden'], ['own', 'Eigenes Soll (Regeln ignorieren)'], ['skip', 'Nicht planen (Wache passt nicht ins Schema)']]
+        .map(([v, l]) => h('option', { value: v, selected: ex.mode === v }, l)));
+    const ta = h('textarea', { placeholder: ex.mode === 'own' ? 'z. B. 2x HLF, 1x ELW 1, 1x GTLF, Erw: Rettungsdienst' : 'Ergänzung zu den Regeln, z. B. 1x GW-Öl, -1x HLF' }, ex.text || '');
+    ta.addEventListener('change', () => { setEx(b.id, { text: ta.value.trim() }); rerender(); });
+    const note = h('input', { type: 'text', placeholder: 'Notiz (z. B. Moorwache)', value: ex.note || '', style: { flex: '1' } });
+    note.addEventListener('change', () => { setEx(b.id, { note: note.value.trim() }); });
+    const ruleBoxes = rules.map((r) => {
+      const auto = ruleMatches(r, b);
+      const active = ex.off.includes(r.id) ? false : auto || ex.on.includes(r.id);
+      const cb = h('input', { type: 'checkbox', checked: active, disabled: !r.on, onchange: (e) => {
+        const on = ex.on.filter((x) => x !== r.id), off = ex.off.filter((x) => x !== r.id);
+        if (e.target.checked && !auto) on.push(r.id);
+        if (!e.target.checked && auto) off.push(r.id);
+        setEx(b.id, { on, off }); rerender();
+      } });
+      return h('label', { title: whenText(r) + (auto ? ' (passt automatisch)' : '') }, cb, r.name + (auto ? '' : ' *'));
+    });
+    const p = ex.text ? parseItems(ex.text, [b.building_type]) : null;
+    return h('fieldset', { onclick: (e) => e.stopPropagation() }, h('legend', null, 'Ausnahme für diese Wache'),
+      h('div', { class: 'row', style: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, mode,
+        h('button', { class: 'lap-btn sm', title: 'Aktuelle Fahrzeuge und Erweiterungen als eigenes Soll übernehmen', onclick: () => { setEx(b.id, { mode: 'own', text: currentText(b) }); rerender(); } }, 'Ist als Soll übernehmen'),
+        note),
+      ex.mode === 'auto' && ruleBoxes.length ? h('div', { class: 'lap-help' }, h('span', { class: 'muted' }, 'Regeln für diese Wache (* = nur von Hand): '), h('div', { class: 'lap-types' }, ruleBoxes)) : null,
+      ex.mode !== 'skip' ? ta : null,
+      p ? feedback(p, [b.building_type]) : null);
+  }
+  function renderStations(body, bar) {
+    bar.append(typeSelect(), searchBox());
+    const nr = numbers();
+    const list = filtered();
+    const withEx = list.filter((p) => S.st[p.b.id]);
+    const noNum = list.filter((p) => nr[p.b.id] == null && !S.st[p.b.id] && S.rules.some((r) => r.types.includes(p.b.building_type) && (r.when === 'mod' || r.when === 'nums')));
+    body.append(h('p', { class: 'lap-help muted' }, 'Hier stehen alle Wachen mit Ausnahme. Neue Ausnahme: Wache im Reiter „Ausbau“ aufklappen (Häkchen „Wachen ohne Soll zeigen“ für Wachen ohne Regel). ',
+      'Wachen, die nicht nach Schema gebaut sind, bekommen „Nicht planen“ oder „Eigenes Soll“; mit „Ist als Soll übernehmen“ gilt ihr heutiger Stand als Soll.'));
+    const section = (title, arr, empty) => {
+      body.append(h('h4', { style: { margin: '14px 0 4px' } }, title + ' (' + arr.length + ')'));
+      if (!arr.length) { body.append(h('p', { class: 'muted' }, empty)); return; }
+      const tb = h('tbody');
+      arr.sort((a, c) => String(a.b.caption).localeCompare(String(c.b.caption), 'de')).forEach((p) => {
+        const ex = S.st[p.b.id] || {};
+        const isOpen = openRow === p.b.id;
+        tb.append(h('tr', { class: 'row' + (isOpen ? ' open' : ''), onclick: () => { openRow = isOpen ? null : p.b.id; render(true); } },
+          h('td', null, link(p.b)), h('td', { class: 'muted' }, typeName(p.b.building_type)),
+          h('td', null, { skip: 'nicht planen', own: 'eigenes Soll', auto: 'Regeln' }[ex.mode || 'auto'] || ''),
+          h('td', { class: 'muted' }, [ex.text, ex.note].filter(Boolean).join(' · ').slice(0, 120)),
+          h('td', null, S.st[p.b.id] ? h('button', { class: 'lap-btn sm danger', onclick: (e) => { e.stopPropagation(); delete S.st[p.b.id]; save(); rerender(); } }, 'Ausnahme löschen') : null)));
+        if (isOpen) tb.append(h('tr', { class: 'det' }, h('td', { colspan: 5 }, detail(p))));
+      });
+      body.append(h('table', { class: 'lap-tbl' }, h('thead', null, h('tr', null, h('th', null, 'Wache'), h('th', null, 'Typ'), h('th', null, 'Modus'), h('th', null, 'Soll / Notiz'), h('th', null, ''))), tb));
+    };
+    section('Wachen mit Ausnahme', withEx, 'Noch keine Ausnahmen.');
+    section('Ohne Nummer im Namen (Regeln „jede N. Wache“ greifen hier nicht)', noNum, 'Alle Wachen haben eine Nummer.');
+  }
+
+  /* ---------- Reiter: Verteilung ---------- */
+  function renderDist(body, bar) {
+    bar.append(h('span', { class: 'muted' }, 'Vergleicht Soll und Ist je Fahrzeugtyp über alle geplanten Wachen (Wachen mit „nicht planen“ zählen nicht). Vorschläge: nächstgelegene Wache mit überzähligem Fahrzeug. Verschieben musst du selbst im Spiel.'));
+    const rows = distribution();
+    if (!rows.length) { body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Noch kein Soll für Fahrzeuge. Lege zuerst Regeln an.')); return; }
+    const tb = h('tbody');
+    let buy = 0;
+    for (const r of rows) {
+      const isOpen = openDist === r.key;
+      const toBuy = Math.max(0, r.missN - r.moves.length);
+      buy += toBuy * keyPrice(r.key);
+      tb.append(h('tr', { class: 'row' + (isOpen ? ' open' : ''), onclick: () => { openDist = isOpen ? null : r.key; render(true); } },
+        h('td', null, keyName(r.key)),
+        h('td', { class: 'r' }, r.soll), h('td', { class: 'r' }, r.have + r.overN),
+        h('td', { class: 'r ' + (r.missN ? 'err' : 'muted') }, r.missN ? r.missN + ' an ' + r.miss.length + ' Wachen' : '–'),
+        h('td', { class: 'r ' + (r.overN ? 'info' : 'muted') }, r.overN ? r.overN + ' an ' + new Set(r.over.map((o) => o.p.b.id)).size + ' Wachen' : '–'),
+        h('td', { class: 'r' }, r.moves.length || ''),
+        h('td', { class: 'r' }, toBuy ? toBuy + '× · ' + fmtCr(toBuy * keyPrice(r.key)) : '')));
+      if (isOpen) tb.append(h('tr', { class: 'det' }, h('td', { colspan: 7 }, distDetail(r))));
+    }
+    body.append(h('table', { class: 'lap-tbl' },
+      h('thead', null, h('tr', null, h('th', null, 'Fahrzeug'), h('th', { class: 'r' }, 'Soll'), h('th', { class: 'r' }, 'Ist'), h('th', { class: 'r' }, 'Zu wenig'), h('th', { class: 'r' }, 'Zu viel'), h('th', { class: 'r' }, 'Verschieben'), h('th', { class: 'r' }, 'Noch kaufen'))),
+      tb,
+      h('tfoot', null, h('tr', null, h('td', { colspan: 6 }, 'Kosten nach allen Verschiebungen'), h('td', { class: 'r' }, fmtCr(buy))))));
+  }
+  function distDetail(r) {
+    const moved = new Set(r.moves.map((m) => m.v.id));
+    const restOver = r.over.filter((o) => !moved.has(o.v.id));
+    const movedTo = {};
+    r.moves.forEach((m) => { movedTo[m.to.b.id] = (movedTo[m.to.b.id] || 0) + 1; });
+    return h('div', { class: 'lap-grid2' },
+      h('div', null,
+        h('b', null, 'Verschiebe-Vorschläge (' + r.moves.length + ')'),
+        r.moves.length ? h('table', { class: 'lap-mini' }, h('tr', null, h('th', null, 'Fahrzeug'), h('th', null, 'von'), h('th', null, 'nach'), h('th', { class: 'r' }, 'km')),
+          r.moves.map((m) => h('tr', null,
+            h('td', null, h('a', { href: '/vehicles/' + m.v.id, target: '_blank', rel: 'noopener' }, m.v.caption)),
+            h('td', null, link(m.from.b)), h('td', null, link(m.to.b)),
+            h('td', { class: 'r muted' }, Number.isFinite(m.km) ? m.km.toFixed(1) : '?')))) : h('p', { class: 'muted' }, 'Keine passenden überzähligen Fahrzeuge.'),
+        restOver.length ? h('div', { style: { marginTop: '8px' } }, h('b', null, 'Danach noch zu viel (' + restOver.length + ')'),
+          h('div', null, restOver.map((o) => h('span', { class: 'lap-chip over' }, h('a', { href: '/vehicles/' + o.v.id, target: '_blank', rel: 'noopener' }, o.v.caption), ' · ' + o.p.b.caption)))) : null),
+      h('div', null,
+        h('b', null, 'Wachen mit zu wenig (' + r.miss.length + ')'),
+        h('table', { class: 'lap-mini' }, r.miss.map((m) => h('tr', null, h('td', null, link(m.p.b)), h('td', { class: 'r err' }, '−' + m.n),
+          h('td', { class: 'r muted' }, movedTo[m.p.b.id] ? movedTo[m.p.b.id] + ' durch Verschieben' : ''))))));
+  }
+
+  /* ---------- Reiter: Regeln ---------- */
+  function feedback(p, types) {
+    const chips = [];
+    if (p.level != null) chips.push(h('span', { class: 'lap-chip' }, 'Stufe ' + p.level));
+    Object.entries(p.ext).forEach(([k, n]) => chips.push(h('span', { class: 'lap-chip ext' }, (n !== 1 ? n + '× ' : '') + extName(k, types[0]))));
+    Object.entries(p.veh).forEach(([k, n]) => chips.push(h('span', { class: 'lap-chip', title: k.startsWith('g:') ? 'Gruppe: ' + keyIds(k).map(vehName).join(', ') : fmtCr(keyPrice(k)) }, n + '× ' + keyName(k) + (k.startsWith('g:') ? ' (Gruppe)' : ''))));
+    p.bad.forEach((x) => chips.push(h('span', { class: 'lap-chip bad', title: 'Nicht erkannt. Tippfehler? Sonst unter Einstellungen einen Kurznamen anlegen.' }, x)));
+    return h('div', { class: 'lap-help' }, chips.length ? chips : h('span', { class: 'muted' }, 'leer'));
+  }
+  function ruleCard(r, i) {
+    const upd = (patch, redraw) => { Object.assign(r, patch); save(); invalidate(); if (redraw) render(true); else { const c = document.getElementById('lap-rc-' + r.id); if (c) c.replaceWith(ruleCard(r, i)); } };
+    const name = h('input', { type: 'text', class: 'name', value: r.name });
+    name.addEventListener('change', () => upd({ name: name.value.trim() || 'Regel' }));
+    const typeBoxes = PLAN_TYPES.map((t) => h('label', null, h('input', { type: 'checkbox', checked: r.types.includes(t), onchange: (e) => {
+      const types = r.types.filter((x) => x !== t); if (e.target.checked) types.push(t); upd({ types });
+    } }), typeName(t)));
+    const shown = PLAN_TYPES.filter((t) => r.types.includes(t)).map(typeName).join(', ') || 'kein Typ gewählt';
+    const when = h('select', { onchange: (e) => upd({ when: e.target.value }) },
+      [['all', 'alle Wachen dieses Typs (Standard)'], ['mod', 'jede N. Wache (nach Nummer)'], ['nums', 'bestimmte Nummern'], ['name', 'Name enthält'], ['manual', 'nur von Hand bei der Wache']]
+        .map(([v, l]) => h('option', { value: v, selected: r.when === v }, l)));
+    const n = h('input', { type: 'number', min: 1, value: r.n });
+    n.addEventListener('change', () => upd({ n: Math.max(1, Number(n.value) || 1) }));
+    const rest = h('input', { type: 'text', value: r.rest, style: { width: '70px' }, title: 'Rest der Division, mehrere mit Komma. 0 = Nummer ist durch N teilbar.' });
+    rest.addEventListener('change', () => upd({ rest: rest.value.trim() || '0' }));
+    const nums = h('input', { type: 'text', value: r.nums, placeholder: 'z. B. 3, 7, 20-25', style: { width: '200px' } });
+    nums.addEventListener('change', () => upd({ nums: nums.value.trim() }));
+    const txt = h('input', { type: 'text', value: r.text, placeholder: 'z. B. Moorwache', style: { width: '200px' } });
+    txt.addEventListener('change', () => upd({ text: txt.value.trim() }));
+    const op = h('select', { onchange: (e) => upd({ op: e.target.value }) },
+      [['add', 'ergänzt das bisherige Soll'], ['set', 'setzt die genannten Anzahlen'], ['replace', 'ersetzt das ganze bisherige Soll']]
+        .map(([v, l]) => h('option', { value: v, selected: r.op === v }, l)));
+    const items = h('textarea', { placeholder: '3x HLF, 1x ELW 1, 1x WLF, 1x AB-L, Erw: Abrollbehälter-Stellplatz, Stufe 6' }, r.items);
+    items.addEventListener('change', () => upd({ items: items.value }));
+    items.addEventListener('input', () => { const fb = document.getElementById('lap-fb-' + r.id); if (fb) fb.replaceChildren(feedback(parseItems(items.value, r.types), r.types)); });
+    // aus einer Wache übernehmen
+    const src = h('select', { onchange: (e) => {
+      const b = (BUILDINGS || []).find((x) => String(x.id) === e.target.value);
+      if (b) { items.value = currentText(b); upd({ items: items.value }); }
+    } }, h('option', { value: '' }, 'Inhalt aus Wache übernehmen …'),
+    (BUILDINGS || []).filter((b) => r.types.includes(b.building_type)).sort((a, c) => String(a.caption).localeCompare(String(c.caption), 'de')).slice(0, 800)
+      .map((b) => h('option', { value: String(b.id) }, b.caption)));
+    const count = BUILDINGS ? BUILDINGS.filter((b) => ruleMatches(r, b) && (!S.st[b.id] || (S.st[b.id].mode || 'auto') === 'auto')).length : null;
+    return h('div', { class: 'lap-card' + (r.on ? '' : ' off'), id: 'lap-rc-' + r.id },
+      h('div', { class: 'hd' },
+        h('input', { type: 'checkbox', checked: r.on, title: 'Regel an/aus', onchange: (e) => upd({ on: e.target.checked }) }), name,
+        h('span', { class: 'muted' }, count != null ? 'passt auf ' + count + ' Wachen' : ''),
+        h('button', { class: 'lap-btn sm', title: 'nach oben', disabled: i === 0, onclick: () => { S.rules.splice(i - 1, 0, S.rules.splice(i, 1)[0]); save(); rerender(); } }, '↑'),
+        h('button', { class: 'lap-btn sm', title: 'nach unten', disabled: i === S.rules.length - 1, onclick: () => { S.rules.splice(i + 1, 0, S.rules.splice(i, 1)[0]); save(); rerender(); } }, '↓'),
+        h('button', { class: 'lap-btn sm', onclick: () => { S.rules.splice(i + 1, 0, newRule(Object.assign({}, r, { id: undefined, name: r.name + ' (Kopie)' }))); save(); rerender(); } }, 'Kopieren'),
+        h('button', { class: 'lap-btn sm danger', onclick: () => { if (confirm('Regel „' + r.name + '“ löschen?')) { S.rules.splice(i, 1); save(); rerender(); } } }, 'Löschen')),
+      h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Gilt für:'),
+        h('details', null, h('summary', null, shown), h('div', { class: 'lap-types', style: { maxHeight: '140px', marginTop: '4px' } }, typeBoxes))),
+      h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Wann:'), when,
+        r.when === 'mod' ? [h('span', null, 'N ='), n, h('span', { class: 'muted' }, 'Rest'), rest, h('span', { class: 'muted' }, '(Nummer ÷ N lässt diesen Rest)')] : null,
+        r.when === 'nums' ? nums : null, r.when === 'name' ? txt : null,
+        h('span', { class: 'muted' }, 'Wirkung:'), op),
+      items,
+      h('div', { id: 'lap-fb-' + r.id }, feedback(parseItems(r.items, r.types), r.types)),
+      h('div', { class: 'row' }, src));
+  }
+  function renderRules(body, bar) {
+    bar.append(
+      h('button', { class: 'lap-btn primary', onclick: () => { S.rules.push(newRule()); save(); rerender(); } }, '+ Neue Regel'),
+      h('button', { class: 'lap-btn', onclick: () => addTemplate('fw') }, 'Vorlage: Feuerwache 10er-Block'),
+      h('button', { class: 'lap-btn', onclick: () => addTemplate('seg') }, 'Vorlage: SEG mit TeSi/Betreuung'),
+      h('button', { class: 'lap-btn', onclick: () => addTemplate('rw') }, 'Vorlage: Rettungswache'));
+    body.append(h('div', { class: 'lap-help muted', style: { marginTop: '10px' } },
+      h('div', null, 'Regeln werden von oben nach unten angewendet. Eine Standard-Regel („alle Wachen“) legt das Grund-Soll fest, Sonderwachen-Regeln („jede N. Wache“, „Nummern“, „Name enthält“) ergänzen oder ersetzen es.'),
+      h('div', null, 'Soll-Text: Einträge mit Komma trennen. „3x HLF“ = Fahrzeug, „Erw: Rettungsdienst“ = Erweiterung, „Stufe 6“ = Ausbaustufe. Ohne Anzahl gilt 1. Kurznamen und Gruppen stehen unter Einstellungen.'),
+      h('div', null, 'Wachennummer: ', S.numFrom === 'order' ? 'Reihenfolge des Baus je Wachentyp' : 'aus dem Namen (Muster ' + S.numRe + '), z. B. „NI-H FW 0013 | LGH Krähenwinkel“ → 13', '. Jede 5. Wache = N 5, Rest 0; jede 10. ab Nr. 3 = N 10, Rest 3.')));
+    S.rules.forEach((r, i) => body.append(ruleCard(r, i)));
+  }
+  function addTemplate(kind) {
+    const add = [];
+    if (kind === 'fw') {
+      // aus deiner Planungstabelle (10er-Block, Endziffer der Wachennummer)
+      const block = [
+        '3x HLF, 1x ELW 1, 1x WLF, 1x GW-G, 1x AB-L, Erw: Abrollbehälter-Stellplatz',
+        '3x HLF, 1x ELW 2, 1x DLK, 1x GW-Mess',
+        '2x HLF, 1x ELW 1, 1x GTLF, 1x GW-A, 1x GW-H',
+        '3x HLF, 1x ELW 2, 1x DLK, 1x GW-Mess',
+        '3x HLF, 1x ELW 1, 1x GW-G, 1x GW-L2, 1x Anh Schlauch, Erw: Anhänger-Stellplatz',
+        '3x HLF, 1x ELW 2, 1x WLF, 1x Dekon-P, 1x AB-L, Erw: Abrollbehälter-Stellplatz',
+        '2x HLF, 1x ELW 1, 1x SLF, 1x DLK, 1x GW-Öl',
+        '3x HLF, 1x ELW 2, 1x GW-G, 1x GW-Mess',
+        '3x HLF, 1x ELW 1, 1x GTLF, 1x DLK, 1x GW-A',
+        '3x HLF, 1x ELW 2, 1x Dekon-P, 1x GW-Mess',
+      ];
+      block.forEach((items, k) => add.push(newRule({ name: 'Feuerwache Endziffer ' + k, types: [0], when: 'mod', n: 10, rest: String(k), op: 'add', items })));
+    } else if (kind === 'seg') {
+      add.push(newRule({ name: 'SEG Standard', types: [12], when: 'all', items: 'Erw: Führung, Erw: Sanitätsdienst, 1x ELW 1 (SEG), 2x KTW Typ B, 1x GW-San' }));
+      add.push(newRule({ name: 'SEG Technik und Sicherheit (jede 5.)', types: [12], when: 'mod', n: 5, rest: '0', items: 'Erw: Technik und Sicherheit, 1x GW-TeSi, 1x MTW-TeSi, 1x LKW Technik (Notstrom), 1x Anh TeSi' }));
+      add.push(newRule({ name: 'SEG Betreuung (jede 10.)', types: [12], when: 'mod', n: 10, rest: '0', items: 'Erw: Betreuungs- und Verpflegungsdienst, 1x GW-Bt, 1x Bt-Kombi, 1x Bt LKW, 1x FKH' }));
+    } else if (kind === 'rw') {
+      add.push(newRule({ name: 'Rettungswache Standard', types: [2, 20], when: 'all', items: '4x RTW, 1x NEF' }));
+    }
+    S.rules.push(...add); save(); rerender();
+  }
+
+  /* ---------- Reiter: Einstellungen ---------- */
+  function renderSettings(body) {
+    const theme = h('select', { onchange: (e) => { S.theme = e.target.value; save(); render(); } },
+      [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: S.theme === v }, l)));
+    const numFrom = h('select', { onchange: (e) => { S.numFrom = e.target.value; save(); NUM = null; rerender(); } },
+      [['name', 'aus dem Wachennamen'], ['order', 'Reihenfolge des Baus je Wachentyp']].map(([v, l]) => h('option', { value: v, selected: S.numFrom === v }, l)));
+    const re = h('input', { type: 'text', value: S.numRe, style: { width: '200px', fontFamily: 'monospace' } });
+    const reInfo = h('span', { class: 'muted' });
+    const test = () => {
+      let r = null; try { r = new RegExp(re.value); } catch (e) { reInfo.textContent = 'Muster ungültig'; reInfo.className = 'err'; return; }
+      const ex = (BUILDINGS || []).filter((b) => PLAN_TYPES.includes(b.building_type)).slice(0, 400);
+      const ok = ex.filter((b) => r.test(b.caption)).length;
+      const sample = ex.find((b) => r.test(b.caption));
+      const m = sample && sample.caption.match(r);
+      reInfo.className = 'muted';
+      reInfo.textContent = ex.length ? ok + ' von ' + ex.length + ' Wachen haben eine Nummer' + (m ? ', z. B. „' + sample.caption + '“ → ' + Number(m[1] != null ? m[1] : m[0]) : '') : '';
+    };
+    re.addEventListener('input', test);
+    re.addEventListener('change', () => { S.numRe = re.value; save(); NUM = null; invalidate(); });
+    test();
+    const autoLevel = h('input', { type: 'checkbox', checked: S.autoLevel, onchange: (e) => { S.autoLevel = e.target.checked; save(); invalidate(); } });
+    const al = h('textarea', { style: { minHeight: '180px' } }, S.aliases);
+    al.addEventListener('change', () => { S.aliases = al.value; save(); invalidate(); });
+    const ns = h('textarea', { placeholder: 'z. B. MTW, 1x KdoW' }, S.noSurplus);
+    ns.addEventListener('change', () => { S.noSurplus = ns.value; save(); invalidate(); });
+    body.append(
+      h('fieldset', null, h('legend', null, 'Wachennummer'),
+        h('div', { class: 'lap-help' }, h('label', null, 'Nummer ', numFrom)),
+        h('div', { class: 'lap-help' }, h('label', null, 'Muster (erste Klammer = Nummer) ', re), ' ', reInfo),
+        h('div', { class: 'lap-help muted' }, 'Standard „(\\d+)\\s*\\|“ nimmt die Zahl direkt vor dem „|“. Führende Nullen sind egal (0013 = 13).')),
+      h('fieldset', null, h('legend', null, 'Kurznamen und Gruppen'),
+        h('div', { class: 'lap-help muted' }, 'Eine Zeile je Name: „Kurzname = Fahrzeugname“. Mit „|“ entsteht eine Gruppe: jedes der Fahrzeuge zählt (z. B. LF-alle = LF 20 | LF 10 | HLF 20). Zeilen mit # sind Kommentare.'),
+        al),
+      h('fieldset', null, h('legend', null, 'Planung'),
+        h('div', { class: 'lap-help' }, h('label', null, autoLevel, 'Fehlende Ausbaustufen aus den Stellplätzen ableiten (ca.: Start-Stellplätze + Stufe + Erweiterungen)')),
+        h('div', { class: 'lap-help muted' }, 'Diese Fahrzeuge nie als überzählig zeigen:'), ns),
+      h('fieldset', null, h('legend', null, 'Darstellung'), h('label', null, 'Farbschema ', theme)),
+      h('fieldset', null, h('legend', null, 'Regeln sichern'),
+        h('div', { class: 'lap-help muted' }, 'Regeln, Ausnahmen und Kurznamen als Text kopieren oder einfügen (die Sicherung der Skriptzentrale enthält sie ebenfalls).'),
+        h('button', { class: 'lap-btn', onclick: () => { navigator.clipboard.writeText(JSON.stringify({ rules: S.rules, st: S.st, aliases: S.aliases, noSurplus: S.noSurplus }, null, 1)).then(() => alertish('In die Zwischenablage kopiert.')); } }, 'Kopieren'), ' ',
+        h('button', { class: 'lap-btn', onclick: () => importRules() }, 'Einfügen …'),
+        h('span', { id: 'lap-msg', class: 'muted', style: { marginLeft: '8px' } })));
+  }
+  function alertish(t) { const m = document.getElementById('lap-msg'); if (m) m.textContent = t; }
+  function importRules() {
+    const t = prompt('Gesicherte Regeln hier einfügen (ersetzt Regeln, Ausnahmen und Kurznamen):');
+    if (!t) return;
+    try {
+      const d = JSON.parse(t);
+      if (!Array.isArray(d.rules)) throw new Error('keine Regeln gefunden');
+      S.rules = d.rules.map((r) => newRule(r));
+      if (d.st && typeof d.st === 'object') S.st = d.st;
+      if (typeof d.aliases === 'string') S.aliases = d.aliases;
+      if (typeof d.noSurplus === 'string') S.noSurplus = d.noSurplus;
+      save(); rerender(); alertish(S.rules.length + ' Regeln übernommen.');
+    } catch (e) { alertish('Einfügen fehlgeschlagen: ' + e.message); }
+  }
+
+  function exportCsv() {
+    const q = (s) => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+    const lines = [['Wache', 'ID', 'Nr', 'Typ', 'Fehlende Fahrzeuge', 'Fehlende Erweiterungen', 'Stufe Ist', 'Stufe Soll', 'Überzählig', 'Kosten Fahrzeuge', 'Kosten Erweiterungen', 'Kosten Stufen', 'Kosten gesamt'].map(q).join(';')];
+    const nr = numbers();
+    filtered().filter((p) => hasSoll(p.soll)).forEach((p) => {
+      lines.push([p.b.caption, p.b.id, nr[p.b.id] ?? '', typeName(p.b.building_type),
+        Object.entries(p.missVeh).map(([k, n]) => n + 'x ' + keyName(k)).join(', '),
+        Object.entries(p.missExt).map(([k, n]) => n + 'x ' + extName(k, p.b.building_type)).join(', '),
+        p.level, p.missLevel ?? '', Object.entries(p.surplus).map(([id, l]) => l.length + 'x ' + vehName(id)).join(', '),
+        p.costVeh, p.costExt, p.costLevel, p.cost].map(q).join(';'));
+    });
+    const url = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = h('a', { href: url, download: 'lss-ausbau-' + new Date().toISOString().slice(0, 10) + '.csv', style: { display: 'none' } });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  /* ---------- Eintrag im Profil-Menü ---------- */
   function addProfileEntry(tries) {
     tries = tries || 0;
-    if (document.getElementById('lwn-nav')) return;
-    const item = () => h('li', { id: 'lwn-nav', role: 'presentation' },
+    if (document.getElementById('lap-nav')) return;
+    const item = () => h('li', { id: 'lap-nav', role: 'presentation' },
       h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
-        h('span', { class: 'glyphicon glyphicon-home', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
-        'Wachen-Namensgenerator (Einstellungen)'));
+        h('span', { class: 'glyphicon glyphicon-wrench', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        'Ausbau-Planer'));
     const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
-    const ext = links.find((a) => /Erweiterungs-Manager/i.test(a.textContent));
-    if (ext && ext.closest('li')) { ext.closest('li').after(item()); return; }
+    const anchor = document.getElementById('lpu-nav') || document.getElementById('lsz-nav') || (links.find((a) => /Erweiterungs-Manager/i.test(a.textContent)) || {}).parentElement;
+    if (anchor && anchor.tagName === 'LI') { anchor.after(item()); return; }
     if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
     const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
     const menu = logout && logout.closest('.dropdown-menu');
     if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
-    if (!document.getElementById('lwn-float')) {
-      document.body.append(h('button', { id: 'lwn-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '34px', zIndex: 9999 }, onclick: () => openUI() }, 'Wachen-Namen'));
+    if (!document.getElementById('lap-float')) {
+      document.body.append(h('button', { id: 'lap-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '58px', zIndex: 9999 }, onclick: () => openUI() }, 'Ausbau-Planer'));
     }
   }
+  addProfileEntry();
 
-  /* ------------------------------------------------------------------ *
-   * Start: Namensfelder finden (Bauen-Formular wird nachgeladen) und LSSM-Grenze beobachten
-   * ------------------------------------------------------------------ */
-  function scan() { document.querySelectorAll(NAME_SEL).forEach(attach); }
-  let scanTimer = null;
-  const obs = new MutationObserver((records) => {
-    let added = false;
-    for (const r of records) {
-      if (r.type === 'attributes') fixLen(r.target);
-      else if (r.addedNodes.length) added = true;
-    }
-    if (added && !scanTimer) scanTimer = setTimeout(() => { scanTimer = null; scan(); }, 250);
-  });
-  obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['maxlength', 'placeholder', 'title'] });
-  scan();
-  if (window.top === window) addProfileEntry();
-
-  // Für Tests ohne Spiel
-  window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
+  window.__lssAusbauPlaner = { open: openUI, VERSION, menuVisible: LSZ_MENU_VISIBLE, parseItems, planOf: (b) => planOf(b) };
 })();
     } })
   ];

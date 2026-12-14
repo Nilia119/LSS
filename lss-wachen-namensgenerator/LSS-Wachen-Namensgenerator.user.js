@@ -21,11 +21,12 @@
    * - LSSM v4 (Allgemeine Erweiterungen) setzt bei jeder Eingabe maxlength=40 auf das Gebäudenamen-Feld.
    *   Das Spiel erlaubt inzwischen 150 Zeichen. Dieses Script setzt die Grenze danach wieder auf 150
    *   und korrigiert den Zähler „(n/40)“. LSSM selbst wird nicht verändert.
-   * - Gelesen wird nur /api/buildings (einmal beim Öffnen, danach 2 Minuten zwischengespeichert).
+   * - Gelesen wird nur /api/buildings, über die gemeinsame Datenbasis der Skriptzentrale, wenn sie
+   *   läuft (sonst selbst, 2 Minuten zwischengespeichert).
    */
 
   const STORE_KEY = 'lssWachenNamen.v1';
-  const NG_KEY = 'lssNamensgenerator.v1';     // Regions-/Kürzelliste des Fahrzeug-Namensgenerators
+  const NG_STORE = 'lssNamensgenerator.v1';     // Regions-/Kürzelliste des Fahrzeug-Namensgenerators
   const MAX_LEN = 150;
   const LSSM_LEN = 40;
   const NAME_SEL = 'input[name="building[name]"], input[name="building[caption]"]';
@@ -73,7 +74,7 @@
       else if (k === 'value') el.value = v;
       else el.setAttribute(k, v);
     });
-    kids.flat().forEach((c) => { if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    kids.flat(Infinity).forEach((c) => { if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
     return el;
   }
 
@@ -114,12 +115,17 @@
     return { region: m[1].toUpperCase(), art: m[2].toUpperCase(), nr: parseInt(m[3], 10), nrText: m[3], kuerzel: m[4].toUpperCase(), ortsteil: (m[5] || '').trim() };
   }
 
-  let CACHE = null;   // { at, buildings }
+  let CACHE = null;   // { at, buildings } – nur ohne Skriptzentrale
   async function loadBuildings(force) {
-    if (!force && CACHE && Date.now() - CACHE.at < 120000) return CACHE.buildings;
-    const res = await fetch('/api/buildings', { credentials: 'same-origin' });
-    if (!res.ok) throw new Error('/api/buildings -> HTTP ' + res.status);
-    const list = await res.json();
+    let list;
+    if (window.__lssData) list = await window.__lssData.get('/api/buildings', { force: !!force });
+    else {
+      if (!force && CACHE && Date.now() - CACHE.at < 120000) return CACHE.buildings;
+      const res = await fetch('/api/buildings', { credentials: 'same-origin' });
+      if (!res.ok) throw new Error('/api/buildings -> HTTP ' + res.status);
+      list = await res.json();
+    }
+    // Kopien (die Objekte der Datenbasis werden geteilt)
     const buildings = (Array.isArray(list) ? list : []).map((b) => Object.assign({}, b, { p: parseName(b.caption) }));
     CACHE = { at: Date.now(), buildings };
     return buildings;
@@ -131,7 +137,7 @@
       const ng = window.__lssNamensgenerator;
       if (ng && typeof ng.getSettings === 'function') return ng.getSettings().orte || '';
     } catch (e) { /* weiter */ }
-    try { const s = JSON.parse(localStorage.getItem(NG_KEY)); if (s && typeof s.orte === 'string') return s.orte; } catch (e) { /* weiter */ }
+    try { const s = JSON.parse(localStorage.getItem(NG_STORE)); if (s && typeof s.orte === 'string') return s.orte; } catch (e) { /* weiter */ }
     return '';
   }
   // -> { 'NI-H': { label: 'Region Hannover', list: [{ k:'LGH', ort:'Hannover-Land', gemeinde:'Langenhagen' }] } }
@@ -280,6 +286,12 @@
   function attach(inp) {
     if (inp.dataset.lwn) return;
     inp.dataset.lwn = '1';
+    // Nach Bauen/Umbenennen ist die Gebäudeliste veraltet
+    const form = inp.form || inp.closest('form');
+    if (form) form.addEventListener('submit', () => {
+      CACHE = null;
+      try { if (window.__lssData && window.__lssData.invalidate) window.__lssData.invalidate('/api/buildings'); } catch (e) { /* egal */ }
+    });
     fixLen(inp);
     ensureCss();
     const holder = h('div', { class: 'lwn-holder' });
@@ -291,11 +303,11 @@
     inp.after(h('div', null, btn, holder));
   }
 
-  async function openBar(inp, holder) {
+  async function openBar(inp, holder, force) {
     const bar = h('div', { class: 'lwn-bar' }, h('span', { class: 'lwn-muted' }, 'Lade deine Wachen …'));
     holder.append(bar);
     let buildings;
-    try { buildings = await loadBuildings(false); } catch (e) { bar.textContent = 'Wachen konnten nicht geladen werden: ' + e.message; return; }
+    try { buildings = await loadBuildings(!!force); } catch (e) { bar.textContent = 'Wachen konnten nicht geladen werden: ' + e.message; return; }
     const ctx = ctxOf(inp);
     const self = ctx.bid ? buildings.find((b) => b.id === ctx.bid) : null;
     const typeNow = () => (ctx.typeSel && ctx.typeSel.value !== '' ? Number(ctx.typeSel.value) : self ? self.building_type : null);
@@ -360,7 +372,7 @@
       if (!v.kuerzel) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel fehlt.'));
       if (near && !self && !cur) notes.push(h('span', null, 'Region und Kürzel von der nächsten eigenen Wache (' + near.d.toFixed(1).replace('.', ',') + ' km): ' + near.b.caption + '.'));
       if (!Object.keys(parseRegions(orteText())).length) notes.push(h('span', null, 'Keine Regionsliste gefunden. Sie kommt aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort); bis dahin werden nur Kürzel aus deinen Wachennamen angeboten.'));
-      notes.forEach((x, i) => msg.append(i ? h('br') : null, x));
+      notes.forEach((x, i) => { if (i) msg.append(h('br')); msg.append(x); });
       applyBtn.disabled = !name || n > MAX_LEN;
     }
     regSel.addEventListener('change', () => { S.lastRegion = regSel.value; saveSettings(); fillKuerzel(); if (!touched.nr) touched.nr = false; update(); });
@@ -393,7 +405,7 @@
         h('label', null, 'Region', regSel), h('label', null, 'Art', artIn), h('label', null, 'Nr.', nrIn), nrHint,
         h('label', null, 'Kürzel', kIn, dl), h('label', null, 'Ortsteil', otIn),
         h('button', { type: 'button', class: 'btn btn-default btn-xs', title: 'Wachenliste neu laden (z. B. nach dem Bauen einer Wache)',
-          onclick: async () => { holder.innerHTML = ''; CACHE = null; openBar(inp, holder); } }, '↻')),
+          onclick: async () => { holder.innerHTML = ''; CACHE = null; openBar(inp, holder, true); } }, '↻')),
       h('div', { class: 'lwn-row' }, prev, lenOut, applyBtn),
       msg);
     update();

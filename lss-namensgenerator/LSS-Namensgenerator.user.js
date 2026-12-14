@@ -709,6 +709,8 @@ DLK 23/12 = DLK
       body: body.toString(),
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
+    // Gemeinsame Datenbasis der Skriptzentrale auf den neuen Namen bringen
+    try { if (window.__lssData && window.__lssData.patch) window.__lssData.patch('/api/vehicles', id, (v) => { v.caption = name; }); } catch (e) { /* egal */ }
   }
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -925,9 +927,11 @@ DLK 23/12 = DLK
   let CHECK = null;            // { buildings, vehicles, loadedAt }
   const CHECK_UI = { filter: '', limit: 300, open: { wrong: true, norule: false, dup: true, dupNew: false, exc: false, off: false } };
 
-  async function loadAllVehicles() {
+  // nutzt die gemeinsame Datenbasis der Skriptzentrale, wenn sie läuft, sonst fetch
+  const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : getJson(u));
+  async function loadAllVehicles(force) {
     try {
-      const j = await getJson('/api/vehicles');
+      const j = await lssJson('/api/vehicles', { force: !!force });
       if (Array.isArray(j)) return j;
       if (j && Array.isArray(j.result)) return j.result;
     } catch (e) { /* Ersatz unten */ }
@@ -941,10 +945,11 @@ DLK 23/12 = DLK
     }
     return all;
   }
-  async function loadAll() {
-    const buildings = await getJson('/api/buildings');
-    const vehicles = await loadAllVehicles();
-    return { buildings: Array.isArray(buildings) ? buildings : [], vehicles, loadedAt: new Date() };
+  async function loadAll(force) {
+    const buildings = await lssJson('/api/buildings', { force: !!force });
+    const vehicles = await loadAllVehicles(force);
+    // Kopien: die Objekte der Datenbasis werden von allen Modulen geteilt
+    return { buildings: (Array.isArray(buildings) ? buildings : []).map((b) => Object.assign({}, b)), vehicles: vehicles.map((v) => Object.assign({}, v)), loadedAt: new Date() };
   }
 
   function computeCheck() {
@@ -998,7 +1003,7 @@ DLK 23/12 = DLK
       if (force || !CHECK) {
         status.textContent = 'Lade Wachen und Fahrzeuge …';
         loadBtn.disabled = true;
-        try { CHECK = await loadAll(); } catch (e) { status.textContent = 'Fehler beim Laden: ' + e.message; loadBtn.disabled = false; return; }
+        try { CHECK = await loadAll(force && !!CHECK); } catch (e) { status.textContent = 'Fehler beim Laden: ' + e.message; loadBtn.disabled = false; return; }
         loadBtn.disabled = false; loadBtn.textContent = 'Neu laden';
       }
       G = computeCheck();
@@ -1018,7 +1023,7 @@ DLK 23/12 = DLK
     function section(key, title, count, content) {
       const fs = h('fieldset', null, h('legend', { style: { cursor: 'pointer' }, onclick: () => { CHECK_UI.open[key] = !CHECK_UI.open[key]; draw(); } },
         (CHECK_UI.open[key] ? '▾ ' : '▸ ') + title + ' (' + count + ')'));
-      if (CHECK_UI.open[key]) fs.append(count ? content() : h('p', { class: 'muted' }, 'Keine.'));
+      if (CHECK_UI.open[key]) fs.append(...[].concat(count ? content() : h('p', { class: 'muted' }, 'Keine.')).flat().filter((x) => x != null));
       return fs;
     }
     function more(n) { return n > CHECK_UI.limit ? h('p', { class: 'muted' }, '… und ' + (n - CHECK_UI.limit) + ' weitere. Mit dem Filter eingrenzen.') : null; }
@@ -1108,7 +1113,7 @@ DLK 23/12 = DLK
       wrap.append(section('off', 'Wachen mit „nicht benennen“', off.length, () => {
         const ws = {};
         off.forEach((x) => { ws[x.building.id] = ws[x.building.id] || { x, n: 0 }; ws[x.building.id].n++; });
-        return h('p', null, Object.values(ws).map((w, i) => [i ? ', ' : '', wLink(w.x), ' (' + w.n + ')']));
+        return h('p', null, Object.values(ws).map((w, i) => [i ? ', ' : '', wLink(w.x), ' (' + w.n + ')']).flat());
       }));
       updateFoot();
     }
