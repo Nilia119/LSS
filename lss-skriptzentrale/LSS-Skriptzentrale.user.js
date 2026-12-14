@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612140835
+// @version      1.0.0.202612140849
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-14T08:35:17.609Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-14T08:49:35.254Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612140835';
+  const VERSION = '1.0.0.202612140849';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -1920,11 +1920,11 @@ DLK 23/12 = DLK
   window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
 })();
     } }),
-    /* ===== Modul: Alarm-Assistent 1.4.1 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
-    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.4.1","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
+    /* ===== Modul: Alarm-Assistent 1.5.0 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
+    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.5.0","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '1.4.1';
+  const VERSION = '1.5.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -2452,6 +2452,12 @@ DLK 23/12 = DLK
         else need.push(r);
       });
     }
+    addNeedSteps(plan, need, water, aaos);
+    return plan;
+  }
+
+  // Benötigte Fahrzeuge -> Schritte (Regeln „schnellstes Fahrzeug“, Gruppen-Knöpfe, Einzel-AAO, Wasser)
+  function addNeedSteps(plan, need, water, aaos) {
     const fast = parseFastest(S.fastest);
     need.forEach((r) => {
       if (S.noRd && RD_LABELS.test(r.label)) { plan.skipped.push(r.n + '× ' + r.label + ' (Rettungsdienst)'); return; }
@@ -2473,6 +2479,29 @@ DLK 23/12 = DLK
       if (w) plan.steps.push({ aao: w.aao, clicks: w.clicks, label: water.toLocaleString('de-DE') + ' l Wasser', how: 'erkannt' });
       else plan.unmapped.push(water.toLocaleString('de-DE') + ' l Wasser');
     }
+  }
+
+  // Extra-Knopf: fehlende Fahrzeuge laut Einsatzfenster; ohne Meldung die Anforderungen der Einsatzart
+  async function buildMissingPlan(info) {
+    const aaos = await loadAaos();
+    const plan = { source: '', steps: [], unmapped: [], skipped: [], note: '' };
+    let reqs = null;
+    try { reqs = await loadRequirements(info); } catch (e) { reqs = { req: [], water: 0 }; }
+    const miss = parseMissing(reqs.req.map((r) => r.label));
+    let need; let water;
+    if (miss && (miss.list.length || miss.water)) {
+      plan.source = 'fehlende Fahrzeuge laut Einsatzfenster';
+      need = miss.list; water = miss.water;
+      if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
+    } else {
+      plan.source = 'Anforderungen der Einsatzart (das Spiel meldet keine fehlenden Fahrzeuge)';
+      need = []; water = reqs.water || 0;
+      reqs.req.forEach((r) => {
+        if (r.chance != null && r.chance < 100 && r.chance < S.chanceMin) plan.skipped.push(r.label + ' (nur ' + r.chance + ' % wahrscheinlich)');
+        else need.push(r);
+      });
+    }
+    addNeedSteps(plan, need, water, aaos);
     return plan;
   }
 
@@ -2675,10 +2704,11 @@ DLK 23/12 = DLK
     const runBtn = h('button', { type: 'button', class: 'laa-btn primary', disabled: true }, 'Vorauswählen');
     const learnBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Merkt sich die AAO-Knöpfe, die du in diesem Fenster selbst geklickt hast, für alle Einsätze dieser Art.' }, 'Für diese Einsatzart merken');
     const forgetBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' } }, 'Gemerktes löschen');
+    const missBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Liest die fehlenden Fahrzeuge aus dem Einsatzfenster (sonst die Anforderungen der Einsatzart) und wählt sie über deine AAO-Knöpfe und Gruppen vor. Alarmieren musst du selbst.' }, 'Fehlende vorwählen');
     const panel = h('div', { id: 'laa-panel', class: themeClass(), 'data-version': VERSION },
       h('div', { class: 'laa-head' },
         h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key)),
-        runBtn, S.learnHint ? learnBtn : null, forgetBtn,
+        runBtn, missBtn, S.learnHint ? learnBtn : null, forgetBtn,
         h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
       listEl, statusEl);
     panel.status = (t, cls) => { statusEl.className = cls || 'muted'; statusEl.textContent = t; };
@@ -2707,6 +2737,26 @@ DLK 23/12 = DLK
     }, true);
 
     let plan = null;
+    const showPlan = (pl) => {
+      listEl.innerHTML = '';
+      listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (pl.source || '–')));
+      if (pl.steps.length) listEl.append(h('ul', null, pl.steps.map((s) => h('li', null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
+      if (pl.unmapped.length) listEl.append(h('div', { class: 'warn' }, 'Ohne AAO-Zuordnung: ' + pl.unmapped.join(', ') + ' (⚙ → Zuordnung)'));
+      if (pl.skipped.length) listEl.append(h('div', { class: 'muted' }, 'Nicht vorgewählt: ' + pl.skipped.join(', ')));
+      if (pl.note) listEl.append(h('div', { class: 'muted' }, pl.note));
+    };
+    missBtn.onclick = async () => {
+      if (applying) return;
+      missBtn.disabled = true;
+      try {
+        AAOS = null;
+        const mp = await buildMissingPlan(info);
+        showPlan(mp);
+        if (!mp.steps.length) panel.status('Nichts vorzuwählen.', 'warn');
+        else await applyPlan(mp, panel);
+      } catch (e) { panel.status('Fehler: ' + e.message, 'warn'); }
+      missBtn.disabled = false;
+    };
     const refresh = async () => {
       AAOS = null;
       plan = await buildPlan(info);
