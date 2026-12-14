@@ -1,0 +1,5345 @@
+// ==UserScript==
+// @name         LSS Skriptzentrale
+// @namespace    lss-skriptzentrale
+// @version      1.0.0.202612140832
+// @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Wachen-Namensgenerator. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
+// @include      https://www.leitstellenspiel.de/*
+// @include      https://leitstellenspiel.de/*
+// @run-at       document-idle
+// @grant        none
+// @updateURL    https://raw.githubusercontent.com/Nilia119/LSS/main/lss-skriptzentrale/LSS-Skriptzentrale.user.js
+// @downloadURL  https://raw.githubusercontent.com/Nilia119/LSS/main/lss-skriptzentrale/LSS-Skriptzentrale.user.js
+// @supportURL   https://github.com/Nilia119/LSS
+// ==/UserScript==
+
+// Automatisch gebaut von build.js am 2026-12-14T08:32:37.375Z – nicht von Hand ändern,
+// sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
+(function () {
+  'use strict';
+  const VERSION = '1.0.0.202612140832';
+  const CFG_KEY = 'lssSkriptzentrale.v1';
+
+  /*
+   * Wichtig: Die Skriptzentrale selbst macht im Spiel nichts. Sie startet nur die
+   * eingeschalteten Module, zeigt ein Menü zum Ein-/Ausschalten und sichert
+   * Einstellungen. Alles, was ein Modul im Spiel tut, bleibt wie im Einzelskript.
+   */
+
+  const MODULES = [
+    /* ===== Modul: Namensgenerator 1.6.0 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.6.0","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
+(function () {
+  'use strict';
+
+  const STORE_KEY = 'lssNamensgenerator.v1';
+  const NBSP = ' ';
+
+  /* ------------------------------------------------------------------ *
+   * LSS-Fahrzeugtypen (ID -> Name), Stand Dezember 2026
+   * ------------------------------------------------------------------ */
+  const LSS_TYPES = {"0":"LF 20","1":"LF 10","2":"DLK 23","3":"ELW 1","4":"RW","5":"GW-A","6":"LF 8/6","7":"LF 20/16","8":"LF 10/6","9":"LF 16-TS","10":"GW-Öl","11":"GW-L2-Wasser","12":"GW-Messtechnik","13":"SW 1000","14":"SW 2000","15":"SW 2000-Tr","16":"SW-Kats","17":"TLF 2000","18":"TLF 3000","19":"TLF 8/8","20":"TLF 8/18","21":"TLF 16/24-Tr","22":"TLF 16/25","23":"TLF 16/45","24":"TLF 20/40","25":"TLF 20/40-SL","26":"TLF 16","27":"GW-Gefahrgut","28":"RTW","29":"NEF","30":"HLF 20","31":"RTH","32":"FuStW","33":"GW-Höhenrettung","34":"ELW 2","35":"leBefKw","36":"MTW","37":"TSF-W","38":"KTW","39":"GKW","40":"MTW-TZ","41":"MzGW (FGr N)","42":"LKW K 9","43":"BRmG R","44":"Anh DLE","45":"MLW 5","46":"WLF","47":"AB-Rüst","48":"AB-Atemschutz","49":"AB-Öl","50":"GruKw","51":"FüKW (Polizei)","52":"GefKw","53":"Dekon-P","54":"AB-Dekon-P","55":"KdoW-LNA","56":"KdoW-OrgL","57":"FwK","58":"KTW Typ B","59":"ELW 1 (SEG)","60":"GW-San","61":"Polizeihubschrauber","62":"AB-Schlauch","63":"GW-Taucher","64":"GW-Wasserrettung","65":"LKW 7 Lkr 19 tm","66":"Anh MzB","67":"Anh SchlB","68":"Anh MzAB","69":"Tauchkraftwagen","70":"MZB","71":"AB-MZB","72":"WaWe 10","73":"GRTW","74":"NAW","75":"FLF","76":"Rettungstreppe","77":"AB-Gefahrgut","78":"AB-Einsatzleitung","79":"SEK - ZF","80":"SEK - MTF","81":"MEK - ZF","82":"MEK - MTF","83":"GW-Werkfeuerwehr","84":"ULF mit Löscharm","85":"TM 50","86":"Turbolöscher","87":"TLF 4000","88":"KLF","89":"MLF","90":"HLF 10","91":"Rettungshundefahrzeug","92":"Anh Hund","93":"MTW-O","94":"DHuFüKW","95":"Polizeimotorrad","96":"Außenlastbehälter (allgemein)","97":"ITW","98":"Zivilstreifenwagen","100":"MLW 4","101":"Anh SwPu","102":"Anh 7","103":"FuStW (DGL)","104":"GW-L1","105":"GW-L2","106":"MTF-L","107":"LF-L","108":"AB-L","109":"MzGW SB","110":"NEA50 (THW)","111":"NEA50 (FW)","112":"NEA200 (THW)","113":"NEA200 (FW)","114":"GW-Lüfter","115":"Anh Lüfter","116":"AB-Lüfter","117":"AB-Tank","118":"Kleintankwagen","119":"AB-Lösch","120":"Tankwagen","121":"GTLF","122":"LKW 7 Lbw (FGr E)","123":"LKW 7 Lbw (FGr WP)","124":"MTW-OV","125":"MTW-Tr UL","126":"MTF Drohne","127":"GW-UAS","128":"ELW Drohne","129":"ELW 2 Drohne","130":"GW-Bt","131":"Bt-Kombi","132":"FKH (SEG)","133":"Bt LKW","134":"Pferdetransporter klein","135":"Pferdetransporter groß","136":"Anh Pferdetransport","137":"Zugfahrzeug Pferdetransport","138":"GW-Verpflegung","139":"GW-Küche","140":"MTW-Verpflegung","141":"FKH (FW)","142":"AB-Küche","143":"Anh Schlauch","144":"FüKW (THW)","145":"FüKomKW","146":"Anh FüLa","147":"FmKW","148":"MTW-FGr K","149":"GW-Bergrettung (NEF)","150":"GW-Bergrettung","151":"ELW Bergrettung","152":"ATV","153":"Hundestaffel (Bergrettung)","154":"Schneefahrzeug","155":"Anh Höhenrettung (Bergrettung)","156":"Polizeihubschrauber mit verbauter Winde","157":"RTH Winde","158":"GW-Höhenrettung (Bergrettung)","159":"Seenotrettungskreuzer","160":"Seenotrettungsboot","161":"Hubschrauber (Seenotrettung)","162":"RW-Schiene","163":"HLF Schiene","164":"AB-Schiene","165":"LauKw","166":"PTLF 4000","167":"SLF","168":"Anh Sonderlöschmittel","169":"AB-Sonderlöschmittel","170":"AB-Wasser/Schaum","171":"GW-TeSi","172":"LKW Technik (Notstrom)","173":"MTW-TeSi","174":"Anh TeSi","175":"Anh NEA 50","176":"LKW 7 Lbw (FGr Log-V)","177":"MTW-FGr Log-V","178":"Anh 12 Lbw (FGr Log-V)","179":"AB-NEA50","180":"AB-NEA200","181":"MzGW (FGr BrB)","182":"Mobilkran","183":"Anh Plattform (FGr BrB)","184":"FuStW (AP)","185":"GW-Tierrettung","186":"Anh Tierrettung","187":"TLF 3000 W","188":"TLF 5000 W","189":"GTLF 10000 W","190":"GW-Waldbrand","191":"Anh Waldbrand","192":"AB-Waldbrand","193":"ITH"};
+
+  const ORGS = {
+    FW: 'Feuerwehr',
+    RD: 'Rettungsdienst',
+    POL: 'Polizei',
+    THW: 'THW',
+    SEG: 'SEG',
+    BRSAR: 'BR/SAR (Berg-/Seenotrettung)',
+    BEPOL: 'Bereitschaftspolizei',
+  };
+
+  // LSS-Gebäudetyp -> Organisation (Voreinstellung, pro Wache änderbar)
+  const BUILDING_ORG = {
+    0: 'FW', 18: 'FW',                 // Feuerwache, Feuerwache (Kleinwache)
+    2: 'RD', 20: 'RD', 5: 'RD',        // Rettungswache (+Klein), Rettungshubschrauber
+    12: 'SEG', 15: 'SEG', 21: 'SEG',   // SEG, Wasserrettung, Rettungshundestaffel
+    25: 'BRSAR', 26: 'BRSAR',          // Bergrettungswache, Seenotrettungswache
+    6: 'POL', 19: 'POL', 11: 'BEPOL',  // Polizeiwache (+Klein), Bereitschaftspolizei
+    13: 'POL', 17: 'POL', 24: 'POL',   // Polizeihubschrauber, Sondereinheiten, Reiterstaffel
+    9: 'THW',
+  };
+
+  /* ------------------------------------------------------------------ *
+   * Voreinstellungen = Inhalt deiner Excel-Tabelle
+   * Felder: org, type (LSS-Typ-ID), kuerzel, nr, fgr (THW), text,
+   *         count ('' | 'gerade' | 'ungerade'), shift ('' | '0' | '+1' | '-1')
+   * ------------------------------------------------------------------ */
+  const r = (org, type, kuerzel, nr, extra) => Object.assign({ org, type, kuerzel, nr: String(nr), fgr: '', text: '', count: '', shift: '' }, extra || {});
+  const DEFAULT_ROWS = [
+    // Feuerwehr
+    r('FW', 30, 'HLF', '48'), r('FW', 90, 'HLF', '46'), r('FW', 0, 'LF', '47'), r('FW', 1, 'LF', '45'),
+    r('FW', 37, 'TSF', '41'), r('FW', 88, 'KLF', '49'), r('FW', 89, 'MLF', '42'), r('FW', 6, 'LF', '45'),
+    r('FW', 7, 'LF', '47'), r('FW', 8, 'LF', '45'), r('FW', 9, 'LF', '44'),
+    r('FW', 17, 'TLF', '20'), r('FW', 18, 'TLF', '21'), r('FW', 19, 'TLF', '20'), r('FW', 20, 'TLF', '20'),
+    r('FW', 21, 'TLF', '21'), r('FW', 22, 'TLF', '23'), r('FW', 23, 'TLF', '25'), r('FW', 24, 'TLF', '25'),
+    r('FW', 25, 'TLF', '26'), r('FW', 26, 'TLF', '25'), r('FW', 87, 'TLF', '25'), r('FW', 121, 'GTLF', '27'),
+    r('FW', 166, 'PTLF', '28'),
+    r('FW', 11, 'GW-L2S', '62'), r('FW', 13, 'GW-S 1K', '61'), r('FW', 14, 'GW-S 2K', '62'),
+    r('FW', 15, 'GW-S 2KTr', '62'), r('FW', 16, 'GW-S KatS', '62'), r('FW', 143, 'Anh-S', '61'),
+    r('FW', 2, 'DLK', '30'),
+    r('FW', 3, 'ELW 1', '11', { text: ' C-Dienst' }), r('FW', 34, 'ELW 2', '12', { text: ' B-Dienst' }),
+    r('FW', 4, 'RW', '52'), r('FW', 5, 'GW-A', '56'), r('FW', 10, 'GW-ÖL', '59'), r('FW', 12, 'GW-Mess', '70'),
+    r('FW', 27, 'GW-G', '73'), r('FW', 33, 'GW-Hör', '59'), r('FW', 36, 'MTW', '17'), r('FW', 46, 'WLF', '66'),
+    r('FW', 53, 'Dekon', '72'), r('FW', 57, 'FwK', '53'), r('FW', 118, 'TW 10000', '29'), r('FW', 120, 'TW 20000', '29'),
+    r('FW', 63, 'GW-Tauch', '57'), r('FW', 64, 'GW-Wasser', '58'), r('FW', 70, 'Anh-MzB', '77'),
+    r('FW', 83, 'GW-Werkfeuerwehr', '59'), r('FW', 84, 'ULF', '28'), r('FW', 85, 'TM 50', '38'), r('FW', 86, 'Tlö', '29'),
+    r('FW', 75, 'FLF', '27'), r('FW', 76, 'RTF', '39'),
+    r('FW', 104, 'GW-L1', '64'), r('FW', 105, 'GW-L2', '68'), r('FW', 106, 'MTW-L', '68'), r('FW', 107, 'LF-L', '43'),
+    r('FW', 108, 'AB-L', '68'), r('FW', 111, 'Anh-NEA50', '55'), r('FW', 113, 'Anh-NEA200', '55'),
+    r('FW', 179, 'AB-NEA50', '55'), r('FW', 180, 'AB-NEA200', '55'),
+    r('FW', 114, 'Gw-Lü', '59'), r('FW', 115, 'Anh-Lü', '59'), r('FW', 116, 'AB-Lü', '59'),
+    r('FW', 126, 'MTW-D', '15'), r('FW', 128, 'ELW 1-D', '11', { text: ' C-Dienst' }), r('FW', 129, 'ELW 2-D', '12', { text: ' B-Dienst' }),
+    r('FW', 138, 'GW-V', '76'), r('FW', 139, 'GW-Küche', '76'), r('FW', 140, 'MTW-V', '16'), r('FW', 141, 'Anh-FKH', '76'),
+    r('FW', 162, 'RW Schiene', '54'), r('FW', 163, 'LF Schiene', '54'), r('FW', 164, 'AB-Schiene', '54'),
+    r('FW', 167, 'SLF', '28'), r('FW', 168, 'Anh-Slm', '59'), r('FW', 169, 'AB-SLM', '59'), r('FW', 170, 'AB-W/S', '24'),
+    r('FW', 185, 'GW-Tr', '59'), r('FW', 186, 'Anh-Tr', '59'),
+    r('FW', 187, 'TLF-W', '21'), r('FW', 188, 'TLF-W', '25'), r('FW', 189, 'GTLF-W', '27'),
+    r('FW', 190, 'GW-WB', '59'), r('FW', 191, 'Anh-WB', '59'), r('FW', 192, 'AB-WB', '59'),
+    r('FW', 47, 'AB-Rüst', '52'), r('FW', 48, 'AB-A', '56'), r('FW', 49, 'AB-ÖL', '59'), r('FW', 54, 'AB-Dekon', '72'),
+    r('FW', 62, 'AB-S', '62'), r('FW', 71, 'AB-MzB', '77'), r('FW', 77, 'AB-G', '73'), r('FW', 78, 'AB-Einsatzleitung', '12'),
+    r('FW', 117, 'AB-Tank', '24'), r('FW', 119, 'AB-Lösch', '24'), r('FW', 142, 'AB-Küche', '76'),
+    // Rettungsdienst
+    r('RD', 28, 'RTW', '83'), r('RD', 29, 'NEF', '82'), r('RD', 74, 'NAW', '81'),
+    r('RD', 55, 'Z KdoW-LNA', '07', { count: 'gerade' }), r('RD', 56, 'Y KdoW-OrgL', '08', { count: 'ungerade' }),
+    r('RD', 73, 'GRTW', '88'), r('RD', 38, 'KTW', '92'), r('RD', 97, 'ITW', '87'),
+    // Polizei (Nr = Nummernbereich)
+    r('POL', 32, 'FuStW', '21-39'), r('POL', 103, 'FuStW (DGL)', '11-19'), r('POL', 98, 'ZStW', '71-89'),
+    r('POL', 184, 'FuStW (AP)', '41-59'), r('POL', 95, 'PolKrad', '15-29'), r('POL', 52, 'GefKw', '61-63'),
+    r('POL', 94, 'DHuFüKW', '64-69'),
+    // THW (gleicher Typ mehrfach = 1., 2., ... Fahrzeug dieses Typs auf der Wache)
+    r('THW', 39, 'GKW', '51', { fgr: '22' }), r('THW', 41, 'MzGW', '55', { fgr: '24' }), r('THW', 110, 'NEA50', '78', { fgr: '24' }),
+    r('THW', 40, 'MTW-TZ', '10', { fgr: '21' }),
+    r('THW', 39, 'GKW', '51', { fgr: '27' }), r('THW', 41, 'MzGW', '55', { fgr: '28' }), r('THW', 110, 'NEA50', '78', { fgr: '28' }),
+    r('THW', 40, 'MTW-TZ', '10', { fgr: '26' }),
+    r('THW', 42, 'LKW K9', '62', { fgr: '42' }), r('THW', 43, 'BRmG R', '72', { fgr: '42' }), r('THW', 45, 'MLW 5', '78', { fgr: '42' }),
+    r('THW', 44, 'A-DLE', '35', { fgr: '42' }),
+    r('THW', 69, 'TKW', '56', { fgr: '62' }), r('THW', 65, 'LKW 7 Lkr 19 tm W', '45', { fgr: '62' }),
+    r('THW', 66, 'A-MzB', '82', { fgr: '62', shift: '0' }), r('THW', 67, 'A-SchlB', '85', { fgr: '62', shift: '+1' }),
+    r('THW', 68, 'A-MzAB', '81', { fgr: '62', shift: '-1' }),
+    r('THW', 93, 'MTW-O', '25', { fgr: '44' }), r('THW', 93, 'MTW-O', '26', { fgr: '44' }),
+    r('THW', 92, 'Hund', '78', { fgr: '44' }), r('THW', 92, 'Hund', '781', { fgr: '44' }),
+    r('THW', 109, 'MzGW SB', '55', { fgr: '38' }),
+    r('THW', 122, 'LKW 7 Lbw E', '43', { fgr: '32' }), r('THW', 112, 'NEA200', '78', { fgr: '32' }),
+    r('THW', 125, 'MTW-Tr UL', '25', { fgr: '76' }),
+    r('THW', 144, 'FüKW', '11', { fgr: '16' }), r('THW', 145, 'FüKomKW', '12', { fgr: '17' }), r('THW', 146, 'A-FüLa', '78', { fgr: '17' }),
+    r('THW', 147, 'FmKW', '13', { fgr: '19' }), r('THW', 148, 'MTW-K', '25', { fgr: '19' }),
+    r('THW', 177, 'MTW-V', '25', { fgr: '64' }), r('THW', 176, 'LKW 7 Lbw V', '43', { fgr: '64' }), r('THW', 178, 'Anh-12', '78', { fgr: '64' }),
+    r('THW', 181, 'MzGW BrB', '55', { fgr: '22' }), r('THW', 182, 'Mkran', '47', { fgr: '22' }), r('THW', 183, 'A-Plf BrB', '78', { fgr: '22' }),
+    r('THW', 124, 'MTW-OV', '25', { fgr: '86' }), r('THW', 124, 'MTW-OV', '26', { fgr: '86' }),
+    r('THW', 100, 'MLW 4', '34', { fgr: '48' }), r('THW', 123, 'LKW 7 Lbw WP', '43', { fgr: '48' }),
+    r('THW', 101, 'A-SwPu', '78', { fgr: '48' }), r('THW', 102, 'Anh-7', '781', { fgr: '48' }),
+  ];
+  // Ab Version 1.1: Fahrzeuge ohne Regel in der Excel-Tabelle. Nr. ist noch leer -> es wird
+  // kein Name erzeugt, bis du im Reiter „Fahrzeugtypen“ eine Nr. einträgst.
+  const n = (org, type, kuerzel) => r(org, type, kuerzel, '', { addedIn: '1.1' });
+  DEFAULT_ROWS.push(
+    // Rettungsdienst
+    n('RD', 31, 'RTH'), n('RD', 193, 'ITH'), n('RD', 58, 'KTW-B'),
+    // Polizei
+    n('POL', 50, 'GruKw'), n('POL', 51, 'FüKW'), n('POL', 35, 'leBefKw'), n('POL', 72, 'WaWe 10'),
+    n('POL', 61, 'Pol-Hubschrauber'), n('POL', 156, 'Pol-Hubschrauber W'),
+    n('POL', 79, 'SEK-ZF'), n('POL', 80, 'SEK-MTF'), n('POL', 81, 'MEK-ZF'), n('POL', 82, 'MEK-MTF'),
+    n('POL', 165, 'LauKw'), n('POL', 134, 'Pferdetrsp. kl'), n('POL', 135, 'Pferdetrsp. gr'),
+    n('POL', 136, 'Anh Pferdetrsp'), n('POL', 137, 'Zugfzg Pferdetrsp'),
+    // SEG, Wasserrettung, Rettungshunde
+    n('SEG', 58, 'KTW-B'), n('SEG', 59, 'ELW 1 SEG'), n('SEG', 60, 'GW-San'), n('SEG', 38, 'KTW'), n('SEG', 28, 'RTW'),
+    n('SEG', 130, 'GW-Bt'), n('SEG', 131, 'Bt-Kombi'), n('SEG', 133, 'Bt-LKW'), n('SEG', 132, 'Anh-FKH'),
+    n('SEG', 171, 'GW-TeSi'), n('SEG', 172, 'LKW Technik'), n('SEG', 173, 'MTW-TeSi'), n('SEG', 174, 'Anh TeSi'), n('SEG', 175, 'Anh-NEA50'),
+    n('SEG', 127, 'GW-UAS'), n('SEG', 91, 'RettHundFzg'),
+    n('SEG', 64, 'GW-Wasser'), n('SEG', 63, 'GW-Tauch'), n('SEG', 70, 'MzB'),
+    // Berg- und Seenotrettung
+    n('BRSAR', 149, 'GW-Berg NEF'), n('BRSAR', 150, 'GW-Berg'), n('BRSAR', 151, 'ELW Berg'), n('BRSAR', 152, 'ATV'),
+    n('BRSAR', 153, 'Hundestaffel Berg'), n('BRSAR', 154, 'Schneefzg'), n('BRSAR', 155, 'Anh Höhenrettung'),
+    n('BRSAR', 158, 'GW-Höhenrettung Berg'),
+    n('BRSAR', 159, 'SRK'), n('BRSAR', 160, 'SRB'), n('BRSAR', 161, 'SAR-Hubschrauber'),
+    // Bereitschaftspolizei (ab 1.4)
+    n('BEPOL', 50, 'GruKw'), n('BEPOL', 51, 'FüKW'), n('BEPOL', 35, 'leBefKw'), n('BEPOL', 72, 'WaWe 10'),
+    n('BEPOL', 165, 'LauKw'), n('BEPOL', 52, 'GefKw'), n('BEPOL', 94, 'DHuFüKW')
+  );
+
+
+
+  const ORT_VORSCHLAEGE = ['Hannover', 'Hannover-Land', 'Diepholz', 'Hameln', 'Hildesheim', 'Holzminden', 'Schaumburg'];
+
+  // Region + Wachen-Kürzel -> Ort (aus deinem Blatt „Wachen“)
+  const DEFAULT_ORTE = `# Format: [REGION] als Überschrift, darunter KÜRZEL=Ort. Alles hinter # ist Kommentar.
+# *=Ort legt den Standard-Ort einer Region fest (wenn das Kürzel fehlt oder unbekannt ist).
+# Zeilen vor der ersten Überschrift gelten für alle Regionen.
+K=Kater
+
+[NI-H]  # Region Hannover
+*=Hannover-Land
+HAN=Hannover  # Hannover
+BAR=Hannover-Land  # Barsinghausen
+BUD=Hannover-Land  # Burgdorf
+BUW=Hannover-Land  # Burgwedel
+LGH=Hannover-Land  # Langenhagen
+GRS=Hannover-Land  # Garbsen
+GRD=Hannover-Land  # Gehrden
+HEM=Hannover-Land  # Hemmingen
+ISH=Hannover-Land  # Isernhagen
+LAA=Hannover-Land  # Laatzen
+LEH=Hannover-Land  # Lehrte
+NRÜ=Hannover-Land  # Neustadt a Rbge
+PAT=Hannover-Land  # Pattensen
+RON=Hannover-Land  # Ronnenberg
+SEH=Hannover-Land  # Sehnde
+SLZ=Hannover-Land  # Seelze
+SPR=Hannover-Land  # Springe
+WEM=Hannover-Land  # Wedemark
+WEN=Hannover-Land  # Wennigsen
+WUN=Hannover-Land  # Wunstorf
+
+[NI-DH]  # Diepholz
+*=Diepholz
+BRV=Diepholz  # Bruchhausen-Vilsen
+BSS=Diepholz  # Bassum
+BST=Diepholz  # Barnstorf
+DPH=Diepholz  # Diepholz
+KID=Diepholz  # Kirchdorf
+LEM=Diepholz  # Lemförde
+REH=Diepholz  # Rehden
+SFW=Diepholz  # Schwaförden
+SIB=Diepholz  # Siedenburg
+STR=Diepholz  # Stuhr
+SUL=Diepholz  # Sulingen
+SYK=Diepholz  # Syke
+TWI=Diepholz  # Twistringen
+WEY=Diepholz  # Weyhe
+WGF=Diepholz  # Wagenfeld
+
+[NI-HM]  # Hameln-Pyrmont
+*=Hameln
+AER=Hameln  # Aerzen
+COP=Hameln  # Coppenbrügge
+EMM=Hameln  # Emmerthal
+HAM=Hameln  # Hameln
+HOD=Hameln  # Hessisch Oldendorf
+MÜN=Hameln  # Bad Münder am Deister
+PYR=Hameln  # Bad Pyrmont
+SZH=Hameln  # Salzhemmendorf
+
+[NI-HI]  # Hildesheim
+*=Hildesheim
+ALF=Hildesheim  # Alfeld (Leine)
+ALG=Hildesheim  # Algermissen
+BOC=Hildesheim  # Bockenem
+DIE=Hildesheim  # Diekholzen
+ELZ=Hildesheim  # Elze
+GIE=Hildesheim  # Giesen
+HAR=Hildesheim  # Harsum
+HIL=Hildesheim  # Hildesheim
+HOL=Hildesheim  # Holle
+LBL=Hildesheim  # Samtgemeinde Leinebergland
+NST=Hildesheim  # Nordstemmen
+SAR=Hildesheim  # Sarstedt
+SCH=Hildesheim  # Schellerten
+SDF=Hildesheim  # Bad Salzdetfurth
+SÖH=Hildesheim  # Söhlde
+
+[NI-HOL]  # Holzminden
+*=Holzminden
+BEV=Holzminden  # Bevern
+BOF=Holzminden  # Boffzen
+BWP=Holzminden  # Bodenwerder-Polle
+DEL=Holzminden  # Delligsen
+EST=Holzminden  # Eschershausen-Stadtoldendorf
+HZM=Holzminden  # Holzminden
+
+[NI-SHG]  # Schaumburg
+*=Schaumburg
+AHN=Schaumburg  # Ahnsen
+APE=Schaumburg  # Apelern
+AUE=Schaumburg  # Auetal
+AUH=Schaumburg  # Auhagen
+BEC=Schaumburg  # Beckedorf
+BUH=Schaumburg  # Buchholz
+BÜB=Schaumburg  # Bückeburg
+EEH=Schaumburg  # Heeßen
+EIL=Schaumburg  # Bad Eilsen
+HAG=Schaumburg  # Hagenburg
+HAS=Schaumburg  # Haste
+HEL=Schaumburg  # Helpsen
+HES=Schaumburg  # Hespe
+HEU=Schaumburg  # Heuerßen
+HOH=Schaumburg  # Hohnhorst
+HÜL=Schaumburg  # Hülsede
+LAE=Schaumburg  # Lauenau
+LAU=Schaumburg  # Lauenhagen
+LDH=Schaumburg  # Lindhorst
+LUH=Schaumburg  # Luhden
+LÜD=Schaumburg  # Lüdersfeld
+MEE=Schaumburg  # Meerbeck
+MES=Schaumburg  # Messenkamp
+NDW=Schaumburg  # Niedernwöhren
+NEN=Schaumburg  # Bad Nenndorf
+NIE=Schaumburg  # Nienstädt
+NOR=Schaumburg  # Nordsehl
+OBK=Schaumburg  # Obernkirchen
+POH=Schaumburg  # Pohle
+POL=Schaumburg  # Pollhagen
+RIN=Schaumburg  # Rinteln
+ROD=Schaumburg  # Rodenberg
+SEG=Schaumburg  # Seggebruch
+SGH=Schaumburg  # Sachsenhagen
+STH=Schaumburg  # Stadthagen
+SUT=Schaumburg  # Suthfeld
+WIE=Schaumburg  # Wiedensahl
+WÖL=Schaumburg  # Wölpinghausen`;
+
+  // Ergebnis: { '': {KÜRZEL: Ort}, 'NI-H': {KÜRZEL: Ort, '*': Standard}, ... }
+  function parseOrte(text) {
+    const map = { '': {} };
+    let region = '';
+    String(text || '').split(/\r?\n/).forEach((line) => {
+      const t = line.replace(/#.*$/, '').trim();
+      if (!t) return;
+      const sec = t.match(/^\[\s*([^\]]*)\s*\]$/);
+      if (sec) { region = sec[1].trim().toUpperCase(); map[region] = map[region] || {}; return; }
+      const m = t.match(/^([^=]+)=(.+)$/);
+      if (!m) return;
+      let key = m[1].trim().toUpperCase();
+      let reg = region;
+      const pre = key.match(/^([^:]+):(.+)$/);  // alternativ: NI-H:LGH=Hannover-Land
+      if (pre) { reg = pre[1].trim(); key = pre[2].trim(); }
+      map[reg] = map[reg] || {};
+      map[reg][key] = m[2].trim();
+    });
+    return map;
+  }
+  // Ort für Region + Kürzel: erst in der Region, dann regionsübergreifend, dann Standard der Region
+  function lookupOrt(region, kuerzel) {
+    const m = orteMap();
+    const r = m[region] || {};
+    if (kuerzel && r[kuerzel]) return { ort: r[kuerzel], how: 'kuerzel' };
+    if (kuerzel && m[''][kuerzel]) return { ort: m[''][kuerzel], how: 'kuerzel' };
+    if (kuerzel && !region) {
+      const hits = Object.keys(m).filter((k) => k && m[k][kuerzel]);
+      if (hits.length === 1) return { ort: m[hits[0]][kuerzel], how: 'kuerzel' };
+    }
+    if (r['*']) return { ort: r['*'], how: 'region' };
+    return { ort: '', how: '' };
+  }
+  let ORTE_MAP = null;
+  function orteMap() { if (!ORTE_MAP) ORTE_MAP = parseOrte(S.orte); return ORTE_MAP; }
+
+  // „NI-H FW 0013 | LGH Krähenwinkel“ -> { region: 'NI-H', nr: '13', kuerzel: 'LGH' }
+  function parseCaption(caption) {
+    const c = String(caption || '');
+    const nrM = c.match(/(\d+)\s*\|/) || c.match(/\d+/);
+    const kM = c.match(/\|\s*([A-Za-zÄÖÜäöü]{1,5})(?=\s|$)/) || c.match(/\d+\s+([A-ZÄÖÜ]{1,5})(?=\s|$)/);
+    const rM = c.match(/^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,5})(?=\s|$)/);
+    return {
+      region: rM ? rM[1].toUpperCase() : '',
+      nr: nrM ? String(parseInt(nrM[1] || nrM[0], 10)) : '',
+      kuerzel: kM ? kM[1].toUpperCase() : '',
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Fahrzeugvorschläge (aus „LSS E_Fhz Rechner“)
+   * ------------------------------------------------------------------ */
+  const DEFAULT_VORSCHLAG = `# Fahrzeugvorschläge pro Wache. Überschrift = Organisation: [FW] [RD] [POL] [THW] [SEG] [BRSAR] [BEPOL]
+# Schlüssel: Endziffer der Wachen-Nr. (0 bis 9), gerade, ungerade oder * (alle übrigen).
+# Fahrzeuge: Kürzel aus „Fahrzeugtypen“ oder LSS-Fahrzeugname, Text in (Klammern) ist Kommentar.
+# Eine einzelne Wache (z. B. Moorwache) bekommt ihren eigenen Vorschlag direkt auf der Wachenseite.
+
+[FW]
+0: 3x HLF, 1x ELW 1, 1x WLF, 1x GW-G, 1x AB-L
+1: 3x HLF, 1x ELW 2, 1x DLK, 1x GW-Mess
+2: 2x HLF, 1x ELW 1, 1x GTLF, 1x GW-A, 1x GW-H (Reserve)
+3: 3x HLF, 1x ELW 2, 1x DLK, 1x GW-Mess
+4: 3x HLF, 1x ELW 1, 1x GW-G, 1x GW-L2 (Festes RC Schlauch + ÖL + Anh-S)
+5: 3x HLF, 1x ELW 2, 1x WLF, 1x Dekon-P, 1x AB-L
+6: 2x HLF, 1x ELW 1, 1x SLF, 1x DLK, 1x GW-Öl
+7: 3x HLF, 1x ELW 2, 1x GW-G, 1x GW-Mess
+8: 3x HLF, 1x ELW 1, 1x GTLF, 1x DLK, 1x GW-A
+9: 3x HLF, 1x ELW 2, 1x Dekon-P, 1x GW-Mess
+
+[RD]
+0: 1x LNA, 2x RTW, 2x NEF, 10x NAW
+gerade: 1x LNA, 4x RTW, 1x NEF
+ungerade: 1x OrgL, 4x RTW, 1x NEF
+
+[POL]
+# Alle Wachen DGL, Stufe 3 = 4 FuStW. 0er und 5er Wachen Stufe 5: bitte ergänzen.
+*: 1x FuStW (DGL), 4x FuStW
+
+[ALIAS]
+# Kurzname = Kürzel oder LSS-Fahrzeugname
+GW-H = GW-Hör
+L2 = GW-L2
+LNA = KdoW-LNA
+OrgL = KdoW-OrgL
+ELW = ELW 1
+TLF4K = TLF 4000
+DLK 23/12 = DLK
+`;
+
+  const norm = (x) => String(x || '').toLowerCase().replace(/[\s\-_.]/g, '');
+
+  function parseVorschlag(text) {
+    const out = { alias: {} };
+    let sec = '';
+    String(text || '').split(/\r?\n/).forEach((line) => {
+      const t = line.replace(/#.*$/, '').trim();
+      if (!t) return;
+      const h1 = t.match(/^\[\s*([^\]]+)\s*\]$/);
+      if (h1) { sec = h1[1].trim().toUpperCase(); return; }
+      if (sec === 'ALIAS') {
+        const m = t.match(/^(.+?)=(.+)$/);
+        if (m) out.alias[norm(m[1])] = m[2].trim();
+        return;
+      }
+      const m = t.match(/^([^:]+):(.*)$/);
+      if (!m) return;
+      out[sec] = out[sec] || {};
+      out[sec][m[1].trim().toLowerCase()] = m[2].trim();
+    });
+    return out;
+  }
+  // "3x HLF, 1x ELW 1 (Kommentar)" -> [{n:3, name:'HLF', raw:'HLF'}, ...]
+  function parseListe(text) {
+    return String(text || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean).map((x) => {
+      const m = x.match(/^(\d+)\s*[x×]?\s*(.+)$/i);
+      return m ? { n: parseInt(m[1], 10), raw: m[2].trim() } : { n: 1, raw: x };
+    });
+  }
+  // Fahrzeugname -> Menge von LSS-Typ-IDs
+  function resolveTypes(raw, org, alias) {
+    const tryName = (name) => {
+      let n = norm(name);
+      if (alias[n]) n = norm(alias[n]);
+      const byKuerzel = S.rows.filter((r) => r.org === org && norm(r.kuerzel) === n).map((r) => Number(r.type));
+      if (byKuerzel.length) return Array.from(new Set(byKuerzel));
+      const byName = Object.keys(LSS_TYPES).filter((id) => norm(LSS_TYPES[id]) === n || norm(LSS_TYPES[id].replace(/\s*\(.*\)$/, '')) === n).map(Number);
+      if (byName.length) return byName;
+      const byKuerzelAll = S.rows.filter((r) => norm(r.kuerzel) === n).map((r) => Number(r.type));
+      return Array.from(new Set(byKuerzelAll));
+    };
+    let ids = tryName(raw);
+    let label = raw;
+    if (!ids.length && /\(.*\)/.test(raw)) { label = raw.replace(/\s*\(.*?\)\s*/g, ' ').trim(); ids = tryName(label); }
+    return { ids, label };
+  }
+  // Soll/Ist für eine Wache
+  function computeVorschlag(station, vehicles) {
+    const b = station;
+    const st = stationCfg(b);
+    const v = parseVorschlag(S.vorschlag);
+    const own = (S.stations[b.id] || {}).vorschlag;
+    let text = '';
+    let quelle = '';
+    if (own && own.trim()) { text = own; quelle = 'eigener Vorschlag dieser Wache'; } else {
+      const sec = v[st.org] || {};
+      const nr = parseInt(st.nr, 10);
+      const d = isNaN(nr) ? null : String(nr % 10);
+      if (d != null && sec[d] != null) { text = sec[d]; quelle = 'Endziffer ' + d; }
+      else if (d != null && sec[nr % 2 === 0 ? 'gerade' : 'ungerade'] != null) { const k = nr % 2 === 0 ? 'gerade' : 'ungerade'; text = sec[k]; quelle = k + ' Wachen-Nr.'; }
+      else if (sec['*'] != null) { text = sec['*']; quelle = 'alle Wachen'; }
+    }
+    if (!text) return { quelle: '', items: [], extra: [] };
+    const used = new Set();
+    const items = parseListe(text).map((it) => {
+      const r = resolveTypes(it.raw, st.org, v.alias);
+      const ist = vehicles.filter((x) => r.ids.includes(Number(x.vehicle_type)));
+      ist.forEach((x) => used.add(x.id));
+      return { name: r.label, soll: it.n, ist: ist.length, unbekannt: !r.ids.length };
+    });
+    const extraMap = {};
+    vehicles.filter((x) => !used.has(x.id)).forEach((x) => {
+      const n = LSS_TYPES[x.vehicle_type] || ('Typ ' + x.vehicle_type);
+      extraMap[n] = (extraMap[n] || 0) + 1;
+    });
+    return { quelle, items, extra: Object.entries(extraMap).map(([name, n]) => ({ name, n })) };
+  }
+  function vorschlagBox(station, vehicles) {
+    const r = computeVorschlag(station, vehicles);
+    const box = h('fieldset', { class: 'lng-vorschlag' }, h('legend', null, 'Fahrzeugvorschlag' + (r.quelle ? ' (' + r.quelle + ')' : '')));
+    if (!r.items.length) {
+      box.append(h('p', { class: 'muted' }, 'Für diese Wache ist kein Vorschlag hinterlegt (Einstellungen → Fahrzeugvorschläge).'));
+      return box;
+    }
+    const tb = h('tbody');
+    let fehlt = 0;
+    r.items.forEach((it) => {
+      const diff = it.ist - it.soll;
+      if (diff < 0) fehlt -= diff;
+      const status = it.unbekannt ? 'Name unbekannt' : diff === 0 ? 'passt' : diff < 0 ? 'fehlt ' + (-diff) : (diff + ' mehr');
+      tb.append(h('tr', { class: it.unbekannt ? 'warn' : diff < 0 ? 'err' : diff > 0 ? 'warn' : 'ok' },
+        h('td', null, it.name), h('td', null, String(it.soll)), h('td', null, String(it.ist)), h('td', { class: 'note' }, status)));
+    });
+    box.append(h('table', null, h('thead', null, h('tr', null, h('th', null, 'Fahrzeug'), h('th', null, 'Soll'), h('th', null, 'Ist'), h('th', null, 'Status'))), tb));
+    box.append(h('p', { style: { margin: '6px 0 0' } }, fehlt ? 'Es fehlen noch ' + fehlt + ' Fahrzeug(e).' : 'Alle vorgeschlagenen Fahrzeuge sind vorhanden.'));
+    if (r.extra.length) box.append(h('p', { class: 'muted', style: { margin: '2px 0 0' } }, 'Zusätzlich vorhanden: ' + r.extra.map((x) => x.n + 'x ' + x.name).join(', ')));
+    return box;
+  }
+
+  const DEFAULT_SETTINGS = {
+    defaultOrt: 'Hannover-Land',
+    orte: DEFAULT_ORTE,
+    vorschlag: DEFAULT_VORSCHLAG,
+    theme: 'dark',
+    nbsp: true,
+    delayMs: 400,
+    rufname: { FW: 'Florian', RD: 'Rettung', POL: 'Hanno', THW: 'Heros', SEG: '', BRSAR: '', BEPOL: '' },
+    templates: {
+      FW: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr2}-{lfd2}{text}',
+      RD: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr2}-{lfd}{_}{text}',
+      POL: '{kuerzel} | {rufname}{_}{wache2}/{nr2}',
+      THW: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}-{fgr}/{nr}{schicht}',
+      SEG: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}',
+      BRSAR: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}',
+      BEPOL: '{kuerzel} | {rufname}{_}{wache2}/{nr2}',
+    },
+    rows: DEFAULT_ROWS,
+    rowsVersion: '1.4',
+    stations: {}, // buildingId -> { org: 'FW'|'RD'|'POL'|'THW'|'OFF', nr: '43', ort: '' }
+    exceptions: {}, // vehicleId -> { caption, grund, seit } – Ausnahmen, die nicht nach Schema benannt werden
+  };
+  /* ------------------------------------------------------------------ *
+   * Speicher
+   * ------------------------------------------------------------------ */
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+    const d = clone(DEFAULT_SETTINGS);
+    if (!s) return d;
+    return Object.assign(d, s, {
+      rufname: Object.assign(d.rufname, s.rufname || {}),
+      templates: Object.assign(d.templates, s.templates || {}, (s.templates && s.templates.RD === '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}') ? { RD: d.templates.RD } : {}),
+      rows: Array.isArray(s.rows) ? (s.rowsVersion === '1.4' ? s.rows : mergeNewRows(s.rows)) : d.rows,
+      rowsVersion: '1.4',
+      stations: s.stations || {},
+      exceptions: s.exceptions && typeof s.exceptions === 'object' ? s.exceptions : {},
+      orte: typeof s.orte === 'string' && s.orte.includes('[') ? s.orte : d.orte,  // alte Liste ohne Regionen ersetzen
+    });
+  }
+  // Neue Organisationen aus Updates in bestehende Einstellungen übernehmen
+  function mergeNewRows(rows) {
+    const known = new Set(rows.map((x) => x.org + '|' + x.type));
+    return rows.concat(DEFAULT_ROWS.filter((x) => x.addedIn && !known.has(x.org + '|' + x.type)).map(clone));
+  }
+  function saveSettings() { ORTE_MAP = null; localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+  let S = loadSettings();
+
+  /* ------------------------------------------------------------------ *
+   * Daten aus LSS
+   * ------------------------------------------------------------------ */
+  async function getJson(url) {
+    const res = await fetch(url, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error(url + ' -> HTTP ' + res.status);
+    return res.json();
+  }
+  // Lädt genau eine Wache und ihre Fahrzeuge (nichts wird zwischengespeichert)
+  async function loadStation(bid) {
+    bid = Number(bid);
+    let b = null;
+    let vehicles = null;
+    try { b = await getJson('/api/buildings/' + bid); } catch (e) { b = null; }
+    try {
+      const j = await getJson('/api/buildings/' + bid + '/vehicles');
+      vehicles = Array.isArray(j) ? j : (j && Array.isArray(j.result) ? j.result : null);
+    } catch (e) { vehicles = null; }
+    if (!b || !vehicles) {
+      // Ersatz: Wachenseite selbst auslesen
+      const html = await (await fetch('/buildings/' + bid, { credentials: 'same-origin' })).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      if (!b) {
+        const h1 = doc.querySelector('h1');
+        b = { id: bid, caption: h1 ? h1.textContent.trim().split('\n')[0].trim() : 'Wache ' + bid, building_type: null };
+      }
+      if (!vehicles) {
+        vehicles = [];
+        doc.querySelectorAll('#vehicle_table tbody tr, table tbody tr').forEach((tr) => {
+          const a = Array.from(tr.querySelectorAll('a[href]')).find((x) => /^\/vehicles\/\d+\/?$/.test(x.getAttribute('href')));
+          const t = tr.querySelector('[vehicle_type_id]');
+          if (!a || !t) return;
+          const id = Number(a.getAttribute('href').match(/\d+/)[0]);
+          if (vehicles.some((v) => v.id === id)) return;
+          vehicles.push({ id, caption: a.textContent.trim(), vehicle_type: Number(t.getAttribute('vehicle_type_id')), building_id: bid });
+        });
+      }
+    }
+    vehicles.forEach((v) => { v.building_id = bid; });
+    return { building: b, vehicles };
+  }
+  // Wache eines Fahrzeugs herausfinden (Seite „Fahrzeug bearbeiten“)
+  async function buildingOfVehicle(vehicleId) {
+    try {
+      const v = await getJson('/api/vehicles/' + vehicleId);
+      if (v && v.building_id) return v.building_id;
+    } catch (e) { /* Ersatz unten */ }
+    const a = document.querySelector('a[href^="/buildings/"]');
+    const m = a && a.getAttribute('href').match(/^\/buildings\/(\d+)/);
+    if (m) return Number(m[1]);
+    throw new Error('Wache des Fahrzeugs nicht gefunden');
+  }
+
+  // Falls der Gebäudetyp unbekannt ist: Art aus dem Wachennamen raten (FW, RW, POL, THW, SEG, BEPOL …)
+  function orgFromCaption(caption) {
+    const c = ' ' + String(caption || '').toUpperCase() + ' ';
+    if (/\s(BEPOL|BPOL|BEREITSCHAFTSPOLIZEI)\s/.test(c)) return 'BEPOL';
+    if (/\sPOL\s/.test(c)) return 'POL';
+    if (/\sTHW\s/.test(c)) return 'THW';
+    if (/\sSEG\s/.test(c)) return 'SEG';
+    if (/\s(BR|SAR|BW|SRW)\s/.test(c)) return 'BRSAR';
+    if (/\s(RW|RD|RTW)\s/.test(c)) return 'RD';
+    if (/\s(FW|FF|BF)\s/.test(c)) return 'FW';
+    return '';
+  }
+  function stationCfg(b) {
+    const c = S.stations[b.id] || {};
+    const p = parseCaption(b.caption);
+    return {
+      org: c.org || BUILDING_ORG[b.building_type] || orgFromCaption(b.caption) || 'OFF',
+      nr: c.nr != null && c.nr !== '' ? String(c.nr) : p.nr,
+      ort: c.ort || '',                     // von Hand eingetragen
+      kuerzel: p.kuerzel,
+      region: p.region,
+      autoOrt: lookupOrt(p.region, p.kuerzel).ort,
+      autoHow: lookupOrt(p.region, p.kuerzel).how,
+      configured: !!S.stations[b.id],
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Namensberechnung
+   * ------------------------------------------------------------------ */
+  const pad2 = (v) => {
+    const n = parseInt(v, 10);
+    if (isNaN(n)) return String(v);
+    return n < 10 && n >= 0 ? '0' + n : String(n);
+  };
+  const unpad = (v) => {
+    const n = parseInt(v, 10);
+    return isNaN(n) ? String(v) : String(n);
+  };
+  const ROMAN = [' I', ' II', ' III'];
+
+  function fill(tpl, vals) {
+    const out = tpl.replace(/\{(\w+|_)\}/g, (all, k) => {
+      if (k === '_') return S.nbsp ? NBSP : ' ';
+      return vals[k] != null ? String(vals[k]) : all;
+    });
+    return out.replace(/[\s ]+$/, '').replace(/^[\s ]+/, '');
+  }
+
+  /**
+   * Berechnet für alle Fahrzeuge der übergebenen Gebäude die neuen Namen.
+   * Rückgabe: Liste {vehicle, building, station, row, newName, note}
+   */
+  function computeNames(vehicles, buildings) {
+    const bById = new Map(buildings.map((b) => [b.id, b]));
+    const byBuilding = new Map();
+    vehicles.forEach((v) => {
+      if (!bById.has(v.building_id)) return;
+      if (!byBuilding.has(v.building_id)) byBuilding.set(v.building_id, []);
+      byBuilding.get(v.building_id).push(v);
+    });
+
+    const results = [];
+    byBuilding.forEach((list, bid) => {
+      const b = bById.get(bid);
+      const st = stationCfg(b);
+      list.sort((a, c) => a.id - c.id);
+      const typeSeen = {};   // typeId -> wie viele Fahrzeuge dieses Typs schon
+      const counters = {};   // Zählschlüssel -> laufende Nummer
+      list.forEach((v) => {
+        const res = { vehicle: v, building: b, station: st, row: null, newName: '', note: '', exception: !!(S.exceptions || {})[v.id] };
+        results.push(res);
+        if (st.org === 'OFF') { res.note = 'Wache ist deaktiviert'; return; }
+        if (!st.nr) { res.note = 'Wachen-Nr. fehlt (Reiter „Wachen“)'; return; }
+        const rows = S.rows.filter((x) => x.org === st.org && String(x.type) === String(v.vehicle_type));
+        if (!rows.length) { res.note = 'Kein Eintrag für diesen Fahrzeugtyp (Reiter „Fahrzeugtypen“)'; return; }
+        if (!rows.some((x) => String(x.nr || '').trim())) { res.note = 'Nr. für ' + ORGS[st.org] + ' noch nicht festgelegt (Reiter „Fahrzeugtypen“)'; return; }
+        const idx = typeSeen[v.vehicle_type] || 0;
+        typeSeen[v.vehicle_type] = idx + 1;
+        const row = rows[Math.min(idx, rows.length - 1)];
+        if (idx >= rows.length && rows.length > 1) res.note = 'Mehr Fahrzeuge dieses Typs als Einträge, letzter Eintrag wiederverwendet';
+        res.row = row;
+
+        const key = (row.fgr || '') + '|' + (row.nr || '') + '|' + (row.count || '');
+        const k = (counters[key] || 0) + 1;
+        counters[key] = k;
+        let lfd = k;
+        if (row.count === 'gerade') lfd = 2 * k;
+        if (row.count === 'ungerade') lfd = 2 * k - 1;
+
+        let nr = row.nr || '';
+        const range = nr.match(/^\s*(\d+)\s*-\s*(\d+)\s*$/);
+        if (range) {
+          const start = parseInt(range[1], 10);
+          const end = parseInt(range[2], 10);
+          nr = String(start + k - 1);
+          if (start + k - 1 > end) res.note = 'Nummernbereich ' + row.nr + ' überschritten';
+        }
+
+        let schicht = '';
+        if (row.shift !== '' && row.shift != null) {
+          const off = parseInt(row.shift, 10) || 0;
+          const w = parseInt(st.nr, 10) || 0;
+          schicht = ROMAN[(((w + off) % 3) + 3) % 3];
+        }
+
+        const vals = {
+          kuerzel: row.kuerzel,
+          rufname: S.rufname[st.org] || '',
+          ort: st.ort || st.autoOrt || S.defaultOrt,
+          wache: unpad(st.nr), wache2: pad2(st.nr),
+          nr: unpad(nr), nr2: pad2(nr),
+          lfd: lfd, lfd2: pad2(lfd),
+          fgr: row.fgr || '',
+          text: row.text || '',
+          schicht: schicht,
+          lsstyp: LSS_TYPES[v.vehicle_type] || '',
+        };
+        res.newName = fill(S.templates[st.org] || '', vals);
+        if (!st.ort && st.autoHow !== 'kuerzel' && !res.note) {
+          const wo = st.region ? 'Region ' + st.region : 'ohne Region';
+          const fb = st.autoHow === 'region' ? 'Standard-Ort der Region' : 'allgemeiner Standard-Ort';
+          res.note = (st.kuerzel ? 'Kürzel ' + st.kuerzel + ' (' + wo + ') unbekannt' : 'Kein Kürzel im Wachennamen') + ', ' + fb + ' verwendet';
+        }
+        if (res.exception) res.note = 'Ausnahme: wird nicht umbenannt' + (S.exceptions[v.id].grund ? ' (' + S.exceptions[v.id].grund + ')' : '');
+      });
+    });
+    return results;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Umbenennen (nur über den Knopf in der Vorschau)
+   * ------------------------------------------------------------------ */
+  function csrfToken() {
+    const m = document.querySelector('meta[name="csrf-token"]');
+    return m ? m.getAttribute('content') : '';
+  }
+  async function renameVehicle(id, name) {
+    const body = new URLSearchParams();
+    body.set('utf8', '✓');
+    body.set('_method', 'put');
+    body.set('authenticity_token', csrfToken());
+    body.set('vehicle[caption]', name);
+    const res = await fetch('/vehicles/' + id, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: body.toString(),
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+  }
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+  /* ------------------------------------------------------------------ *
+   * Oberfläche
+   * ------------------------------------------------------------------ */
+  const CSS = `
+  #lng-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lng-box{--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--hover:#3a3322;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--same:#7d838c;--btn:#33383f}
+  #lng-box.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--hover:#fff4d6;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--same:#999;--btn:#f0f0f0}
+  #lng-box{background:var(--bg);color:var(--fg);width:min(1250px,96vw);height:min(880px,92vh);border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #lng-box *{box-sizing:border-box}
+  #lng-box.lng-inline{width:auto;height:auto;display:block;padding:8px 12px;margin:8px 0;box-shadow:none;border:1px solid var(--line)}
+  #lng-box.lng-inline table{width:auto;min-width:420px}
+  #lng-box,#lng-box p,#lng-box label,#lng-box span,#lng-box legend,#lng-box h3{color:var(--fg)}
+  #lng-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #lng-box header h3{margin:0;font-size:16px;flex:1}
+  #lng-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  #lng-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
+  #lng-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
+  #lng-body{flex:1;overflow:auto;padding:12px 14px}
+  #lng-foot{padding:8px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .lng-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:5px 10px;cursor:pointer;color:var(--fg)}
+  .lng-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .lng-btn:disabled{opacity:.5;cursor:default}
+  #lng-box table{border-collapse:collapse;width:100%;table-layout:auto}
+  #lng-box th,#lng-box td{border-bottom:1px solid var(--line) !important;padding:4px 6px !important;text-align:left;vertical-align:middle;background:var(--bg) !important;color:var(--fg) !important}
+  #lng-box tbody tr:nth-child(even) td{background:var(--bg3) !important}
+  #lng-box tbody tr:hover td{background:var(--hover) !important}
+  #lng-box th{position:sticky;top:-12px;background:var(--bg2) !important;z-index:1;font-weight:600}
+  #lng-box td a{color:var(--link) !important}
+  #lng-box td.newname{min-width:360px;width:34%}
+  #lng-box td.newname input{width:100%;font-family:Consolas,Menlo,monospace}
+  #lng-box tr.same td{color:var(--same) !important}
+  #lng-box tr.warn td.note{color:var(--warn) !important}
+  #lng-box tr.ok td.note{color:var(--ok) !important}
+  #lng-box tr.err td.note{color:var(--err) !important}
+  #lng-box td.muted,#lng-box .muted{color:var(--fg2) !important}
+  #lng-box input[type=text],#lng-box input[type=number],#lng-box select,#lng-box textarea{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #lng-box input::placeholder,#lng-box textarea::placeholder{color:var(--fg2);opacity:.8}
+  #lng-box option{color:var(--in-fg);background:var(--in-bg)}
+  #lng-box .w-full{width:100%}
+  #lng-box .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  #lng-box code{background:var(--bg3);padding:0 3px;border-radius:3px}
+  #lng-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
+  #lng-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  `;
+  function applyTheme() { const b = document.getElementById('lng-box'); if (b) b.classList.toggle('light', S.theme === 'light'); }
+
+
+  let STATE = { station: null, buildingId: null, results: [], tab: 'preview', onlyChanges: true, busy: false };
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    if (attrs) Object.entries(attrs).forEach(([k, v]) => {
+      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
+      else if (k === 'value') el.value = v;
+      else el.setAttribute(k, v);
+    });
+    kids.flat().forEach((c) => { if (c != null) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    return el;
+  }
+
+  function openUI(buildingId) {
+    if (document.getElementById('lng-overlay')) return;
+    if (!document.getElementById('lng-style')) document.head.append(h('style', { id: 'lng-style' }, CSS));
+    STATE.buildingId = buildingId ? Number(buildingId) : null;
+    STATE.station = null;
+    STATE.tab = STATE.buildingId ? 'preview' : 'rows';
+    const overlay = h('div', { id: 'lng-overlay', onclick: (e) => { if (e.target.id === 'lng-overlay' && !STATE.busy) closeUI(); } },
+      h('div', { id: 'lng-box' },
+        h('header', null, h('h3', null, 'Namensgenerator'),
+          h('button', { class: 'lng-btn', onclick: () => { if (!STATE.busy) closeUI(); } }, 'Schließen')),
+        h('div', { id: 'lng-tabs' }),
+        h('div', { id: 'lng-body' }),
+        h('div', { id: 'lng-foot' })));
+    document.body.append(overlay);
+    applyTheme();
+    render();
+  }
+  function closeUI() { const o = document.getElementById('lng-overlay'); if (o) o.remove(); }
+  function setFoot(...kids) { const f = document.getElementById('lng-foot'); if (f) { f.innerHTML = ''; f.append(...kids.flat().filter((x) => x != null)); } }
+
+  function render() {
+    const tabs = document.getElementById('lng-tabs');
+    if (!tabs) return;
+    tabs.innerHTML = '';
+    (STATE.buildingId ? [['preview', 'Diese Wache umbenennen']] : []).concat([['check', 'Prüfen'], ['rows', 'Fahrzeugtypen'], ['settings', 'Einstellungen']]).forEach(([id, label]) => {
+      tabs.append(h('button', { class: STATE.tab === id ? 'on' : '', onclick: () => { if (STATE.busy) return; STATE.tab = id; render(); } }, label));
+    });
+    const body = document.getElementById('lng-body');
+    body.innerHTML = '';
+    setFoot('');
+    const fn = { preview: renderPreview, check: renderCheck, rows: renderRows, settings: renderSettings }[STATE.tab];
+    Promise.resolve(fn(body)).catch((e) => { body.append(h('p', { style: { color: '#c9302c' } }, 'Fehler: ' + e.message)); });
+  }
+
+  /* ---------- Reiter: Vorschau ---------- */
+  async function renderPreview(body) {
+    body.append(h('p', { class: 'muted' }, 'Lade Fahrzeuge dieser Wache …'));
+    if (!STATE.station) STATE.station = await loadStation(STATE.buildingId);
+    body.innerHTML = '';
+    const b = STATE.station.building;
+    const cfg = stationCfg(b);
+    const saved = Object.assign({ org: '', nr: '', ort: '' }, S.stations[b.id] || {});
+
+    body.append(h('datalist', { id: 'lng-orte' }, ORT_VORSCHLAEGE.map((o) => h('option', { value: o }))));
+    const orgSel = h('select', null, Object.entries(ORGS).concat([['OFF', '– nicht benennen –']]).map(([k, l]) => h('option', { value: k, selected: k === cfg.org }, l)));
+    const nrIn = h('input', { type: 'text', size: 5, placeholder: parseCaption(b.caption).nr || '?', value: saved.nr });
+    const vorIn = h('input', { type: 'text', size: 30, value: saved.vorschlag || '', placeholder: 'z. B. 1x ELW, 2x GTLF' });
+    const ortIn = h('input', { type: 'text', list: 'lng-orte', size: 22, value: saved.ort,
+      placeholder: (cfg.autoOrt || S.defaultOrt) + (cfg.autoHow === 'kuerzel' ? ' (automatisch)' : cfg.autoHow === 'region' ? ' (Standard der Region)' : ' (Standard)') });
+    body.append(h('fieldset', null, h('legend', null, b.caption),
+      h('div', { class: 'row' },
+        'Organisation ', orgSel,
+        ' Wachen-Nr. ', nrIn,
+        ' Ort ', ortIn,
+        ' Eigener Vorschlag ', vorIn,
+        h('span', { class: 'muted' }, 'Region: ' + (cfg.region || '–') + ', Kürzel: ' + (cfg.kuerzel || '–')),
+        h('button', { class: 'lng-btn', onclick: () => {
+          const c = { org: orgSel.value === (BUILDING_ORG[b.building_type] || 'OFF') ? '' : orgSel.value, nr: nrIn.value.trim(), ort: ortIn.value.trim(), vorschlag: vorIn.value.trim() };
+          if (!c.org && !c.nr && !c.ort && !c.vorschlag) delete S.stations[b.id]; else S.stations[b.id] = c;
+          saveSettings();
+          drawVorschlag();
+          recompute();
+        } }, 'Übernehmen')),
+      h('p', { class: 'muted', style: { margin: '4px 0 0' } }, 'Leere Felder = automatisch aus dem Wachennamen. Eigener Vorschlag ersetzt den Vorschlag aus den Einstellungen nur für diese Wache.')));
+    const vorWrap = h('div');
+    body.append(vorWrap);
+    function drawVorschlag() { vorWrap.innerHTML = ''; vorWrap.append(vorschlagBox(STATE.station.building, STATE.station.vehicles)); }
+    drawVorschlag();
+
+    const only = h('label', null, h('input', { type: 'checkbox', checked: STATE.onlyChanges, onchange: (e) => { STATE.onlyChanges = e.target.checked; drawTable(); } }), ' nur Fahrzeuge mit geändertem Namen zeigen');
+    body.append(h('div', { class: 'row' }, only,
+      h('button', { class: 'lng-btn', onclick: async () => { STATE.station = await loadStation(STATE.buildingId); drawVorschlag(); recompute(); } }, 'Neu laden')));
+    body.append(h('p', { class: 'muted' }, 'Hier wird nur angezeigt. Umbenannt wird erst, wenn du unten auf „Ausgewählte umbenennen“ klickst. Neue Namen kannst du vorher direkt in der Tabelle anpassen.'));
+    const tableWrap = h('div', { id: 'lng-table' });
+    body.append(tableWrap);
+
+    function recompute() {
+      STATE.results = computeNames(STATE.station.vehicles, [STATE.station.building]).map((x) => Object.assign(x, {
+        checked: !!x.newName && x.newName !== x.vehicle.caption && !x.exception,
+        status: '',
+      }));
+      drawTable();
+    }
+
+    function drawTable() {
+      tableWrap.innerHTML = '';
+      const rows = STATE.results.filter((x) => !STATE.onlyChanges || (x.newName && x.newName !== x.vehicle.caption) || (!x.newName && x.note) || x.status);
+      const tbl = h('table', null, h('thead', null, h('tr', null,
+        h('th', null, h('input', { type: 'checkbox', title: 'Alle', onchange: (e) => { rows.forEach((x) => { if (x.newName && !x.exception) x.checked = e.target.checked; }); drawTable(); } })),
+        h('th', null, 'Typ'), h('th', null, 'Aktueller Name'), h('th', null, 'Neuer Name'), h('th', null, 'Länge'), h('th', null, 'Hinweis'))));
+      const tb = h('tbody');
+      rows.forEach((x) => {
+        const same = x.newName && x.newName === x.vehicle.caption;
+        const cls = x.status === 'ok' ? 'ok' : x.status === 'err' ? 'err' : (same ? 'same' : (x.note ? 'warn' : ''));
+        const len = h('td', { class: 'muted' }, x.newName ? String(x.newName.length) : '');
+        tb.append(h('tr', { class: cls },
+          h('td', null, h('input', { type: 'checkbox', checked: x.checked, disabled: !x.newName || STATE.busy, onchange: (e) => { x.checked = e.target.checked; updateFoot(); } })),
+          h('td', null, LSS_TYPES[x.vehicle.vehicle_type] || ('Typ ' + x.vehicle.vehicle_type)),
+          h('td', null, h('a', { href: '/vehicles/' + x.vehicle.id, target: '_blank' }, x.vehicle.caption)),
+          h('td', { class: 'newname' }, x.newName ? h('input', { type: 'text', class: 'w-full', value: x.newName, disabled: STATE.busy,
+            oninput: (e) => { x.newName = e.target.value; len.textContent = String(x.newName.length); } }) : h('span', { class: 'muted' }, '–')),
+          len,
+          h('td', { class: 'note' }, x.statusText || (same ? 'unverändert' : x.note))));
+      });
+      tbl.append(tb);
+      tableWrap.append(rows.length ? tbl : h('p', { class: 'muted' }, 'Keine Fahrzeuge mit Änderungen gefunden.'));
+      updateFoot();
+    }
+
+    function updateFoot() {
+      const n = STATE.results.filter((x) => x.checked && x.newName).length;
+      const skipped = STATE.results.filter((x) => !x.newName).length;
+      setFoot(
+        h('button', { class: 'lng-btn primary', disabled: !n || STATE.busy, onclick: doRename }, 'Ausgewählte umbenennen (' + n + ')'),
+        h('span', { class: 'muted' }, STATE.results.length + ' Fahrzeuge geprüft' + (skipped ? ', ' + skipped + ' ohne Namensvorschlag' : '')));
+    }
+
+    async function doRename() {
+      const todo = STATE.results.filter((x) => x.checked && x.newName);
+      if (!todo.length) return;
+      if (!window.confirm(todo.length + ' Fahrzeug(e) jetzt umbenennen?')) return;
+      STATE.busy = true;
+      let ok = 0, err = 0;
+      for (let i = 0; i < todo.length; i++) {
+        const x = todo[i];
+        setFoot(h('span', null, 'Benenne um … ' + (i + 1) + ' / ' + todo.length));
+        try {
+          await renameVehicle(x.vehicle.id, x.newName);
+          x.vehicle.caption = x.newName;
+          x.status = 'ok'; x.statusText = 'umbenannt'; x.checked = false; ok++;
+        } catch (e) {
+          x.status = 'err'; x.statusText = 'Fehler: ' + e.message; err++;
+        }
+        if (i < todo.length - 1) await sleep(Math.max(100, Number(S.delayMs) || 400));
+      }
+      STATE.busy = false;
+      drawTable();
+      setFoot(h('span', null, ok + ' umbenannt' + (err ? ', ' + err + ' Fehler' : '') + '.'),
+        h('button', { class: 'lng-btn', onclick: drawTable }, 'OK'));
+    }
+
+    recompute();
+  }
+
+  /* ---------- Reiter: Prüfen (alle Wachen) ---------- */
+  // Prüft alle Fahrzeuge: weicht der Name vom Schema ab, gibt es keine Regel, ist ein Funkrufname doppelt?
+  // Liest nur. Umbenannt wird erst nach Klick auf „Ausgewählte umbenennen“ und Bestätigung.
+  const normCap = (x) => String(x || '').replace(/[\s ]+/g, ' ').trim().toLowerCase();
+  let CHECK = null;            // { buildings, vehicles, loadedAt }
+  const CHECK_UI = { filter: '', limit: 300, open: { wrong: true, norule: false, dup: true, dupNew: false, exc: false, off: false } };
+
+  async function loadAllVehicles() {
+    try {
+      const j = await getJson('/api/vehicles');
+      if (Array.isArray(j)) return j;
+      if (j && Array.isArray(j.result)) return j.result;
+    } catch (e) { /* Ersatz unten */ }
+    const all = [];
+    let url = '/api/v2/vehicles';
+    for (let i = 0; url && i < 200; i++) {
+      const j = await getJson(url);
+      (j.result || []).forEach((v) => all.push(v));
+      const next = j.paging && j.paging.next_page;
+      url = next ? next.replace(/^https?:\/\/[^/]+/, '') : '';
+    }
+    return all;
+  }
+  async function loadAll() {
+    const buildings = await getJson('/api/buildings');
+    const vehicles = await loadAllVehicles();
+    return { buildings: Array.isArray(buildings) ? buildings : [], vehicles, loadedAt: new Date() };
+  }
+
+  function computeCheck() {
+    const res = computeNames(CHECK.vehicles, CHECK.buildings);
+    const g = { wrong: [], norule: [], exc: [], off: [], ok: 0, dup: [], dupNew: [], all: res };
+    res.forEach((x) => {
+      if (x.exception) g.exc.push(x);
+      else if (x.station.org === 'OFF') g.off.push(x);
+      else if (!x.newName) g.norule.push(x);
+      else if (x.newName !== x.vehicle.caption) g.wrong.push(x);
+      else g.ok++;
+    });
+    // Doppelte aktuelle Namen (über alle Fahrzeuge)
+    const byCap = new Map();
+    res.forEach((x) => { const k = normCap(x.vehicle.caption); if (!k) return; if (!byCap.has(k)) byCap.set(k, []); byCap.get(k).push(x); });
+    byCap.forEach((list) => { if (list.length > 1) g.dup.push(list); });
+    // Doppelte Namen nach dem Umbenennen (Sollname, sonst der Name, der bleibt)
+    const byNew = new Map();
+    res.forEach((x) => {
+      const name = x.exception || !x.newName ? x.vehicle.caption : x.newName;
+      const k = normCap(name); if (!k) return;
+      if (!byNew.has(k)) byNew.set(k, []); byNew.get(k).push(x);
+    });
+    byNew.forEach((list) => { if (list.length > 1 && list.some((x) => !x.exception && x.newName && x.newName !== x.vehicle.caption)) g.dupNew.push(list); });
+    g.dup.sort((a, b) => b.length - a.length); g.dupNew.sort((a, b) => b.length - a.length);
+    g.wrong.forEach((x) => { x.checked = x.checked !== false; });
+    return g;
+  }
+
+  function setException(x, on) {
+    S.exceptions = S.exceptions || {};
+    if (on) S.exceptions[x.vehicle.id] = { caption: x.vehicle.caption, grund: '', seit: new Date().toISOString().slice(0, 10) };
+    else delete S.exceptions[x.vehicle.id];
+    saveSettings();
+  }
+
+  async function renderCheck(body) {
+    body.append(h('p', null, 'Prüft alle Fahrzeuge aller Wachen gegen dein Schema. Hier wird nur angezeigt; umbenannt wird erst nach Klick auf „Ausgewählte umbenennen“.'));
+    body.append(h('p', { class: 'muted' }, 'Fahrzeuge, die bewusst anders heißen sollen, markierst du als „Ausnahme“. Sie werden dann nicht mehr als Abweichung gezählt und auch auf der Wachenseite nicht mehr zum Umbenennen angehakt. Ganze Wachen schließt du auf der Wachenseite mit „– nicht benennen –“ aus.'));
+    const status = h('span', { class: 'muted' });
+    const filterIn = h('input', { type: 'text', size: 28, placeholder: 'Filter: Wache, Name oder Typ', value: CHECK_UI.filter,
+      oninput: (e) => { CHECK_UI.filter = e.target.value; draw(); } });
+    const loadBtn = h('button', { class: 'lng-btn', onclick: () => load(true) }, CHECK ? 'Neu laden' : 'Alle Fahrzeuge laden');
+    body.append(h('div', { class: 'row' }, loadBtn, filterIn, status));
+    const wrap = h('div');
+    body.append(wrap);
+    let G = null;
+
+    async function load(force) {
+      if (STATE.busy) return;
+      if (force || !CHECK) {
+        status.textContent = 'Lade Wachen und Fahrzeuge …';
+        loadBtn.disabled = true;
+        try { CHECK = await loadAll(); } catch (e) { status.textContent = 'Fehler beim Laden: ' + e.message; loadBtn.disabled = false; return; }
+        loadBtn.disabled = false; loadBtn.textContent = 'Neu laden';
+      }
+      G = computeCheck();
+      draw();
+    }
+    const match = (x) => {
+      const q = CHECK_UI.filter.trim().toLowerCase();
+      if (!q) return true;
+      return [x.building.caption, x.vehicle.caption, x.newName, LSS_TYPES[x.vehicle.vehicle_type]].some((s) => String(s || '').toLowerCase().includes(q));
+    };
+    const typeName = (x) => LSS_TYPES[x.vehicle.vehicle_type] || ('Typ ' + x.vehicle.vehicle_type);
+    const wLink = (x) => h('a', { href: '/buildings/' + x.building.id, target: '_blank' }, x.building.caption);
+    const vLink = (x) => h('a', { href: '/vehicles/' + x.vehicle.id, target: '_blank' }, x.vehicle.caption);
+    const excBtn = (x, on) => h('button', { class: 'lng-btn', disabled: STATE.busy, title: on ? 'Dieses Fahrzeug nicht nach Schema benennen' : 'Wieder nach Schema prüfen',
+      onclick: () => { setException(x, on); G = computeCheck(); draw(); } }, on ? 'Ausnahme' : 'Ausnahme aufheben');
+
+    function section(key, title, count, content) {
+      const fs = h('fieldset', null, h('legend', { style: { cursor: 'pointer' }, onclick: () => { CHECK_UI.open[key] = !CHECK_UI.open[key]; draw(); } },
+        (CHECK_UI.open[key] ? '▾ ' : '▸ ') + title + ' (' + count + ')'));
+      if (CHECK_UI.open[key]) fs.append(count ? content() : h('p', { class: 'muted' }, 'Keine.'));
+      return fs;
+    }
+    function more(n) { return n > CHECK_UI.limit ? h('p', { class: 'muted' }, '… und ' + (n - CHECK_UI.limit) + ' weitere. Mit dem Filter eingrenzen.') : null; }
+
+    function draw() {
+      wrap.innerHTML = '';
+      if (!G) { wrap.append(h('p', { class: 'muted' }, 'Noch nicht geladen. Das Laden aller Fahrzeuge braucht zwei Abfragen und kann einige Sekunden dauern.')); updateFoot(); return; }
+      status.textContent = G.all.length + ' Fahrzeuge geprüft (Stand ' + CHECK.loadedAt.toLocaleTimeString('de-DE') + '): ' + G.ok + ' passen, ' + G.wrong.length + ' weichen ab, ' +
+        G.norule.length + ' ohne Regel, ' + G.dup.length + ' doppelte Namen, ' + G.exc.length + ' Ausnahmen.';
+
+      const wrong = G.wrong.filter(match);
+      wrap.append(section('wrong', 'Weicht vom Schema ab', wrong.length, () => {
+        const tb = h('tbody');
+        wrong.slice(0, CHECK_UI.limit).forEach((x) => {
+          const len = h('td', { class: 'muted' }, String(x.newName.length));
+          const cls = x.status === 'ok' ? 'ok' : x.status === 'err' ? 'err' : x.note ? 'warn' : '';
+          tb.append(h('tr', { class: cls },
+            h('td', null, h('input', { type: 'checkbox', checked: x.checked, disabled: STATE.busy, onchange: (e) => { x.checked = e.target.checked; updateFoot(); } })),
+            h('td', null, wLink(x)), h('td', null, typeName(x)), h('td', null, vLink(x)),
+            h('td', { class: 'newname' }, h('input', { type: 'text', class: 'w-full', value: x.newName, disabled: STATE.busy,
+              oninput: (e) => { x.newName = e.target.value; len.textContent = String(x.newName.length); } })),
+            len, h('td', { class: 'note' }, x.statusText || x.note), h('td', null, excBtn(x, true))));
+        });
+        return [h('table', null, h('thead', null, h('tr', null,
+          h('th', null, h('input', { type: 'checkbox', title: 'Alle sichtbaren', checked: wrong.slice(0, CHECK_UI.limit).every((x) => x.checked),
+            onchange: (e) => { wrong.slice(0, CHECK_UI.limit).forEach((x) => { x.checked = e.target.checked; }); draw(); } })),
+          h('th', null, 'Wache'), h('th', null, 'Typ'), h('th', null, 'Aktueller Name'), h('th', null, 'Soll-Name'), h('th', null, 'Länge'), h('th', null, 'Hinweis'), h('th', null, ''))), tb), more(wrong.length)];
+      }));
+
+      const dup = G.dup.filter((l) => l.some(match));
+      wrap.append(section('dup', 'Doppelte Funkrufnamen (jetzt)', dup.length, () => {
+        const tb = h('tbody');
+        dup.slice(0, CHECK_UI.limit).forEach((list) => {
+          list.forEach((x, i) => tb.append(h('tr', { class: 'warn' },
+            h('td', null, i ? '' : h('b', null, x.vehicle.caption + ' (' + list.length + 'x)')), h('td', null, wLink(x)), h('td', null, typeName(x)), h('td', null, vLink(x)),
+            h('td', { class: 'note' }, x.exception ? 'Ausnahme' : !x.newName ? 'ohne Regel' : x.newName === x.vehicle.caption ? 'Soll-Name, Regel prüfen' : 'Soll: ' + x.newName))));
+        });
+        return [h('p', { class: 'muted' }, 'Gleicher Name bei mehreren Fahrzeugen (Groß-/Kleinschreibung und Leerzeichen ignoriert). „Soll-Name, Regel prüfen“ heißt: dein Schema selbst erzeugt den Namen doppelt, z. B. weil zwei Wachen dieselbe Nr. haben.'),
+          h('table', null, h('thead', null, h('tr', null, h('th', null, 'Name'), h('th', null, 'Wache'), h('th', null, 'Typ'), h('th', null, 'Fahrzeug'), h('th', null, 'Hinweis'))), tb), more(dup.length)];
+      }));
+
+      const dupNew = G.dupNew.filter((l) => l.some(match));
+      wrap.append(section('dupNew', 'Wären nach dem Umbenennen doppelt', dupNew.length, () => {
+        const tb = h('tbody');
+        dupNew.slice(0, CHECK_UI.limit).forEach((list) => {
+          list.forEach((x, i) => tb.append(h('tr', { class: 'warn' },
+            h('td', null, i ? '' : h('b', null, (x.exception || !x.newName ? x.vehicle.caption : x.newName) + ' (' + list.length + 'x)')), h('td', null, wLink(x)), h('td', null, typeName(x)), h('td', null, vLink(x)))));
+        });
+        return [h('p', { class: 'muted' }, 'Meist zwei Wachen mit derselben Wachen-Nr. und demselben Ort. Wachen-Nr. auf der Wachenseite prüfen.'),
+          h('table', null, h('thead', null, h('tr', null, h('th', null, 'Name danach'), h('th', null, 'Wache'), h('th', null, 'Typ'), h('th', null, 'Fahrzeug jetzt'))), tb), more(dupNew.length)];
+      }));
+
+      const norule = G.norule.filter(match);
+      wrap.append(section('norule', 'Ohne Regel (kein Vorschlag möglich)', norule.length, () => {
+        const byReason = {};
+        norule.forEach((x) => { (byReason[x.note] = byReason[x.note] || []).push(x); });
+        const tb = h('tbody');
+        let shown = 0;
+        Object.keys(byReason).sort().forEach((reason) => {
+          tb.append(h('tr', null, h('td', { colspan: 5 }, h('b', null, reason + ' (' + byReason[reason].length + ')'))));
+          byReason[reason].forEach((x) => {
+            if (shown++ >= CHECK_UI.limit) return;
+            tb.append(h('tr', null, h('td', null, wLink(x)), h('td', null, typeName(x)), h('td', null, vLink(x)), h('td', { class: 'muted' }, ORGS[x.station.org] || x.station.org), h('td', null, excBtn(x, true))));
+          });
+        });
+        return [h('p', { class: 'muted' }, 'Diese Fahrzeuge zählen nicht als Fehler. Entweder im Reiter „Fahrzeugtypen“ eine Regel anlegen oder als Ausnahme markieren.'),
+          h('table', null, h('thead', null, h('tr', null, h('th', null, 'Wache'), h('th', null, 'Typ'), h('th', null, 'Name'), h('th', null, 'Organisation'), h('th', null, ''))), tb), more(norule.length)];
+      }));
+
+      const exc = G.exc.filter(match);
+      wrap.append(section('exc', 'Ausnahmen', exc.length, () => {
+        const tb = h('tbody');
+        exc.slice(0, CHECK_UI.limit).forEach((x) => {
+          const e = S.exceptions[x.vehicle.id] || {};
+          tb.append(h('tr', null, h('td', null, wLink(x)), h('td', null, typeName(x)), h('td', null, vLink(x)),
+            h('td', { class: 'muted' }, x.newName || '–'),
+            h('td', null, h('input', { type: 'text', size: 22, value: e.grund || '', placeholder: 'Grund (optional)', onchange: (ev) => { e.grund = ev.target.value.trim(); saveSettings(); } })),
+            h('td', { class: 'muted' }, e.seit || ''), h('td', null, excBtn(x, false))));
+        });
+        const gone = Object.keys(S.exceptions || {}).filter((id) => !G.all.some((x) => String(x.vehicle.id) === id));
+        return [h('table', null, h('thead', null, h('tr', null, h('th', null, 'Wache'), h('th', null, 'Typ'), h('th', null, 'Name'), h('th', null, 'Schema wäre'), h('th', null, 'Grund'), h('th', null, 'seit'), h('th', null, ''))), tb), more(exc.length),
+          gone.length ? h('p', { class: 'muted' }, gone.length + ' Ausnahme(n) gehören zu Fahrzeugen, die es nicht mehr gibt. ',
+            h('button', { class: 'lng-btn', onclick: () => { gone.forEach((id) => delete S.exceptions[id]); saveSettings(); draw(); } }, 'Aufräumen')) : null];
+      }));
+
+      const off = G.off.filter(match);
+      wrap.append(section('off', 'Wachen mit „nicht benennen“', off.length, () => {
+        const ws = {};
+        off.forEach((x) => { ws[x.building.id] = ws[x.building.id] || { x, n: 0 }; ws[x.building.id].n++; });
+        return h('p', null, Object.values(ws).map((w, i) => [i ? ', ' : '', wLink(w.x), ' (' + w.n + ')']));
+      }));
+      updateFoot();
+    }
+
+    function updateFoot() {
+      const n = G ? G.wrong.filter((x) => x.checked && x.newName && match(x)).length : 0;
+      setFoot(h('button', { class: 'lng-btn primary', disabled: !n || STATE.busy, onclick: doRename }, 'Ausgewählte umbenennen (' + n + ')'),
+        h('span', { class: 'muted' }, 'Umbenannt werden nur angehakte, sichtbare Zeilen.'));
+    }
+    async function doRename() {
+      const todo = G.wrong.filter((x) => x.checked && x.newName && match(x) && x.status !== 'ok');
+      if (!todo.length) return;
+      if (!window.confirm(todo.length + ' Fahrzeug(e) jetzt umbenennen?')) return;
+      STATE.busy = true;
+      let ok = 0, err = 0;
+      for (let i = 0; i < todo.length; i++) {
+        const x = todo[i];
+        setFoot(h('span', null, 'Benenne um … ' + (i + 1) + ' / ' + todo.length));
+        try {
+          await renameVehicle(x.vehicle.id, x.newName);
+          x.vehicle.caption = x.newName;
+          x.status = 'ok'; x.statusText = 'umbenannt'; x.checked = false; ok++;
+        } catch (e) { x.status = 'err'; x.statusText = 'Fehler: ' + e.message; err++; }
+        if (i < todo.length - 1) await sleep(Math.max(100, Number(S.delayMs) || 400));
+      }
+      STATE.busy = false;
+      draw();
+      setFoot(h('span', null, ok + ' umbenannt' + (err ? ', ' + err + ' Fehler' : '') + '. '),
+        h('button', { class: 'lng-btn', onclick: () => { G = computeCheck(); draw(); } }, 'Liste aktualisieren'));
+    }
+
+    if (CHECK) await load(false); else draw();
+  }
+
+  /* ---------- Reiter: Fahrzeugtypen ---------- */
+  function renderRows(body) {
+    let rows = clone(S.rows);
+    const orgSel = h('select', { onchange: draw }, Object.entries(ORGS).map(([k, l]) => h('option', { value: k }, l)));
+    body.append(h('p', null, 'Ein Eintrag pro Fahrzeugtyp. Gibt es denselben Typ mehrfach (z. B. GKW beim THW), bekommt das 1. Fahrzeug dieses Typs auf der Wache den 1. Eintrag, das 2. den 2. usw. (sortiert nach Kaufdatum).'));
+    body.append(h('p', { class: 'muted' }, 'Nr.: Code des Fahrzeugs (Polizei: Bereich wie 21-39). FGr: nur THW. Zählung: laufende Nummer normal, nur gerade oder nur ungerade. Schicht: THW-Rotation I/II/III anhand der Wachen-Nr. (0, +1, -1).'));
+    body.append(h('div', { class: 'row' }, 'Organisation: ', orgSel));
+    const wrap = h('div');
+    body.append(wrap);
+    const typeOpts = Object.entries(LSS_TYPES).sort((a, b) => a[1].localeCompare(b[1], 'de', { numeric: true }));
+
+    function draw() {
+      wrap.innerHTML = '';
+      const org = orgSel.value;
+      const tb = h('tbody');
+      rows.forEach((row, i) => {
+        if (row.org !== org) return;
+        const inp = (k, size) => h('input', { type: 'text', size: size, value: row[k] || '', oninput: (e) => { row[k] = e.target.value; } });
+        tb.append(h('tr', null,
+          h('td', null, h('select', { onchange: (e) => { row.type = Number(e.target.value); } },
+            typeOpts.map(([id, name]) => h('option', { value: id, selected: String(id) === String(row.type) }, name + ' (' + id + ')')))),
+          h('td', null, inp('kuerzel', 14)),
+          h('td', null, inp('nr', 6)),
+          org === 'THW' ? h('td', null, inp('fgr', 4)) : null,
+          h('td', null, inp('text', 12)),
+          h('td', null, h('select', { onchange: (e) => { row.count = e.target.value; } },
+            [['', 'normal'], ['gerade', 'gerade'], ['ungerade', 'ungerade']].map(([v, l]) => h('option', { value: v, selected: (row.count || '') === v }, l)))),
+          org === 'THW' ? h('td', null, h('select', { onchange: (e) => { row.shift = e.target.value; } },
+            [['', '–'], ['0', '0'], ['+1', '+1'], ['-1', '-1']].map(([v, l]) => h('option', { value: v, selected: (row.shift || '') === v }, l)))) : null,
+          h('td', null, h('button', { class: 'lng-btn', title: 'nach oben', onclick: () => { move(i, -1); } }, '↑'),
+            h('button', { class: 'lng-btn', title: 'Löschen', onclick: () => { rows.splice(i, 1); draw(); } }, '✕'))));
+      });
+      wrap.append(h('table', null, h('thead', null, h('tr', null,
+        h('th', null, 'LSS-Fahrzeugtyp'), h('th', null, 'Kürzel'), h('th', null, 'Nr.'),
+        org === 'THW' ? h('th', null, 'FGr') : null, h('th', null, 'Text am Ende'), h('th', null, 'Zählung'),
+        org === 'THW' ? h('th', null, 'Schicht') : null, h('th', null, ''))), tb));
+    }
+    function move(i, dir) {
+      const org = rows[i].org;
+      let j = i + dir;
+      while (j >= 0 && j < rows.length && rows[j].org !== org) j += dir;
+      if (j < 0 || j >= rows.length) return;
+      [rows[i], rows[j]] = [rows[j], rows[i]];
+      draw();
+    }
+    draw();
+    setFoot(
+      h('button', { class: 'lng-btn', onclick: () => { rows.push(r(orgSel.value, 0, '', '')); draw(); } }, '+ Eintrag'),
+      h('button', { class: 'lng-btn primary', onclick: () => { S.rows = rows; saveSettings(); setFoot(h('span', null, 'Gespeichert.')); setTimeout(render, 800); } }, 'Speichern'),
+      h('button', { class: 'lng-btn', onclick: () => { if (window.confirm('Alle Fahrzeugtypen auf die Werte aus deiner Excel-Tabelle zurücksetzen?')) { rows = clone(DEFAULT_ROWS); draw(); } } }, 'Auf Standard zurücksetzen'));
+  }
+
+  /* ---------- Reiter: Einstellungen ---------- */
+  function renderSettings(body) {
+    const t = clone(S);
+    const field = (label, input) => h('div', { class: 'row' }, h('label', { style: { minWidth: '170px' } }, label), input);
+    const txt = (obj, k, size) => h('input', { type: 'text', size: size || 20, value: obj[k] || '', oninput: (e) => { obj[k] = e.target.value; } });
+
+    body.append(h('fieldset', null, h('legend', null, 'Allgemein'),
+      field('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } },
+        [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: (t.theme || 'dark') === v }, l)))),
+      field('Standard-Ort', h('span', null, txt(t, 'defaultOrt'), h('span', { class: 'muted' }, ' (wenn weder Kürzel noch Region bekannt sind)'))),
+      field('Geschütztes Leerzeichen', h('label', null, h('input', { type: 'checkbox', checked: t.nbsp, onchange: (e) => { t.nbsp = e.target.checked; } }), ' {_} als geschütztes Leerzeichen (wie in deiner Tabelle)')),
+      field('Pause zwischen Umbenennungen', h('span', null, h('input', { type: 'number', min: 100, step: 50, value: t.delayMs, oninput: (e) => { t.delayMs = Number(e.target.value); } }), ' ms'))));
+
+    body.append(h('fieldset', null, h('legend', null, 'Region / Kürzel → Ort'),
+      h('p', { class: 'muted' }, 'Jede Region beginnt mit einer Überschrift wie [NI-H] (der Anfang des Wachennamens). Darunter eine Zeile pro Kürzel: KÜRZEL=Ort. *=Ort ist der Standard-Ort der Region. Alles hinter # ist Kommentar. Neue Region: einfach unten [NI-CE] und die Kürzel anhängen.'),
+      h('textarea', { rows: 14, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace' }, value: t.orte, oninput: (e) => { t.orte = e.target.value; } })));
+
+    body.append(h('fieldset', null, h('legend', null, 'Fahrzeugvorschläge'),
+      h('p', { class: 'muted' }, 'Pro Organisation: Endziffer der Wachen-Nr. (0 bis 9), gerade, ungerade oder * und dahinter die Fahrzeuge, z. B. „0: 3x HLF, 1x ELW 1“. Unter [ALIAS] stehen Kurznamen.'),
+      h('textarea', { rows: 14, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace' }, value: t.vorschlag, oninput: (e) => { t.vorschlag = e.target.value; } })));
+
+    const rf = h('fieldset', null, h('legend', null, 'Rufnamen'));
+    Object.entries(ORGS).forEach(([k, l]) => rf.append(field(l, txt(t.rufname, k))));
+    body.append(rf);
+
+    const tf = h('fieldset', null, h('legend', null, 'Namensvorlagen'),
+      h('p', { class: 'muted' }, 'Platzhalter: {kuerzel} {rufname} {ort} {wache} {wache2} {nr} {nr2} {lfd} {lfd2} {fgr} {text} {schicht} {lsstyp} und {_} für ein Leerzeichen. Die „2“ bedeutet zweistellig mit führender Null.'));
+    Object.entries(ORGS).forEach(([k, l]) => tf.append(field(l, h('input', { type: 'text', class: 'w-full', style: { flex: '1' }, value: t.templates[k], oninput: (e) => { t.templates[k] = e.target.value; } }))));
+    body.append(tf);
+
+    const io = h('textarea', { rows: 6, class: 'w-full', placeholder: 'Hier Export einfügen und „Import“ klicken' });
+    body.append(h('fieldset', null, h('legend', null, 'Sichern / Übertragen'),
+      h('p', { class: 'muted' }, 'Alle Einstellungen als Text sichern oder auf einen anderen Rechner übertragen.'),
+      io,
+      h('div', { class: 'row', style: { marginTop: '6px' } },
+        h('button', { class: 'lng-btn', onclick: () => { io.value = JSON.stringify(S, null, 1); io.select(); } }, 'Export anzeigen'),
+        h('button', { class: 'lng-btn', onclick: () => {
+          try {
+            const imp = JSON.parse(io.value);
+            if (!imp || !Array.isArray(imp.rows)) throw new Error('kein gültiger Export');
+            localStorage.setItem(STORE_KEY, JSON.stringify(imp));
+            S = loadSettings(); ORTE_MAP = null; applyTheme();
+            render();
+          } catch (e) { window.alert('Import fehlgeschlagen: ' + e.message); }
+        } }, 'Import'),
+        h('button', { class: 'lng-btn', onclick: () => {
+          if (!window.confirm('Wirklich alles (inkl. Wachen-Einstellungen) zurücksetzen?')) return;
+          localStorage.removeItem(STORE_KEY); S = loadSettings(); ORTE_MAP = null; applyTheme(); render();
+        } }, 'Alles zurücksetzen'))));
+
+    setFoot(h('button', { class: 'lng-btn primary', onclick: () => {
+      S.defaultOrt = t.defaultOrt; S.orte = t.orte; S.vorschlag = t.vorschlag; S.theme = t.theme; S.nbsp = t.nbsp; S.delayMs = t.delayMs; S.rufname = t.rufname; S.templates = t.templates;
+      saveSettings(); applyTheme(); setFoot(h('span', null, 'Gespeichert.'));
+    } }, 'Speichern'));
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Einstiegspunkte im Spiel
+   * ------------------------------------------------------------------ */
+  function addLaunchers() {
+    // 1) Hauptseite: Eintrag in der oberen Menüleiste (sonst schwebender Knopf)
+    if (window.top === window) {
+      addProfileEntry();
+    }
+    // 4) Fahrzeug kaufen: Soll/Ist-Box oben auf der Kaufseite dieser Wache
+    const buy = location.pathname.match(/^\/buildings\/(\d+)\/vehicles\/new\/?$/);
+    if (buy && !document.getElementById('lng-buy')) addBuyBox(Number(buy[1]));
+
+    // 3) Fahrzeug bearbeiten: Knopf neben „Funkrufname“, füllt das Feld (gespeichert wird mit „Speichern“ im Spiel)
+    const ve = location.pathname.match(/^\/vehicles\/(\d+)\/edit\/?$/);
+    const capInput = document.querySelector('#vehicle_caption, input[name="vehicle[caption]"]');
+    if (ve && capInput && !document.getElementById('lng-edit')) addEditButton(Number(ve[1]), capInput);
+
+    // 2) Wachenseite: Knopf „Namen generieren“ für genau diese Wache
+    const m = location.pathname.match(/^\/buildings\/(\d+)\/?$/);
+    if (m && !document.getElementById('lng-building')) {
+      const target = document.querySelector('#iframe-inside-container h1, h1');
+      if (target) {
+        target.after(h('button', { id: 'lng-building', type: 'button', class: 'btn btn-default btn-sm', style: { margin: '4px 0' },
+          onclick: () => openUI(m[1]) }, 'Fahrzeuge dieser Wache umbenennen'));
+      }
+    }
+  }
+
+  async function addBuyBox(bid) {
+    if (!document.getElementById('lng-style')) document.head.append(h('style', { id: 'lng-style' }, CSS));
+    const wrap = h('div', { id: 'lng-buy' }, h('div', { id: 'lng-box', class: 'lng-inline' }, h('p', { class: 'muted' }, 'Fahrzeugvorschlag wird geladen …')));
+    const anchor = document.querySelector('h1') || document.body.firstElementChild;
+    if (anchor && anchor.after) anchor.after(wrap); else document.body.prepend(wrap);
+    applyTheme();
+    const inner = wrap.firstChild;
+    try {
+      const st = await loadStation(bid);
+      inner.innerHTML = '';
+      inner.append(vorschlagBox(st.building, st.vehicles));
+    } catch (e) {
+      inner.innerHTML = '';
+      inner.append(h('p', null, 'Fahrzeugvorschlag konnte nicht geladen werden: ' + e.message));
+    }
+  }
+
+  function addEditButton(vehicleId, input) {
+    const info = h('span', { id: 'lng-edit-info', style: { marginLeft: '10px' } });
+    const btn = h('button', { id: 'lng-edit', type: 'button', class: 'btn btn-default btn-xs', style: { marginTop: '6px' }, onclick: async () => {
+      btn.disabled = true;
+      info.textContent = 'Berechne Namen …';
+      try {
+        const st = await loadStation(await buildingOfVehicle(vehicleId));
+        const res = computeNames(st.vehicles, [st.building]).find((x) => x.vehicle.id === vehicleId);
+        if (!res || !res.newName) {
+          info.textContent = 'Kein Vorschlag: ' + ((res && res.note) || 'unbekannter Grund');
+        } else if (res.exception) {
+          info.textContent = 'Dieses Fahrzeug ist als Ausnahme markiert (Namensgenerator → Prüfen). Vorschlag wäre: ' + res.newName;
+        } else if (res.newName === input.value) {
+          info.textContent = 'Name passt bereits.' + (res.note ? ' (' + res.note + ')' : '');
+        } else {
+          const old = input.value;
+          input.value = res.newName;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          info.textContent = 'Eingetragen. Zum Übernehmen unten auf „Speichern“ klicken. Vorher: ' + old + (res.note ? ' (Hinweis: ' + res.note + ')' : '');
+        }
+      } catch (e) {
+        info.textContent = 'Fehler: ' + e.message;
+      }
+      btn.disabled = false;
+    } }, 'Namen generieren');
+    input.after(h('div', null, btn, info));
+  }
+
+  // Eintrag im Profil-Menü direkt unter „Erweiterungs-Manager“
+  function addProfileEntry(tries) {
+    tries = tries || 0;
+    if (document.getElementById('lng-nav')) return;
+    const item = () => h('li', { id: 'lng-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
+        h('span', { class: 'glyphicon glyphicon-tags', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        'Namensgenerator (Einstellungen)'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const ext = links.find((a) => /Erweiterungs-Manager/i.test(a.textContent));
+    if (ext && ext.closest('li')) { ext.closest('li').after(item()); return; }
+    // Erweiterungs-Manager wird evtl. erst später eingefügt: kurz warten
+    if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    // Ersatz: im Profil-Menü (das mit „Logout“) vor dem ersten Trennstrich
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) {
+      const div = menu.querySelector(':scope > li.divider');
+      if (div) div.before(item()); else menu.prepend(item());
+      return;
+    }
+    if (!document.getElementById('lng-float')) {
+      document.body.append(h('button', { id: 'lng-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '8px', zIndex: 9999 },
+        onclick: () => openUI() }, 'Namensgenerator'));
+    }
+  }
+
+  addLaunchers();
+  // Für Tests ohne Spiel
+  window.__lssNamensgenerator = { computeVorschlag, computeNames, parseOrte, parseCaption, getSettings: () => S, loadSettings, DEFAULT_ROWS, LSS_TYPES, setSettings: (s) => { S = s; } };
+})();
+    } }),
+    /* ===== Modul: Alarm-Assistent 1.4.1 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
+    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.4.1","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
+(function () {
+  'use strict';
+  const VERSION = '1.4.1';
+
+  /*
+   * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
+   * Fahrzeuge aus). Den Alarm-Knopf fasst es niemals an.
+   */
+
+  const STORE_KEY = 'lssAlarmAssistent.v1';
+  const REQ_KEY = 'lssAlarmAssistent.req.v1';   // kleine Ablage: Anforderungen je gesehener Einsatzart
+  const REQ_MAX = 400;
+  const REQ_TTL = 14 * 24 * 3600 * 1000;
+
+  /* ------------------------------------------------------------------ *
+   * Anforderungen, wie sie auf den Einsatz-Hilfeseiten stehen (Stand 12/2026)
+   * plus Muster, an denen eine AAO mit passendem Namen erkannt wird.
+   * ------------------------------------------------------------------ */
+  const GUESS = [
+    ['Löschfahrzeuge', /^(H?LF|LF[ -]?\d.*|HLF[ -]?\d.*|Löschfahrzeug.*|TSF.*|MLF|KLF)$/i],
+    ['Löschfahrzeuge oder Rüstwagen', /^(H?LF|Löschfahrzeug.*)$/i],
+    ['Löschfahrzeuge, Rüstwagen oder Gerätewagen Öl', /^(H?LF|Löschfahrzeug.*)$/i],
+    ['Feuerlöschpumpen (z. B. LF)', /^(H?LF|Löschfahrzeug.*|Pumpe.*)$/i],
+    ['ELW 1', /^ELW[ -]?1$/i],
+    ['ELW 2', /^ELW[ -]?2$/i],
+    ['Drehleitern', /^(DLK.*|DL|DLA.*|Drehleiter.*)$/i],
+    ['Rüstwagen', /^(RW|Rüstwagen)$/i],
+    ['GW-A', /^(GW[ -]?A|AB[ -]?A.*|Atemschutz.*)$/i],
+    ['GW-Öl', /^(GW[ -]?Öl|AB[ -]?Öl|Öl.*)$/i],
+    ['GW-Mess', /^GW[ -]?Mess.*$/i],
+    ['GW-Gefahrgut', /^(GW[ -]?G(efahrgut)?|AB[ -]?Gefahrgut|Gefahrgut)$/i],
+    ['Dekon-P', /^(Dekon[ -]?P|AB[ -]?Dekon.*)$/i],
+    ['Schlauchwagen (GW-L2 Wasser, SW 1000, SW 2000 oder Ähnliches)', /^(SW.*|Schlauch.*|GW[ -]?L2.*|AB[ -]?Schlauch)$/i],
+    ['GW-Höhenrettung', /^(GW[ -]?H(öhenrettung)?|Höhenrettung)$/i],
+    ['Feuerwehrkräne (FwK)', /^(FwK|Kran)$/i],
+    ['Lüfter', /^(GW[ -]?Lüfter|Lüfter|AB[ -]?Lüfter)$/i],
+    ['Teleskopmasten', /^(TM[ -]?50|Teleskop.*)$/i],
+    ['Turbolöscher', /^Turbolöscher$/i],
+    ['ULF mit Löscharm', /^ULF.*$/i],
+    ['GW-Werkfeuerwehr', /^GW[ -]?(Werkfeuerwehr|WF)$/i],
+    ['Flugfeldlöschfahrzeuge', /^(FLF|Flugfeld.*)$/i],
+    ['Rettungstreppen', /^Rettungstreppe.*$/i],
+    ['GW-Taucher', /^(GW[ -]?Taucher|Taucher)$/i],
+    ['Boote', /^(Boot.*|MZB|GW[ -]?Wasserrettung)$/i],
+    ['GW-Waldbrand', /^GW[ -]?Waldbrand$/i],
+    ['TLF-W', /^TLF.*W$/i],
+    ['Drohneneinheiten', /^(Drohne.*|ELW Drohne|GW[ -]?UAS)$/i],
+    ['Bahnrettungsfahrzeuge', /^(Bahn.*|RW[ -]?Schiene|HLF[ -]?Schiene)$/i],
+    ['GW-Tierrettung', /^(GW[ -]?Tierrettung|Tierrettung)$/i],
+    ['RTW', /^RTW$/i],
+    ['GW-San', /^GW[ -]?San$/i],
+    ['NEA50', /^NEA[ -]?50.*$/i],
+    ['NEA200', /^NEA[ -]?200.*$/i],
+    ['Rettungshundestaffeln', /^(Rettungshund.*|RHS)$/i],
+    ['Funkstreifenwagen', /^(FuStW|Funkstreifenwagen|Streife)$/i],
+    ['Funkstreifenwagen oder Polizeimotorräder', /^(FuStW|Funkstreifenwagen|Streife)$/i],
+    ['Funkstreifenwagen oder Zivilstreifenwagen', /^(FuStW|Funkstreifenwagen|Streife)$/i],
+    ['Funkstreifenwagen oder Zivilstreifenwagen oder Polizeimotorrad', /^(FuStW|Funkstreifenwagen|Streife)$/i],
+    ['Funkstreifenwagen (Dienstgruppenleitung)', /^(FuStW[ -]?\(?DGL\)?|DGL)$/i],
+    ['FuStW (AP)', /^FuStW[ -]?\(?AP\)?$/i],
+    ['Zivilstreifenwagen', /^(Zivil.*|ZivSt.*)$/i],
+    ['Polizeimotorräder', /^(Krad|Motorrad|Polizeimotorrad)$/i],
+    ['Polizeihubschrauber', /^(Polizeihubschrauber|PolHub|Pol[ -]?RTH)$/i],
+    ['DHuFüKW', /^(DHuFüKW|Hund.*)$/i],
+    ['GruKw', /^GruKw$/i],
+    ['leBefKw', /^leBefKw$/i],
+    ['FüKW (Polizei)', /^FüKW( \(?Pol(izei)?\)?)?$/i],
+    ['GefKw', /^GefKw$/i],
+    ['Wasserwerfer', /^(WaWe.*|Wasserwerfer)$/i],
+    ['LauKw', /^LauKw$/i],
+    ['Polizeipferde', /^(Pferd.*|Reiter.*)$/i],
+    ['SEK-Fahrzeuge', /^SEK.*$/i],
+    ['MEK-Fahrzeuge', /^MEK.*$/i],
+    ['GKW', /^GKW$/i],
+    ['MTW-TZ', /^MTW[ -]?TZ$/i],
+    ['MzGW (FGr N)', /^MzGW( \(?FGr N\)?)?$/i],
+    ['MzGW SB', /^MzGW[ -]?SB$/i],
+    ['LKW K 9', /^LKW[ -]?K[ -]?9$/i],
+    ['BRmG R', /^BRmG[ -]?R$/i],
+    ['Anhänger Drucklufterzeugung', /^(Anh[ -]?DLE|DLE)$/i],
+    ['Schmutzwasserpumpen', /^(Anh[ -]?SwPu|Pumpe.*|Schmutzwasser.*)$/i],
+    ['FüKW (THW)', /^FüKW[ -]?\(?THW\)?$/i],
+    ['FüKomKW', /^FüKomKW$/i],
+    ['FmKW', /^FmKW$/i],
+    ['Anh FüLa', /^Anh[ -]?FüLa$/i],
+    ['MTW FGr K', /^MTW[ -]?FGr[ -]?K$/i],
+    ['Mobilkräne', /^Mobilkran$/i],
+    ['MzGW (FGr BrB)', /^MzGW[ -]?\(?FGr[ -]?BrB\)?$/i],
+    ['Anh Plattform (FGr BrB)', /^Anh[ -]?Plattform.*$/i],
+    ['GW-TeSi', /^GW[ -]?TeSi$/i],
+    ['MTW-TeSi', /^MTW[ -]?TeSi$/i],
+    ['Anh TeSi', /^Anh[ -]?TeSi$/i],
+    ['Bergrettungsfahrzeuge', /^(GW[ -]?Bergrettung.*|Bergrettung)$/i],
+    ['GW-Bergrettung', /^GW[ -]?Bergrettung.*$/i],
+    ['ELW Bergrettung', /^ELW[ -]?Bergrettung$/i],
+    ['Höhenrettung (Bergrettung)', /^GW[ -]?Höhenrettung[ -]?\(?Bergrettung\)?$/i],
+    ['Hubschrauber mit Winde', /^(RTH[ -]?Winde|.*Winde)$/i],
+    ['ATV', /^ATV$/i],
+    ['Seenotrettungsboote oder Seenotrettungskreuzer', /^(Seenot.*|SRB|SRK)$/i],
+    ['Seenotrettungskreuzer', /^(Seenotrettungskreuzer|SRK)$/i],
+    ['Hubschrauber (Seenotrettung)', /^(SAR.*|Hubschrauber[ -]?\(?Seenot.*)$/i],
+    ['Außenlastbehälter (allgemein)', /^(Außenlast.*|ALB|Bambi.*)$/i],
+  ];
+  const KNOWN_LABELS = GUESS.map((g) => g[0]);
+  // Zeilen der Hilfeseite, die keine Fahrzeuge sind
+  const NOT_VEHICLE = /^(Credits|Voraussetzung|POI|Einsatzart|Minimum|Min\.|Wasserbedarf|Sonderlöschmittel|Maximale|Mindest|Dauer|Patienten|Gefangene|Wahrscheinlichkeit)|nur wenn vorhanden|nur angefordert/i;
+
+  // LSS-Fahrzeugtypen (ID -> Name), Stand Dezember 2026
+  const LSS_TYPES = {"0":"LF 20","1":"LF 10","2":"DLK 23","3":"ELW 1","4":"RW","5":"GW-A","6":"LF 8/6","7":"LF 20/16","8":"LF 10/6","9":"LF 16-TS","10":"GW-Öl","11":"GW-L2-Wasser","12":"GW-Messtechnik","13":"SW 1000","14":"SW 2000","15":"SW 2000-Tr","16":"SW-Kats","17":"TLF 2000","18":"TLF 3000","19":"TLF 8/8","20":"TLF 8/18","21":"TLF 16/24-Tr","22":"TLF 16/25","23":"TLF 16/45","24":"TLF 20/40","25":"TLF 20/40-SL","26":"TLF 16","27":"GW-Gefahrgut","28":"RTW","29":"NEF","30":"HLF 20","31":"RTH","32":"FuStW","33":"GW-Höhenrettung","34":"ELW 2","35":"leBefKw","36":"MTW","37":"TSF-W","38":"KTW","39":"GKW","40":"MTW-TZ","41":"MzGW (FGr N)","42":"LKW K 9","43":"BRmG R","44":"Anh DLE","45":"MLW 5","46":"WLF","47":"AB-Rüst","48":"AB-Atemschutz","49":"AB-Öl","50":"GruKw","51":"FüKW (Polizei)","52":"GefKw","53":"Dekon-P","54":"AB-Dekon-P","55":"KdoW-LNA","56":"KdoW-OrgL","57":"FwK","58":"KTW Typ B","59":"ELW 1 (SEG)","60":"GW-San","61":"Polizeihubschrauber","62":"AB-Schlauch","63":"GW-Taucher","64":"GW-Wasserrettung","65":"LKW 7 Lkr 19 tm","66":"Anh MzB","67":"Anh SchlB","68":"Anh MzAB","69":"Tauchkraftwagen","70":"MZB","71":"AB-MZB","72":"WaWe 10","73":"GRTW","74":"NAW","75":"FLF","76":"Rettungstreppe","77":"AB-Gefahrgut","78":"AB-Einsatzleitung","79":"SEK - ZF","80":"SEK - MTF","81":"MEK - ZF","82":"MEK - MTF","83":"GW-Werkfeuerwehr","84":"ULF mit Löscharm","85":"TM 50","86":"Turbolöscher","87":"TLF 4000","88":"KLF","89":"MLF","90":"HLF 10","91":"Rettungshundefahrzeug","92":"Anh Hund","93":"MTW-O","94":"DHuFüKW","95":"Polizeimotorrad","96":"Außenlastbehälter (allgemein)","97":"ITW","98":"Zivilstreifenwagen","100":"MLW 4","101":"Anh SwPu","102":"Anh 7","103":"FuStW (DGL)","104":"GW-L1","105":"GW-L2","106":"MTF-L","107":"LF-L","108":"AB-L","109":"MzGW SB","110":"NEA50 (THW)","111":"NEA50 (FW)","112":"NEA200 (THW)","113":"NEA200 (FW)","114":"GW-Lüfter","115":"Anh Lüfter","116":"AB-Lüfter","117":"AB-Tank","118":"Kleintankwagen","119":"AB-Lösch","120":"Tankwagen","121":"GTLF","122":"LKW 7 Lbw (FGr E)","123":"LKW 7 Lbw (FGr WP)","124":"MTW-OV","125":"MTW-Tr UL","126":"MTF Drohne","127":"GW-UAS","128":"ELW Drohne","129":"ELW 2 Drohne","130":"GW-Bt","131":"Bt-Kombi","132":"FKH (SEG)","133":"Bt LKW","134":"Pferdetransporter klein","135":"Pferdetransporter groß","136":"Anh Pferdetransport","137":"Zugfahrzeug Pferdetransport","138":"GW-Verpflegung","139":"GW-Küche","140":"MTW-Verpflegung","141":"FKH (FW)","142":"AB-Küche","143":"Anh Schlauch","144":"FüKW (THW)","145":"FüKomKW","146":"Anh FüLa","147":"FmKW","148":"MTW-FGr K","149":"GW-Bergrettung (NEF)","150":"GW-Bergrettung","151":"ELW Bergrettung","152":"ATV","153":"Hundestaffel (Bergrettung)","154":"Schneefahrzeug","155":"Anh Höhenrettung (Bergrettung)","156":"Polizeihubschrauber mit verbauter Winde","157":"RTH Winde","158":"GW-Höhenrettung (Bergrettung)","159":"Seenotrettungskreuzer","160":"Seenotrettungsboot","161":"Hubschrauber (Seenotrettung)","162":"RW-Schiene","163":"HLF Schiene","164":"AB-Schiene","165":"LauKw","166":"PTLF 4000","167":"SLF","168":"Anh Sonderlöschmittel","169":"AB-Sonderlöschmittel","170":"AB-Wasser/Schaum","171":"GW-TeSi","172":"LKW Technik (Notstrom)","173":"MTW-TeSi","174":"Anh TeSi","175":"Anh NEA 50","176":"LKW 7 Lbw (FGr Log-V)","177":"MTW-FGr Log-V","178":"Anh 12 Lbw (FGr Log-V)","179":"AB-NEA50","180":"AB-NEA200","181":"MzGW (FGr BrB)","182":"Mobilkran","183":"Anh Plattform (FGr BrB)","184":"FuStW (AP)","185":"GW-Tierrettung","186":"Anh Tierrettung","187":"TLF 3000 W","188":"TLF 5000 W","189":"GTLF 10000 W","190":"GW-Waldbrand","191":"Anh Waldbrand","192":"AB-Waldbrand","193":"ITH"};
+
+  // Vorgaben: Anforderung -> Gruppen-Knopf (nach AAO-Name). In „Zuordnung“ änderbar.
+  const DEFAULT_GROUPS = {
+    'Boote': 'ZBoot',
+    'BRmG R': 'THW BrR Zg',
+    'Anhänger Drucklufterzeugung': 'THW BrR Zg',
+    'GKW': 'G+Tz+N+OV',
+    'MTW-TZ': 'G+Tz+N+OV',
+    'MzGW (FGr N)': 'G+Tz+N+OV',
+  };
+  // Vorgabe: „schnellstes Fahrzeug“-Regeln. Typ (AAO) = wenn dieser Typ am schnellsten ist, stattdessen diese AAO klicken
+  const DEFAULT_FASTEST = 'Rüstwagen: RW, HLF 20, HLF 10, GKW (G+Tz+N+OV)';
+
+  /* ------------------------------------------------------------------ *
+   * Einstellungen
+   * ------------------------------------------------------------------ */
+  const DEFAULTS = {
+    theme: 'dark',
+    autoSelect: true,        // beim Öffnen des Einsatzes direkt vorauswählen
+    onlyIfEmpty: true,       // nur wenn noch kein Fahrzeug angehakt ist
+    useMissing: true,        // bei laufenden Einsätzen „Fehlende Fahrzeuge“ auswerten
+    chanceMin: 101,          // Wahrscheinliche Anforderungen ab X % mitnehmen (101 = nie)
+    onlyLearned: true,       // nur gemerkte Einsatzarten vorwählen, keine eigenen Vorschläge
+    useNameAao: true,        // AAO mit genau dem Einsatznamen hat Vorrang
+    loadAll: true,           // nachladen, wenn die geladenen Fahrzeuge nicht reichen
+    learnHint: true,         // Knopf „Für diese Einsatzart merken“ anzeigen
+    noRd: true,              // Rettungsdienst (RTW, NEF, KTW …) nie automatisch vorwählen
+    fastest: DEFAULT_FASTEST, // Regeln „schnellstes Fahrzeug aus mehreren Typen“
+    map: {},                 // Anforderung -> { aao: '' (automatisch) | 'none' | AAO-ID, per: 0 (automatisch) | Zahl }
+    learned: {},             // Einsatzart-Schlüssel -> { name, picks: { aaoId: Anzahl } }
+  };
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+    return Object.assign(clone(DEFAULTS), s || {});
+  }
+  let S = loadSettings();
+  function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+
+  const norm = (s) => String(s || '').toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+  /* ------------------------------------------------------------------ *
+   * AAO-Einträge des Spielers (über die Spiel-Schnittstelle, sonst aus dem Fenster)
+   * ------------------------------------------------------------------ */
+  // Schlüssel in einer AAO, die keine Fahrzeuge sind
+  const NON_VEHICLE_KEYS = /^(equipment_mode|wasser_amount|water_amount.*|police_horse_count|foam.*|reset)$/;
+  // Gemeinsame Datenbasis der Skriptzentrale nutzen (lädt Wachen/Fahrzeuge nur einmal für alle Module), sonst selbst laden
+  const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
+  let AAOS = null;
+  let aaosLoaded = false;     // erneutes Laden (AAOS = null) holt frisch vom Spiel
+  async function loadAaos() {
+    if (AAOS) return AAOS;
+    const force = aaosLoaded;
+    aaosLoaded = true;
+    let list = [];
+    try {
+      const data = await lssJson('/api/v1/aaos', { force });
+      {
+        list = (Array.isArray(data) ? data : []).map((a) => {
+          const entries = {};
+          Object.entries(a.vehicle_classes || {}).forEach(([k, v]) => { entries[k] = Number(v); });
+          // Fahrzeugtypen: "28" oder "[160, 159]" -> t:28 / t:160,159
+          Object.entries(a.vehicle_types || {}).forEach(([k, v]) => { entries['t:' + String(k).replace(/[\[\]\s]/g, '')] = Number(v); });
+          Object.entries(a.vehicle_type_captions || {}).forEach(([k, v]) => { entries['c:' + k] = Number(v); });
+          const veh = Object.entries(entries).filter(([k, v]) => v > 0 && !NON_VEHICLE_KEYS.test(k));
+          return {
+            id: String(a.id), caption: String(a.caption || '').trim(), entries,
+            single: veh.length === 1 ? veh[0][0] : null,
+            per: veh.length === 1 ? veh[0][1] : 1,
+            water: veh.length === 0 ? Number(entries.wasser_amount || 0) : 0,
+            empty: Object.keys(entries).filter((k) => entries[k] > 0).length === 0,
+          };
+        }).filter((a) => !a.empty);
+      }
+    } catch (e) { /* Fallback unten */ }
+    if (!list.length) list = aaosFromDom();
+    list.sort((a, b) => a.caption.localeCompare(b.caption, 'de'));
+    AAOS = list;
+    return list;
+  }
+  function aaoButtons() {
+    return Array.from(document.querySelectorAll('a[id^="aao_"]')).filter((a) => /^aao_\d+$/.test(a.id));
+  }
+  function captionOf(btn) {
+    const c = btn.cloneNode(true);
+    c.querySelectorAll('.label,.badge,[id^="aao_timer_"]').forEach((x) => x.remove());
+    return c.textContent.replace(/\s+/g, ' ').trim();
+  }
+  function aaosFromDom() {
+    return aaoButtons().map((b) => ({ id: b.id.slice(4), caption: captionOf(b), per: 1, single: null, entries: {}, water: 0 }));
+  }
+
+  // Anforderung -> Schlüssel im AAO-Editor (Reihenfolge = Vorrang). t:NN = Fahrzeugtyp-ID
+  const CLASS_MAP = {
+    'Löschfahrzeuge': ['fire', 'lf_only'],
+    'Löschfahrzeuge oder Rüstwagen': ['fire', 'lf_only'],
+    'Löschfahrzeuge, Rüstwagen oder Gerätewagen Öl': ['fire', 'lf_only'],
+    'Feuerlöschpumpen (z. B. LF)': ['fire', 'lf_only'],
+    'ELW 1': ['elw1_or_elw_drone', 'elw', 'elw1_or_elw2'],
+    'ELW 2': ['elw2_or_elw2_drone', 'elw2', 'elw2_or_ab_elw'],
+    'Drehleitern': ['dlk', 'dlk_or_tm50'],
+    'Rüstwagen': ['rw_only', 'rw', 'ab_ruest_rw'],
+    'GW-A': ['gwa'],
+    'GW-Öl': ['gwoel'],
+    'GW-Mess': ['gwmesstechnik'],
+    'GW-Gefahrgut': ['gwgefahrgut', 'gw_gefahrgut_only'],
+    'Dekon-P': ['dekon_p', 'only_dekon_p'],
+    'Schlauchwagen (GW-L2 Wasser, SW 1000, SW 2000 oder Ähnliches)': ['gwl2wasser'],
+    'GW-Höhenrettung': ['gwhoehenrettung'],
+    'Feuerwehrkräne (FwK)': ['fwk'],
+    'Lüfter': ['ventilation'],
+    'Teleskopmasten': ['tm50'],
+    'Turbolöscher': ['turboloescher'],
+    'ULF mit Löscharm': ['ulf'],
+    'GW-Werkfeuerwehr': ['gw_werkfeuerwehr'],
+    'Flugfeldlöschfahrzeuge': ['arff'],
+    'Rettungstreppen': ['rettungstreppe'],
+    'GW-Taucher': ['gw_taucher', 'thw_tauchkraftwagen_or_gw_taucher'],
+    'Boote': ['boot', 'boote'],
+    'GW-Waldbrand': ['wildfire_equipment', 't:190'],
+    'TLF-W': ['t:187,188', 't:187', 't:188'],
+    'Drohneneinheiten': ['drone'],
+    'Bahnrettungsfahrzeuge': ['railway_fire'],
+    'GW-Tierrettung': ['animal_rescue'],
+    'RTW': ['rtw'],
+    'GW-San': ['gw_san'],
+    'NEA50': ['energy_supply'],
+    'NEA200': ['energy_supply_2'],
+    'Rettungshundestaffeln': ['rescue_dogs', 'rescue_dogs_thw'],
+    'Funkstreifenwagen': ['fustw', 't:32,184', 't:32'],
+    'Funkstreifenwagen oder Polizeimotorräder': ['fustw_or_police_motorcycle', 'fustw', 't:32,184', 't:32'],
+    'Funkstreifenwagen oder Zivilstreifenwagen': ['fustw', 't:32,184', 't:32'],
+    'Funkstreifenwagen oder Zivilstreifenwagen oder Polizeimotorrad': ['fustw_or_police_motorcycle', 'fustw', 't:32,184', 't:32'],
+    'Funkstreifenwagen (Dienstgruppenleitung)': ['t:103'],
+    'FuStW (AP)': ['t:184'],
+    'Zivilstreifenwagen': ['t:98', 'civil_patrolcar'],
+    'Polizeimotorräder': ['police_motorcycle', 't:95'],
+    'Polizeihubschrauber': ['polizeihubschrauber', 't:61,156', 't:61'],
+    'DHuFüKW': ['k9', 't:94'],
+    'GruKw': ['grukw'],
+    'leBefKw': ['lebefkw'],
+    'FüKW (Polizei)': ['fukw'],
+    'GefKw': ['gefkw'],
+    'Wasserwerfer': ['wasserwerfer'],
+    'LauKw': ['t:165'],
+    'SEK-Fahrzeuge': ['sek_zf', 'sek_mtf'],
+    'MEK-Fahrzeuge': ['mek_zf', 'mek_mtf'],
+    'GKW': ['gkw'],
+    'MTW-TZ': ['thw_mtw'],
+    'MzGW (FGr N)': ['thw_mzkw'],
+    'MzGW SB': ['t:109'],
+    'LKW K 9': ['thw_lkw'],
+    'BRmG R': ['thw_brmg_r'],
+    'Anhänger Drucklufterzeugung': ['thw_dle'],
+    'Schmutzwasserpumpen': ['water_damage_pump', 't:101'],
+    'FüKW (THW)': ['t:144'],
+    'FüKomKW': ['t:145'],
+    'Anh FüLa': ['t:146'],
+    'FmKW': ['t:147'],
+    'MTW FGr K': ['t:148'],
+    'Mobilkräne': ['t:182'],
+    'MzGW (FGr BrB)': ['t:181'],
+    'Anh Plattform (FGr BrB)': ['t:183'],
+    'GW-TeSi': ['t:171'],
+    'MTW-TeSi': ['t:173'],
+    'Anh TeSi': ['t:174'],
+    'ATV': ['t:152'],
+    'Seenotrettungsboote oder Seenotrettungskreuzer': ['t:160,159', 't:160', 't:159'],
+    'Seenotrettungskreuzer': ['t:159'],
+    'Hubschrauber (Seenotrettung)': ['t:161'],
+    'Außenlastbehälter (allgemein)': ['t:96'],
+  };
+
+  // Anforderung -> { aao, per, how } (how = 'manuell' | 'erkannt')
+  function resolveMapping(label, aaos, need) {
+    need = need || 1;
+    const m = S.map[label] || {};
+    if (m.aao === 'none') return null;
+    let aao = null; let how = 'manuell';
+    if (m.aao) aao = aaos.find((a) => a.id === String(m.aao)) || null;
+    if (!aao && !m.aao && DEFAULT_GROUPS[label]) {
+      aao = aaos.find((a) => nameKey(a.caption) === nameKey(DEFAULT_GROUPS[label])) || null;
+      if (aao) { how = 'Gruppen-Knopf'; if (!(Number(m.per) > 0)) return { aao, per: groupPer(aao, label), how }; }
+    }
+    if (!aao) {
+      how = 'erkannt';
+      // 1) AAO mit genau einem Fahrzeugtyp der passenden Klasse.
+      //    Bevorzugt: kein Überschuss, dann wenige Klicks, dann Reihenfolge in CLASS_MAP.
+      //    Eine AAO, die nach dem Fahrzeug heißt („LF“, „FuStW“), schlägt Einsatz-AAO wie „Küchenbrand“.
+      const keys = CLASS_MAP[label] || [];
+      const g0 = GUESS.find((x) => x[0] === label);
+      const c = [];
+      keys.forEach((key, ki) => aaos.filter((a) => a.single === key).forEach((a) => {
+        const clicks = Math.ceil(need / a.per);
+        const named = g0 && g0[1].test(a.caption.replace(/\s*\[[^\]]*\]\s*/g, '')) ? 0 : 1;
+        c.push({ a, named, over: clicks * a.per - need, clicks, ki });
+      }));
+      c.sort((x, y) => (x.named - y.named) || (x.over - y.over) || (x.clicks - y.clicks) || (x.ki - y.ki) || (x.a.caption.length - y.a.caption.length));
+      if (c.length) aao = c[0].a;
+      if (aao && S.noRd && aaoHasRd(aao)) aao = null;
+      // 1b) kleine Gruppen-AAO, die das Fahrzeug enthält (z. B. „Tesi“ = GW-TeSi + MTW-TeSi + Anh TeSi)
+      if (!aao && keys.length) {
+        const size = (a) => Object.entries(a.entries || {}).filter(([k, v]) => v > 0 && !NON_VEHICLE_KEYS.test(k)).reduce((n, [, v]) => n + v, 0);
+        const g = aaos.filter((a) => !a.single && keys.some((k) => (a.entries || {})[k] > 0) && size(a) <= 5 && !(S.noRd && aaoHasRd(a)))
+          .sort((x, y) => size(x) - size(y) || x.caption.length - y.caption.length);
+        if (g.length) aao = Object.assign({}, g[0], { per: keys.reduce((n, k) => Math.max(n, Number((g[0].entries || {})[k]) || 0), 0) || 1 });
+      }
+      // 2) passender Name
+      if (!aao) {
+        const g = GUESS.find((x) => x[0] === label);
+        const nl = norm(label);
+        const cands = aaos.filter((a) => (g && g[1].test(a.caption.replace(/\s*\[[^\]]*\]\s*/g, ''))) || norm(a.caption) === nl);
+        cands.sort((a, b) => (!!b.single - !!a.single) || (a.per - b.per) || (a.caption.length - b.caption.length));
+        aao = cands[0] || null;
+      }
+    }
+    if (!aao) return null;
+    return { aao, per: Number(m.per) > 0 ? Number(m.per) : (aao.per || 1), how };
+  }
+
+  // Rettungsdienst (wird auf Wunsch nie automatisch vorgewählt)
+  const RD_LABELS = /^(RTW|NEF|NAW|KTW.*|RTH|GW-San|ELW 1 \(SEG\)|KdoW.*|GRTW|ITW|Hubschrauber mit Winde)$/i;
+  const RD_TYPES = new Set(['28', '29', '31', '38', '55', '56', '58', '59', '60', '73', '74', '97', '149', '157', '193']);
+  function isRdKey(k) {
+    if (k.startsWith('t:')) return k.slice(2).split(',').some((t) => RD_TYPES.has(t));
+    if (k.startsWith('c:')) return /RTW|NEF|NAW|KTW|RTH|ITW/i.test(k);
+    return /(^|_)(rtw|nef|naw|ktw|ktw_b|rth|rth_only|grtw|gw_san|seg_elw|kdow_lna|kdow_orgl|itw)(_|$)/.test(k);
+  }
+  const aaoHasRd = (a) => Object.entries(a.entries || {}).some(([k, v]) => v > 0 && isRdKey(k));
+
+  // Wie viele Fahrzeuge der gesuchten Art bringt eine Gruppen-AAO je Klick?
+  function groupPer(aao, label) {
+    const keys = CLASS_MAP[label] || [];
+    return keys.reduce((n, k) => Math.max(n, Number((aao.entries || {})[k]) || 0), 0) || 1;
+  }
+
+  // „Rüstwagen: RW, HLF 20, HLF 10, GKW (G+Tz+N+OV)“ -> { Rüstwagen: [{ types:[4], aao:null }, …] }
+  const TYPE_BY_NAME = Object.fromEntries(Object.entries(LSS_TYPES).map(([id, n]) => [norm(n), id]));
+  function parseFastest(text) {
+    const out = {};
+    String(text || '').split(/\n/).forEach((line) => {
+      line = line.replace(/#.*/, '').trim();
+      const m = line.match(/^(.+?)\s*:\s*(.+)$/);
+      if (!m) return;
+      const opts = [];
+      m[2].split(',').forEach((part) => {
+        const pm = part.trim().match(/^(.+?)(?:\s*\((.+)\))?$/);
+        if (!pm) return;
+        const id = TYPE_BY_NAME[norm(pm[1])];
+        if (id != null) opts.push({ type: id, aaoName: pm[2] ? pm[2].trim() : '' });
+      });
+      if (opts.length) out[m[1].trim()] = opts;
+    });
+    return out;
+  }
+
+  // Wasser in Litern -> passende Wasser-AAO(s): kleinste, die reicht; sonst die größte mehrfach
+  function resolveWater(liters, aaos) {
+    const w = aaos.filter((a) => a.water > 0).sort((a, b) => a.water - b.water);
+    if (!w.length || !(liters > 0)) return null;
+    const fit = w.find((a) => a.water >= liters);
+    if (fit) return { aao: fit, clicks: 1 };
+    const big = w[w.length - 1];
+    return { aao: big, clicks: Math.ceil(liters / big.water) };
+  }
+
+  // Name für den Vergleich Einsatz <-> AAO: ohne [..], Groß/Klein, Sonderzeichen
+  const nameKey = (s) => norm(String(s || '').replace(/\[[^\]]*\]/g, ''));
+
+  /* ------------------------------------------------------------------ *
+   * Einsatzart und Anforderungen
+   * ------------------------------------------------------------------ */
+  function missionTypeInfo() {
+    const help = document.querySelector('#mission_help');
+    if (!help) return null;
+    const url = new URL(help.getAttribute('href') || '', location.origin);
+    const id = (url.pathname.match(/\/einsaetze\/(\d+)/) || [])[1];
+    if (!id) return null;
+    const gi = document.querySelector('#mission_general_info');
+    let oi = url.searchParams.get('overlay_index');
+    if ((oi == null || oi === '') && gi) oi = gi.getAttribute('data-overlay-index');
+    if (oi === 'null') oi = '';
+    const ao = url.searchParams.get('additive_overlays') || (gi && gi.getAttribute('data-additive-overlays')) || '';
+    const key = id + (oi ? '-' + oi : '') + (ao && ao !== 'null' ? '+' + ao : '');
+    const nameEl = document.querySelector('#missionH1');
+    const name = nameEl ? nameEl.textContent.replace(/\s+/g, ' ').trim() : '';
+    return { id, key, helpUrl: url.pathname + url.search, name };
+  }
+
+  function readReqCache() { try { return JSON.parse(localStorage.getItem(REQ_KEY)) || {}; } catch (e) { return {}; } }
+  function writeReqCache(c) {
+    const keys = Object.keys(c);
+    if (keys.length > REQ_MAX) keys.sort((a, b) => c[a].t - c[b].t).slice(0, keys.length - REQ_MAX).forEach((k) => delete c[k]);
+    try { localStorage.setItem(REQ_KEY, JSON.stringify(c)); } catch (e) { /* Speicher voll: egal */ }
+  }
+
+  function parseHelpPage(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const h1 = doc.querySelector('h1');
+    const name = h1 ? h1.textContent.replace(/\s+/g, ' ').trim() : '';
+    const table = Array.from(doc.querySelectorAll('table')).find((t) => /Benötigte Fahrzeuge/i.test(t.querySelector('thead') ? t.querySelector('thead').textContent : ''));
+    const req = []; const chances = []; let water = 0;
+    if (table) {
+      table.querySelectorAll('tbody tr').forEach((tr) => {
+        const td = tr.querySelectorAll('td');
+        if (td.length < 2) return;
+        const a = td[0].textContent.replace(/\s+/g, ' ').trim();
+        const v = td[1].textContent.replace(/\s+/g, ' ').trim();
+        if (!/^\d[\d.]*$/.test(v)) return; // z. B. „Zwischen 20 und 60“
+        const n = Number(v.replace(/\./g, ''));
+        if (!n) return;
+        const ch = a.match(/^(.*?)\s*Anforderungswahrscheinlichkeit$/i);
+        if (ch) { chances.push([ch[1], n]); return; }
+        if (/^Wasserbedarf/i.test(a)) { water = n; return; }
+        if (NOT_VEHICLE.test(a.replace(/^Benötigte\s+/i, ''))) return;
+        req.push({ label: a.replace(/^Benötigte\s+/i, ''), n });
+      });
+    }
+    // Wahrscheinlichkeit der passenden Anforderung zuordnen (Namen sind dort leicht anders, z. B. „Drehleiter“)
+    chances.forEach(([lab, p]) => {
+      const nl = norm(lab);
+      const hit = req.find((r) => norm(r.label) === nl) || req.filter((r) => norm(r.label).startsWith(nl) || nl.startsWith(norm(r.label))).sort((x, y) => x.label.length - y.label.length)[0];
+      if (hit) hit.chance = p;
+    });
+    return { name, req, water };
+  }
+
+  async function loadRequirements(info) {
+    const cache = readReqCache();
+    const hit = cache[info.key];
+    if (hit && Date.now() - hit.t < REQ_TTL) return hit;
+    const res = await fetch(info.helpUrl, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('Einsatz-Hilfeseite: HTTP ' + res.status);
+    const parsed = parseHelpPage(await res.text());
+    const entry = { t: Date.now(), name: parsed.name || info.name, req: parsed.req, water: parsed.water };
+    cache[info.key] = entry;
+    writeReqCache(cache);
+    return entry;
+  }
+
+  // „Zusätzlich benötigte Fahrzeuge: 2 Löschfahrzeuge, 1 ELW 1“ -> [{label, n}]
+  function parseMissing(labels) {
+    const el = document.querySelector('#missing_text');
+    if (!el || el.classList.contains('hidden') || el.style.display === 'none') return null;
+    const txt = el.textContent.replace(/\s+/g, ' ').trim();
+    if (!txt) return null;
+    const body = txt.includes(':') ? txt.slice(txt.indexOf(':') + 1) : txt;
+    const known = labels.concat(KNOWN_LABELS);
+    const out = []; const unknown = []; let water = 0;
+    body.split(/,|;|\s+und\s+/).map((s) => s.trim().replace(/\.$/, '')).filter(Boolean).forEach((part) => {
+      const w = part.match(/^([\d.]+)\s*l\.?\s+Wasser/i);
+      if (w) { water += Number(w[1].replace(/\./g, '')); return; }
+      const m = part.match(/^(\d+)\s*x?\s+(.+)$/i);
+      if (!m) { unknown.push(part); return; }
+      const nl = norm(m[2]);
+      const lab = known.find((l) => norm(l) === nl) ||
+        known.filter((l) => { const k = norm(l); return k.startsWith(nl) || nl.startsWith(k); }).sort((a, b) => a.length - b.length)[0];
+      if (lab) out.push({ label: lab, n: Number(m[1]) }); else unknown.push(part);
+    });
+    return { list: out, unknown, raw: txt, water };
+  }
+
+  function vehiclesAlreadyAssigned() {
+    return document.querySelectorAll('#mission_vehicle_driving tbody tr, #mission_vehicle_at_mission tbody tr').length;
+  }
+  function checkedCount() {
+    return document.querySelectorAll('.vehicle_checkbox:checked').length;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Plan erstellen: welche AAO wie oft
+   * ------------------------------------------------------------------ */
+  async function buildPlan(info) {
+    const aaos = await loadAaos();
+    const plan = { source: '', steps: [], unmapped: [], skipped: [], note: '' };
+    const byId = (id) => aaos.find((a) => a.id === String(id)) || { id: String(id), caption: 'AAO ' + id, per: 1 };
+
+    // 1) Gemerkte Zuordnung für diese Einsatzart
+    const learned = S.learned[info.key] || S.learned[info.id];
+    if (learned && learned.picks && Object.keys(learned.picks).length) {
+      plan.source = 'gemerkte Zuordnung';
+      Object.entries(learned.picks).forEach(([id, n]) => {
+        const aao = byId(id);
+        if (S.noRd && aaoHasRd(aao)) plan.skipped.push(aao.caption + ' (enthält Rettungsdienst)');
+        else plan.steps.push({ aao, clicks: n, label: 'gemerkt' });
+      });
+      return plan;
+    }
+    if (S.onlyLearned) {
+      plan.source = 'nur gemerkte Einsatzarten';
+      plan.note = 'Für diese Einsatzart ist noch nichts gemerkt. Klick die passenden AAO-Knöpfe selbst und dann „Für diese Einsatzart merken“.';
+      return plan;
+    }
+    const reqs = await loadRequirements(info);
+    const name = reqs.name || info.name;
+
+    // 2) AAO, die genau so heißt wie der Einsatz
+    if (S.useNameAao && name) {
+      const same = aaos.find((a) => !a.single && nameKey(a.caption) === nameKey(name)) || aaos.find((a) => nameKey(a.caption) === nameKey(name));
+      if (same && S.noRd && aaoHasRd(same)) plan.note = 'AAO „' + same.caption + '“ enthält Rettungsdienst und wird deshalb nicht benutzt.';
+      else if (same) { plan.source = 'AAO „' + same.caption + '“ (gleicher Name wie der Einsatz)'; plan.steps.push({ aao: same, clicks: 1, label: name }); return plan; }
+    }
+
+    // 3) Aus den Anforderungen (bei laufendem Einsatz: aus „Fehlende Fahrzeuge“)
+    let need = null; let water = 0;
+    if (vehiclesAlreadyAssigned() > 0) {
+      const miss = S.useMissing ? parseMissing(reqs.req.map((r) => r.label)) : null;
+      if (!miss) { plan.note = 'Es sind schon Fahrzeuge unterwegs oder vor Ort, und das Spiel meldet keine fehlenden Fahrzeuge. Nichts vorgewählt.'; return plan; }
+      plan.source = 'fehlende Fahrzeuge laut Einsatz';
+      need = miss.list; water = miss.water;
+      if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
+    } else {
+      plan.source = 'Anforderungen der Einsatzart';
+      need = []; water = reqs.water || 0;
+      reqs.req.forEach((r) => {
+        if (r.chance != null && r.chance < 100 && r.chance < S.chanceMin) plan.skipped.push(r.label + ' (nur ' + r.chance + ' % wahrscheinlich)');
+        else need.push(r);
+      });
+    }
+    const fast = parseFastest(S.fastest);
+    need.forEach((r) => {
+      if (S.noRd && RD_LABELS.test(r.label)) { plan.skipped.push(r.n + '× ' + r.label + ' (Rettungsdienst)'); return; }
+      const rule = fast[r.label] || Object.entries(fast).find(([k]) => norm(k) === norm(r.label));
+      if (rule) {
+        const opts = (Array.isArray(rule) ? rule : rule[1]).map((o) => Object.assign({}, o, { aao: o.aaoName ? aaos.find((a) => nameKey(a.caption) === nameKey(o.aaoName)) || null : null }));
+        plan.steps.push({ kind: 'fastest', n: r.n, opts, clicks: r.n, aao: { id: 'fast:' + r.label, caption: 'schnellstes ' + opts.map((o) => LSS_TYPES[o.type]).join('/') }, label: r.n + '× ' + r.label, how: 'Regel' });
+        return;
+      }
+      const m = resolveMapping(r.label, aaos, r.n);
+      if (!m) { plan.unmapped.push(r.n + '× ' + r.label); return; }
+      const clicks = Math.ceil(r.n / m.per);
+      const ex = plan.steps.find((s) => s.aao.id === m.aao.id);
+      if (ex) { ex.clicks = Math.max(ex.clicks, clicks); ex.label += ', ' + r.label; } // gleiche AAO für mehrere Anforderungen: nicht doppelt
+      else plan.steps.push({ aao: m.aao, clicks, label: r.n + '× ' + r.label, how: m.how });
+    });
+    if (water > 0) {
+      const w = resolveWater(water, aaos);
+      if (w) plan.steps.push({ aao: w.aao, clicks: w.clicks, label: water.toLocaleString('de-DE') + ' l Wasser', how: 'erkannt' });
+      else plan.unmapped.push(water.toLocaleString('de-DE') + ' l Wasser');
+    }
+    return plan;
+  }
+
+  const loadMoreBtn = () => Array.from(document.querySelectorAll('.missing_vehicles_load, #mission_vehicle_load_more, a[href*="load_all"]')).find((b) => b.offsetParent !== null || b.getClientRects().length);
+  const hasLoadMore = () => !!loadMoreBtn();
+  async function loadFullVehicleList() {
+    for (let i = 0; i < 3; i++) {
+      const btn = loadMoreBtn();
+      if (!btn) return;
+      const before = document.querySelectorAll('.vehicle_checkbox').length;
+      btn.click();
+      for (let t = 0; t < 30; t++) { await sleep(200); if (document.querySelectorAll('.vehicle_checkbox').length !== before) break; }
+    }
+  }
+
+  const vehCount = (aao) => {
+    const veh = Object.entries(aao.entries || {}).filter(([k, v]) => v > 0 && !NON_VEHICLE_KEYS.test(k));
+    if (!veh.length || veh.some(([k]) => /_and_/.test(k))) return null;
+    return veh.reduce((n, [, v]) => n + v, 0);
+  };
+  const checkedIds = () => new Set(Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).map((c) => c.value || c.id));
+  const clickAao = async (id) => {
+    const btn = document.getElementById('aao_' + id);
+    if (!btn) return false;
+    btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await sleep(120);
+    return true;
+  };
+  // Freie Fahrzeuge der Typen, schnellstes zuerst (Liste im Spiel ist nach Zeit sortiert; sortvalue falls vorhanden)
+  function fastestFree(types) {
+    const set = new Set(types.map(String));
+    return Array.from(document.querySelectorAll('.vehicle_checkbox')).map((c, i) => {
+      const sv = Number((document.getElementById('vehicle_sort_' + c.value) || { getAttribute: () => null }).getAttribute('sortvalue'));
+      return { c, t: Number.isFinite(sv) && sv > 0 ? sv : 1e9 + i };
+    }).filter((x) => !x.c.checked && !x.c.disabled && set.has(String(x.c.getAttribute('vehicle_type_id'))))
+      .sort((a, b) => a.t - b.t).map((x) => x.c);
+  }
+
+  // Wartet, bis sich die Fahrzeugliste und die Haken nicht mehr ändern (max. ca. 4 s)
+  async function settle() {
+    let last = ''; let stable = 0;
+    for (let i = 0; i < 20 && stable < 3; i++) {
+      await sleep(200);
+      const now = document.querySelectorAll('.vehicle_checkbox').length + '/' + document.querySelectorAll('.vehicle_checkbox:checked').length;
+      stable = now === last ? stable + 1 : 0; last = now;
+    }
+  }
+
+  // Klickt den Plan ab. Rückgabe: erwartete Anzahl Fahrzeuge (null = nicht abschätzbar)
+  async function clickPlan(plan) {
+    let want = 0;
+    const planAaoIds = new Set(plan.steps.filter((s) => s.kind !== 'fastest').map((s) => s.aao.id));
+    const usedGroup = new Set();
+    for (const step of plan.steps) {
+      if (step.kind === 'fastest') {
+        step.picked = [];
+        for (let i = 0; i < step.n; i++) {
+          const free = fastestFree(step.opts.map((o) => o.type));
+          if (!free.length) { want = want == null ? null : want + 1; step.short = true; continue; }
+          const c = free[0];
+          const opt = step.opts.find((o) => String(o.type) === String(c.getAttribute('vehicle_type_id')));
+          if (opt && opt.aao) {
+            step.picked.push(LSS_TYPES[opt.type] + ' → ' + opt.aao.caption);
+            // Gruppe ist ohnehin im Plan oder schon geklickt: nicht noch einmal
+            if (planAaoIds.has(opt.aao.id) || usedGroup.has(opt.aao.id)) continue;
+            usedGroup.add(opt.aao.id);
+            const n = vehCount(opt.aao);
+            want = want == null || n == null ? null : want + n;
+            if (!(await clickAao(opt.aao.id))) step.missing = true;
+          } else {
+            step.picked.push(LSS_TYPES[opt ? opt.type : ''] || 'Fahrzeug');
+            c.click();
+            await sleep(60);
+            want = want == null ? null : want + 1;
+          }
+        }
+        continue;
+      }
+      const n = vehCount(step.aao);
+      want = want == null || n == null ? null : want + n * step.clicks;
+      for (let i = 0; i < step.clicks; i++) if (!(await clickAao(step.aao.id))) { step.missing = true; break; }
+    }
+    return want;
+  }
+
+  let applying = false;
+  async function applyPlan(plan, panel) {
+    if (applying) return;
+    applying = true;
+    try {
+      const before = checkedIds();
+      let want = await clickPlan(plan);
+      let got = checkedIds().size - before.size;
+      let reloaded = false;
+      // Nur nachladen, wenn die geladenen Fahrzeuge nicht gereicht haben
+      if (S.loadAll && want != null && got < want && hasLoadMore()) {
+        panel.status('Nicht genug Fahrzeuge geladen (' + got + ' von ' + want + '). Lade weitere …');
+        // Eigene Auswahl zurücknehmen, dann nachladen. Das Spiel wiederholt nach dem Nachladen
+        // die zuvor geklickten AAO selbst; nur wenn danach nichts angehakt ist, wählt das Script neu.
+        Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => !before.has(c.value || c.id)).forEach((c) => c.click());
+        await sleep(200);
+        await loadFullVehicleList();
+        await settle();
+        got = checkedIds().size - before.size;
+        if (got === 0) {
+          want = await clickPlan(plan);
+        } else {
+          // Direkt angehakte Fahrzeuge („schnellstes Fahrzeug“) wiederholt das Spiel nicht: die neu wählen
+          const direct = plan.steps.filter((st) => st.kind === 'fastest' && (st.picked || []).some((x) => !x.includes('→')));
+          if (direct.length) await clickPlan({ steps: direct });
+        }
+        got = checkedIds().size - before.size;
+        reloaded = true;
+      }
+      const short = want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
+      const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => s.label.replace(/^\d+× /, '') + ': ' + s.picked.join(', '));
+      panel.status((picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
+        (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), short ? 'warn' : 'muted');
+    } finally { applying = false; }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Oberfläche
+   * ------------------------------------------------------------------ */
+  const VARS = '--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--hover:#3a3322;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f';
+  const VARS_LIGHT = '--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--hover:#fff4d6;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0';
+  const CSS = `
+  .laa-theme{${VARS}}
+  .laa-theme.light{${VARS_LIGHT}}
+  #laa-panel{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:6px 10px;margin:6px 0;font:12px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #laa-panel *{box-sizing:border-box}
+  #laa-panel .laa-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #laa-panel .laa-title{font-weight:600;margin-right:auto}
+  #laa-panel ul{margin:4px 0 2px 16px;padding:0}
+  #laa-panel li{margin:0}
+  #laa-panel .muted{color:var(--fg2)}
+  #laa-panel .warn{color:var(--warn)}
+  #laa-panel .ok{color:var(--ok)}
+  .laa-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:2px 8px;cursor:pointer;color:var(--fg);font:inherit}
+  .laa-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .laa-btn:disabled{opacity:.5;cursor:default}
+  #laa-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #laa-box{background:var(--bg);color:var(--fg);width:min(1000px,96vw);height:min(860px,92vh);border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #laa-box *{box-sizing:border-box}
+  #laa-box,#laa-box p,#laa-box label,#laa-box span,#laa-box legend,#laa-box h3{color:var(--fg)}
+  #laa-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #laa-box header h3{margin:0;font-size:16px;flex:1}
+  #laa-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  #laa-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
+  #laa-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
+  #laa-body{flex:1;overflow:auto;padding:12px 14px}
+  #laa-foot{padding:8px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #laa-box table{border-collapse:collapse;width:100%}
+  #laa-box th,#laa-box td{border-bottom:1px solid var(--line) !important;padding:4px 6px !important;text-align:left;vertical-align:middle;background:var(--bg) !important;color:var(--fg) !important}
+  #laa-box tbody tr:nth-child(even) td{background:var(--bg3) !important}
+  #laa-box tbody tr:hover td{background:var(--hover) !important}
+  #laa-box th{position:sticky;top:-12px;background:var(--bg2) !important;z-index:1;font-weight:600}
+  #laa-box .muted,#laa-box td.muted{color:var(--fg2) !important}
+  #laa-box input[type=text],#laa-box input[type=number],#laa-box select,#laa-box textarea{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #laa-box option{color:var(--in-fg);background:var(--in-bg)}
+  #laa-box .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  #laa-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
+  #laa-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  #laa-box .w-full{width:100%}
+  `;
+  function ensureStyle() { if (!document.getElementById('laa-style')) document.head.append(h('style', { id: 'laa-style' }, CSS)); }
+  function themeClass() { return 'laa-theme' + (S.theme === 'light' ? ' light' : ''); }
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    if (attrs) Object.entries(attrs).forEach(([k, v]) => {
+      if (v == null) return;
+      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
+      else if (k === 'value') el.value = v;
+      else el.setAttribute(k, v);
+    });
+    kids.flat().forEach((c) => { if (c != null) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    return el;
+  }
+
+  /* ---------- Einsatzfenster ---------- */
+  let clickLog = {};      // AAO-Klicks des Spielers in diesem Fenster (für „merken“)
+  async function initMission() {
+    // Sperre: nur einmal pro Einsatzfenster, auch wenn das Script doppelt geladen wurde
+    const root = document.documentElement;
+    if (root.hasAttribute('data-laa-init') || document.getElementById('laa-panel')) return;
+    root.setAttribute('data-laa-init', '1');
+    if (document.querySelector('.mission-success')) return; // Einsatz beendet
+    const info = missionTypeInfo();
+    if (!info) return;
+    // AAO-Knöpfe kommen evtl. etwas später
+    for (let i = 0; i < 25 && !aaoButtons().length; i++) await sleep(200);
+    if (!aaoButtons().length) return;
+    ensureStyle();
+
+    const listEl = h('div');
+    const statusEl = h('div', { class: 'muted' }, 'Lade Anforderungen …');
+    const runBtn = h('button', { type: 'button', class: 'laa-btn primary', disabled: true }, 'Vorauswählen');
+    const learnBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Merkt sich die AAO-Knöpfe, die du in diesem Fenster selbst geklickt hast, für alle Einsätze dieser Art.' }, 'Für diese Einsatzart merken');
+    const forgetBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' } }, 'Gemerktes löschen');
+    const panel = h('div', { id: 'laa-panel', class: themeClass(), 'data-version': VERSION },
+      h('div', { class: 'laa-head' },
+        h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key)),
+        runBtn, S.learnHint ? learnBtn : null, forgetBtn,
+        h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
+      listEl, statusEl);
+    panel.status = (t, cls) => { statusEl.className = cls || 'muted'; statusEl.textContent = t; };
+
+    const first = aaoButtons()[0];
+    const anchor = document.querySelector('#mission-aao-group') || first.closest('.tab-content') || first.closest('#mission-form > div') || first.parentElement;
+    const tabs = anchor.previousElementSibling && anchor.previousElementSibling.matches('ul.nav-tabs, #aao-tabs') ? anchor.previousElementSibling : anchor;
+    if (document.getElementById('laa-panel')) return;
+    tabs.before(panel);
+    // Falls eine zweite (ältere) Installation noch ein Feld einfügt: wieder entfernen und Hinweis zeigen
+    let warned = false;
+    new MutationObserver(() => {
+      document.querySelectorAll('#laa-panel').forEach((p) => {
+        if (p === panel) return;
+        p.remove();
+        if (!warned) { warned = true; panel.status('Hinweis: Der Alarm-Assistent ist in Tampermonkey doppelt installiert (zweites Feld entfernt). Bitte eine Installation löschen, sonst wird evtl. doppelt vorgewählt.', 'warn'); }
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+
+    // Klicks des Spielers mitschreiben (nur echte Klicks, nicht die eigenen)
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[id^="aao_"]');
+      if (!a || !e.isTrusted || !/^aao_\d+$/.test(a.id)) return;
+      const id = a.id.slice(4);
+      clickLog[id] = (clickLog[id] || 0) + 1;
+    }, true);
+
+    let plan = null;
+    const refresh = async () => {
+      AAOS = null;
+      plan = await buildPlan(info);
+      listEl.innerHTML = '';
+      const learned = S.learned[info.key];
+      forgetBtn.style.display = learned ? '' : 'none';
+      listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
+      if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
+      if (plan.unmapped.length) listEl.append(h('div', { class: 'warn' }, 'Ohne AAO-Zuordnung: ' + plan.unmapped.join(', ') + ' (⚙ → Zuordnung)'));
+      if (plan.skipped.length) listEl.append(h('div', { class: 'muted' }, 'Nicht vorgewählt: ' + plan.skipped.join(', ')));
+      if (plan.note) listEl.append(h('div', { class: 'muted' }, plan.note));
+      runBtn.disabled = !plan.steps.length;
+      panel.status(plan.steps.length ? 'Bereit. Der Alarm wird nie automatisch ausgelöst.' : 'Nichts vorzuwählen.');
+    };
+
+    runBtn.onclick = () => plan && applyPlan(plan, panel);
+    learnBtn.onclick = () => {
+      const picks = Object.assign({}, clickLog);
+      if (!Object.keys(picks).length) { panel.status('Klicke zuerst die gewünschten AAO-Knöpfe selbst an, dann „merken“.', 'warn'); return; }
+      S.learned[info.key] = { name: info.name, picks, t: Date.now() };
+      saveSettings();
+      panel.status('Gemerkt für Einsatzart ' + info.key + (info.name ? ' (' + info.name + ')' : '') + '.', 'ok');
+      refresh();
+    };
+    forgetBtn.onclick = () => { delete S.learned[info.key]; saveSettings(); refresh(); };
+
+    try {
+      await refresh();
+      if (S.autoSelect && plan.steps.length && (!S.onlyIfEmpty || checkedCount() === 0)) await applyPlan(plan, panel);
+    } catch (e) {
+      panel.status('Fehler: ' + e.message, 'warn');
+    }
+  }
+
+  /* ---------- Einstellungen ---------- */
+  let UI = { tab: 'map' };
+  function openUI(tab) {
+    if (document.getElementById('laa-overlay')) return;
+    ensureStyle();
+    UI.tab = tab || 'map';
+    document.body.append(h('div', { id: 'laa-overlay', onclick: (e) => { if (e.target.id === 'laa-overlay') closeUI(); } },
+      h('div', { id: 'laa-box', class: themeClass() },
+        h('header', null, h('h3', null, 'Alarm-Assistent'), h('button', { class: 'laa-btn', onclick: closeUI }, 'Schließen')),
+        h('div', { id: 'laa-tabs' }), h('div', { id: 'laa-body' }), h('div', { id: 'laa-foot' }))));
+    render();
+  }
+  function closeUI() { const o = document.getElementById('laa-overlay'); if (o) o.remove(); }
+  function setFoot(...kids) { const f = document.getElementById('laa-foot'); if (f) { f.innerHTML = ''; f.append(...kids.flat().filter((x) => x != null)); } }
+  function render() {
+    const tabs = document.getElementById('laa-tabs'); if (!tabs) return;
+    tabs.innerHTML = '';
+    [['map', 'Zuordnung Anforderung → AAO'], ['learned', 'Gemerkte Einsatzarten'], ['settings', 'Einstellungen']].forEach(([id, l]) =>
+      tabs.append(h('button', { class: UI.tab === id ? 'on' : '', onclick: () => { UI.tab = id; render(); } }, l)));
+    const body = document.getElementById('laa-body'); body.innerHTML = ''; setFoot('');
+    Promise.resolve({ map: renderMap, learned: renderLearned, settings: renderSettings }[UI.tab](body))
+      .catch((e) => body.append(h('p', { style: { color: '#ff7b72' } }, 'Fehler: ' + e.message)));
+  }
+
+  async function renderMap(body) {
+    body.append(h('p', { class: 'muted' }, 'Lade deine AAO …'));
+    AAOS = null;
+    const aaos = await loadAaos();
+    body.innerHTML = '';
+    if (!aaos.length) { body.append(h('p', null, 'Keine AAO gefunden. Bist du eingeloggt?')); return; }
+    const t = clone(S.map);
+    const cache = readReqCache();
+    const seen = new Set(KNOWN_LABELS);
+    Object.values(cache).forEach((e) => (e.req || []).forEach((r) => seen.add(r.label)));
+    Object.keys(t).forEach((l) => seen.add(l));
+    const filter = h('input', { type: 'text', placeholder: 'Filter …', oninput: () => draw() });
+    const onlyOpen = h('input', { type: 'checkbox', onchange: () => draw() });
+    body.append(h('p', { class: 'muted' }, 'Für jede Anforderung der Einsatz-Hilfeseiten: welcher deiner AAO-Knöpfe deckt sie ab, und wie viele Fahrzeuge bringt ein Klick? „automatisch“ sucht eine AAO mit passendem Namen (z. B. „LF“, „ELW 1“, „DLK“). Wird mehr gebraucht als ein Klick bringt, klickt das Script die AAO mehrmals.'),
+      h('div', { class: 'row' }, filter, h('label', null, onlyOpen, ' nur Anforderungen ohne Treffer')));
+    const tbody = h('tbody');
+    body.append(h('table', null, h('thead', null, h('tr', null, h('th', null, 'Anforderung'), h('th', null, 'AAO-Knopf'), h('th', null, 'Fahrzeuge pro Klick'), h('th', null, 'Ergebnis'))), tbody));
+    const labels = Array.from(seen).sort((a, b) => a.localeCompare(b, 'de'));
+    function draw() {
+      tbody.innerHTML = '';
+      const f = norm(filter.value);
+      const saved = S.map; S.map = t; // Vorschau mit ungespeicherten Werten
+      const fastRules = parseFastest(S.fastest);
+      labels.forEach((label) => {
+        if (f && !norm(label).includes(f)) return;
+        const m = t[label] || (t[label] = { aao: '', per: 0 });
+        const res = resolveMapping(label, aaos);
+        if (onlyOpen.checked && res) return;
+        const sel = h('select', { onchange: (e) => { m.aao = e.target.value; draw(); } },
+          h('option', { value: '', selected: !m.aao }, 'automatisch'),
+          h('option', { value: 'none', selected: m.aao === 'none' }, '– nie vorwählen –'),
+          aaos.map((a) => h('option', { value: a.id, selected: String(m.aao) === a.id }, a.caption)));
+        const per = h('input', { type: 'number', min: 0, step: 1, style: { width: '70px' }, value: m.per || '', placeholder: 'auto', oninput: (e) => { m.per = Number(e.target.value) || 0; } });
+        tbody.append(h('tr', null, h('td', null, label), h('td', null, sel), h('td', null, per),
+          h('td', { class: res || fastRules[label] ? '' : 'muted' }, fastRules[label] ? 'Regel „schnellstes Fahrzeug“ (Einstellungen): ' + fastRules[label].map((o) => LSS_TYPES[o.type] + (o.aaoName ? ' (' + o.aaoName + ')' : '')).join(', ') : res ? res.aao.caption + ' (' + res.per + ' je Klick, ' + res.how + ')' : 'kein Treffer')));
+      });
+      S.map = saved;
+    }
+    draw();
+    setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
+      Object.keys(t).forEach((k) => { if (!t[k].aao && !t[k].per) delete t[k]; });
+      S.map = t; saveSettings(); setFoot(h('span', null, 'Gespeichert.'));
+    } }, 'Speichern'));
+  }
+
+  function renderLearned(body) {
+    const entries = Object.entries(S.learned);
+    body.append(h('p', { class: 'muted' }, 'Im Einsatzfenster klickst du die passenden AAO-Knöpfe selbst und dann „Für diese Einsatzart merken“. Ab dann wählt das Script bei dieser Einsatzart genau diese Knöpfe vor (hat Vorrang vor der Zuordnung).'));
+    if (!entries.length) { body.append(h('p', null, 'Noch nichts gemerkt.')); return; }
+    loadAaos().then((aaos) => {
+      const cap = (id) => (aaos.find((a) => a.id === id) || { caption: 'AAO ' + id }).caption;
+      const tbody = h('tbody');
+      entries.sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true })).forEach(([key, v]) => {
+        tbody.append(h('tr', null, h('td', null, key), h('td', null, v.name || ''),
+          h('td', null, Object.entries(v.picks || {}).map(([id, n]) => n + '× ' + cap(id)).join(', ')),
+          h('td', null, h('button', { class: 'laa-btn', onclick: () => { delete S.learned[key]; saveSettings(); render(); } }, 'Löschen'))));
+      });
+      body.append(h('table', null, h('thead', null, h('tr', null, h('th', null, 'Einsatzart'), h('th', null, 'Name'), h('th', null, 'AAO'), h('th', null, ''))), tbody));
+    });
+  }
+
+  function renderSettings(body) {
+    const t = clone(S);
+    const field = (label, input) => h('div', { class: 'row' }, h('label', { style: { minWidth: '230px' } }, label), input);
+    const chk = (k, text) => h('label', null, h('input', { type: 'checkbox', checked: t[k], onchange: (e) => { t[k] = e.target.checked; } }), ' ' + text);
+    body.append(h('fieldset', null, h('legend', null, 'Verhalten'),
+      field('Beim Öffnen eines Einsatzes', chk('autoSelect', 'automatisch vorauswählen (sonst nur per Knopf „Vorauswählen“)')),
+      field('', chk('onlyIfEmpty', 'nur wenn noch kein Fahrzeug angehakt ist')),
+      field('Laufende Einsätze', chk('useMissing', '„Fehlende Fahrzeuge“ des Spiels nachalarmieren lassen (Vorauswahl)')),
+      field('Vorschläge', chk('onlyLearned', 'nur gemerkte Einsatzarten vorwählen (keine eigenen Vorschläge aus Einsatz-AAO oder Anforderungen)')),
+      field('Einsatz-AAO', chk('useNameAao', 'AAO mit genau dem Einsatznamen hat Vorrang')),
+      field('Rettungsdienst', chk('noRd', 'nie automatisch vorwählen (RTW, NEF, KTW, NAW, RTH …), auch nicht über Einsatz-AAO')),
+      field('Fahrzeugliste', chk('loadAll', 'weitere Fahrzeuge nachladen, wenn die geladenen nicht reichen')),
+      field('Wahrscheinliche Fahrzeuge', h('span', null, 'mitnehmen ab ', h('input', { type: 'number', min: 0, max: 101, style: { width: '70px' }, value: t.chanceMin, oninput: (e) => { t.chanceMin = Number(e.target.value); } }), ' %  ', h('span', { class: 'muted' }, '(101 = nie, 0 = immer)'))),
+      field('Knopf „merken“', chk('learnHint', 'im Einsatzfenster anzeigen'))));
+    body.append(h('fieldset', null, h('legend', null, 'Schnellstes Fahrzeug aus mehreren Typen'),
+      h('p', { class: 'muted' }, 'Eine Zeile pro Anforderung: „Anforderung: Typ, Typ, Typ“. Es wird jeweils das schnellste freie Fahrzeug dieser Typen angehakt. Steht hinter einem Typ eine AAO in Klammern, wird bei diesem Typ stattdessen die AAO geklickt, z. B. damit das GKW mit seinem Zug kommt. Typnamen wie im Spiel (RW, HLF 20, GKW …).'),
+      h('textarea', { rows: 4, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace' }, value: t.fastest, oninput: (e) => { t.fastest = e.target.value; } }),
+      h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.fastest = DEFAULT_FASTEST; e.target.closest('fieldset').querySelector('textarea').value = DEFAULT_FASTEST; } }, 'Vorgabe wiederherstellen'))));
+    body.append(h('fieldset', null, h('legend', null, 'Darstellung'),
+      field('Farbschema', h('select', { onchange: (e) => { t.theme = e.target.value; } },
+        [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: t.theme === v }, l))))));
+    const io = h('textarea', { rows: 6, class: 'w-full', placeholder: 'Export hier einfügen und „Import“ klicken' });
+    body.append(h('fieldset', null, h('legend', null, 'Sichern / Übertragen'),
+      h('p', { class: 'muted' }, 'Zuordnungen und gemerkte Einsatzarten als Text sichern oder auf einen anderen Rechner übertragen.'),
+      io,
+      h('div', { class: 'row', style: { marginTop: '6px' } },
+        h('button', { class: 'laa-btn', onclick: () => { io.value = JSON.stringify(S, null, 1); io.select(); } }, 'Export anzeigen'),
+        h('button', { class: 'laa-btn', onclick: () => {
+          try { const imp = JSON.parse(io.value); if (!imp || typeof imp.map !== 'object') throw new Error('kein gültiger Export'); localStorage.setItem(STORE_KEY, JSON.stringify(imp)); S = loadSettings(); render(); }
+          catch (e) { window.alert('Import fehlgeschlagen: ' + e.message); }
+        } }, 'Import'),
+        h('button', { class: 'laa-btn', onclick: () => { localStorage.removeItem(REQ_KEY); window.alert('Zwischenspeicher der Einsatzanforderungen geleert.'); } }, 'Anforderungs-Speicher leeren'),
+        h('button', { class: 'laa-btn', onclick: () => {
+          if (!window.confirm('Wirklich alle Einstellungen, Zuordnungen und gemerkten Einsatzarten löschen?')) return;
+          localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
+        } }, 'Alles zurücksetzen'))));
+    setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
+      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest'].forEach((k) => { S[k] = t[k]; });
+      saveSettings();
+      const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
+      setFoot(h('span', null, 'Gespeichert.'));
+    } }, 'Speichern'));
+  }
+
+  /* ---------- Menüeintrag auf der Hauptseite ---------- */
+  function addProfileEntry(tries) {
+    tries = tries || 0;
+    if (document.getElementById('laa-nav')) return;
+    const item = () => h('li', { id: 'laa-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
+        h('span', { class: 'glyphicon glyphicon-bell', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        'Alarm-Assistent (Einstellungen)'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const anchor = document.getElementById('lng-nav') || (links.find((a) => /Erweiterungs-Manager/i.test(a.textContent)) || {}).parentElement;
+    if (anchor && anchor.tagName === 'LI') { anchor.after(item()); return; }
+    if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
+    if (!document.getElementById('laa-float')) {
+      ensureStyle();
+      document.body.append(h('button', { id: 'laa-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '34px', zIndex: 9999 }, onclick: () => openUI() }, 'Alarm-Assistent'));
+    }
+  }
+
+  if (/^\/missions\/\d+/.test(location.pathname)) initMission();
+  else if (window.top === window && (location.pathname === '/' || location.pathname === '')) addProfileEntry();
+
+  // Für Tests ohne Spiel
+  window.__lssAlarmAssistent = { parseHelpPage, parseMissing, resolveMapping, buildPlan, loadSettings, setSettings: (s) => { S = s; }, setAaos: (a) => { AAOS = a; } };
+})();
+    } }),
+    /* ===== Modul: Sprechwunsch-Assistent 0.2.0 (lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js) ===== */
+    Object.assign({"id":"sprechwunsch-assistent","name":"Sprechwunsch-Assistent","version":"0.2.0","description":"Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.","storeKeys":["lssSprechwunschAssistent.v1"],"themeKey":"lssSprechwunschAssistent.v1","launchIds":["lsa-nav","lsa-float"],"hook":"__lssSprechwunschAssistent","menuVisible":false,"source":"lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js"}, { run: function () {
+(function () {
+  'use strict';
+  const VERSION = '0.2.0';
+
+  /*
+   * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
+   * Es sucht keine Fahrzeuge mit Sprechwunsch heraus und fährt nie von selbst an.
+   * Der „Anfahren“-Knopf wird nur gedrückt, wenn du den Hotkey drückst.
+   */
+
+  const STORE_KEY = 'lssSprechwunschAssistent.v1';
+
+  /* ------------------------------------------------------------------ *
+   * Einstellungen
+   * ------------------------------------------------------------------ */
+  const DEFAULTS = {
+    theme: 'dark',
+    deptExtraKm: 30,       // so viele km Umweg sind für die passende Fachabteilung erlaubt
+    taxRadiusKm: 5,        // hat der erste Treffer Abgabe: Alternativen bis X km weiter als dieser prüfen
+    taxMinPercent: 1,      // ab so viel % zählt ein Krankenhaus als „mit Abgabe“
+    maxTaxPercent: 50,     // Verbands-Krankenhäuser mit mehr Abgabe nie wählen
+    useAlliance: true,     // Verbands-Krankenhäuser berücksichtigen
+    deptRequired: false,   // Fachabteilung Pflicht: nie ohne, egal wie weit
+    // Sonderregeln je Fahrzeug (überschreiben die Regeln oben, wenn „on“)
+    profiles: {
+      itw: { on: true, deptExtraKm: 60, deptRequired: true, taxRadiusKm: 10, taxMinPercent: 1, maxTaxPercent: 50, useAlliance: true },
+      air: { on: true, deptExtraKm: 150, deptRequired: true, taxRadiusKm: 25, taxMinPercent: 1, maxTaxPercent: 50, useAlliance: true },
+    },
+    hotkey: 'Enter',       // Taste: Vorschlag anfahren (leer = aus)
+    hotkeyNext: 'n',       // Taste: zum nächsten Vorschlag wechseln
+    showList: true,        // Rangliste im Panel zeigen
+  };
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+    const out = Object.assign(clone(DEFAULTS), s || {});
+    out.profiles = Object.assign({}, clone(DEFAULTS.profiles), out.profiles || {});
+    Object.keys(DEFAULTS.profiles).forEach((k) => { out.profiles[k] = Object.assign(clone(DEFAULTS.profiles[k]), out.profiles[k] || {}); });
+    return out;
+  }
+  const RULE_KEYS = ['deptExtraKm', 'deptRequired', 'taxRadiusKm', 'taxMinPercent', 'maxTaxPercent', 'useAlliance'];
+  // Fahrzeugtypen: ITW = 97; RTH = 31, RTH Winde = 157, ITH = 193
+  const PROFILE_TYPES = { itw: [97], air: [31, 157, 193] };
+  const PROFILE_NAMES = { std: 'RTW / Standard', itw: 'ITW', air: 'RTH / ITH' };
+  let S = loadSettings();
+  function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+
+  const num = (s) => { const m = String(s || '').replace(/\s/g, '').match(/-?\d+(?:[.,]\d+)?/); return m ? parseFloat(m[0].replace(',', '.')) : NaN; };
+  const fmtKm = (n) => (isFinite(n) ? n.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' km' : '? km');
+
+  /* ------------------------------------------------------------------ *
+   * Krankenhäuser aus dem Fahrzeugfenster lesen
+   * ------------------------------------------------------------------ */
+  const LINK = 'a[href*="/patient/"]';
+
+  function columns(table) {
+    const heads = Array.from(table.querySelectorAll('thead th, thead td')).map((th) => th.textContent.replace(/\s+/g, ' ').trim().toLowerCase());
+    const find = (re) => heads.findIndex((x) => re.test(x));
+    return { dist: find(/entfernung/), free: find(/frei/), dept: find(/fachabteilung|abteilung/), tax: find(/abgabe/) };
+  }
+  const cellText = (row, i) => (i >= 0 && row.cells[i] ? row.cells[i].textContent.replace(/\s+/g, ' ').trim() : '');
+
+  function readHospitals(root) {
+    root = root || document;
+    const list = [];
+    Array.from(root.querySelectorAll('table')).forEach((table) => {
+      if (!table.querySelector(LINK)) return;
+      if (/intermediate|station/i.test(table.id) && !/hospital/i.test(table.id)) return; // keine Zwischenstationen
+      const col = columns(table);
+      const alliance = /alliance/i.test(table.id) || (!/own/i.test(table.id) && col.tax >= 0);
+      Array.from(table.querySelectorAll('tbody tr')).forEach((row) => {
+        const link = row.querySelector(LINK);
+        if (!link || link.classList.contains('disabled') || link.hasAttribute('disabled')) return;
+        const deptCell = col.dept >= 0 ? row.cells[col.dept] : null;
+        let dept = null; // null = Spalte fehlt (Patient braucht keine Fachabteilung)
+        if (deptCell) dept = !!deptCell.querySelector('.label-success') || (/\bja\b/i.test(deptCell.textContent) && !/\bnein\b/i.test(deptCell.textContent));
+        const freeTxt = cellText(row, col.free);
+        const free = freeTxt ? num(freeTxt) : NaN;
+        const name = row.cells[0] ? (row.cells[0].querySelector('a:not(.btn)') || row.cells[0]).textContent.replace(/\s+/g, ' ').trim() : link.textContent.trim();
+        list.push({
+          row, link, alliance, dept, name,
+          dist: num(cellText(row, col.dist)),
+          free: isNaN(free) ? null : free,
+          tax: alliance ? (num(cellText(row, col.tax)) || 0) : 0,
+        });
+      });
+    });
+    return list;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Regeln: Fachabteilung > Abgabe (Verband) > Entfernung
+   * ------------------------------------------------------------------ */
+  function choose(all, s) {
+    s = s || S;
+    const why = [];
+    const dist = (h) => (isFinite(h.dist) ? h.dist : 1e9);
+    const byDist = (a, b) => dist(a) - dist(b) || (a.alliance - b.alliance);
+    let pool = all.filter((h) => (h.free == null || h.free > 0) && (s.useAlliance || !h.alliance) && !(h.alliance && h.tax > s.maxTaxPercent));
+    if (!pool.length) return { pick: null, ranked: [], why: ['Kein Krankenhaus mit freien Betten (unter deinen Grenzen) gefunden.'] };
+    pool.sort(byDist);
+    const nearest = pool[0];
+
+    // 1) Fachabteilung
+    let group = pool;
+    const needsDept = pool.some((h) => h.dept !== null);
+    if (needsDept) {
+      const withDept = pool.filter((h) => h.dept);
+      if (!withDept.length) why.push('Kein freies Krankenhaus mit passender Fachabteilung: nimm das nächstgelegene.');
+      else if (!s.deptRequired && dist(withDept[0]) - dist(nearest) > s.deptExtraKm) {
+        why.push('Passende Fachabteilung erst in ' + fmtKm(withDept[0].dist) + ' (mehr als ' + s.deptExtraKm + ' km Umweg): nimm das nächstgelegene.');
+      } else {
+        group = withDept;
+        why.push('Fachabteilung passt' + (withDept[0] !== nearest ? ' (' + fmtKm(dist(withDept[0]) - dist(nearest)) + ' Umweg ' + (s.deptRequired && dist(withDept[0]) - dist(nearest) > s.deptExtraKm ? 'in Kauf genommen, Fachabteilung ist Pflicht' : 'erlaubt') + ')' : '') + '.');
+      }
+    }
+
+    // 2) Abgabe: hat der erste Treffer Abgabe, Alternativen im Umkreis prüfen
+    const first = group[0];
+    let pick = first;
+    const taxed = (h) => h.alliance && h.tax >= s.taxMinPercent;
+    if (taxed(first)) {
+      const near = group.filter((h) => dist(h) - dist(first) <= s.taxRadiusKm);
+      const better = near.slice().sort((a, b) => (a.tax - b.tax) || byDist(a, b))[0];
+      if (better && better !== first && better.tax < first.tax) {
+        pick = better;
+        why.push('Erster Treffer hat ' + first.tax + ' % Abgabe, ' + (better.tax ? better.tax + ' % ' : 'ohne Abgabe ') + 'nur ' + fmtKm(dist(better) - dist(first)) + ' weiter.');
+      } else why.push('Erster Treffer hat ' + first.tax + ' % Abgabe, aber innerhalb von ' + s.taxRadiusKm + ' km gibt es nichts Günstigeres.');
+    } else why.push('Nächstgelegenes passendes Krankenhaus.');
+
+    const rest = group.filter((h) => h !== pick);
+    const others = pool.filter((h) => group.indexOf(h) < 0);
+    return { pick, ranked: [pick].concat(rest, others), why };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Oberfläche
+   * ------------------------------------------------------------------ */
+  const VARS = '--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--hover:#3a3322;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f';
+  const VARS_LIGHT = '--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--hover:#fff4d6;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0';
+  const CSS = `
+  .lsa-theme{${VARS}}
+  .lsa-theme.light{${VARS_LIGHT}}
+  #lsa-panel{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:6px 10px;margin:6px 0;font:12px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lsa-panel *{box-sizing:border-box}
+  #lsa-panel .lsa-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #lsa-panel .lsa-title{font-weight:600;margin-right:auto}
+  #lsa-panel .muted{color:var(--fg2)}
+  #lsa-panel .warn{color:var(--warn)}
+  #lsa-panel .ok{color:var(--ok)}
+  #lsa-panel b{color:var(--fg)}
+  #lsa-panel ol{margin:4px 0 2px 18px;padding:0}
+  #lsa-panel li{margin:0;cursor:pointer}
+  #lsa-panel li.on{color:var(--ok);font-weight:600}
+  .lsa-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:2px 8px;cursor:pointer;color:var(--fg);font:inherit}
+  .lsa-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  tr.lsa-best td{box-shadow:inset 0 2px 0 #2ea043,inset 0 -2px 0 #2ea043;background:rgba(46,160,67,.15) !important}
+  tr.lsa-best td:first-child{box-shadow:inset 3px 2px 0 #2ea043,inset 0 -2px 0 #2ea043}
+  tr.lsa-best a.btn[href*="/patient/"]{outline:2px solid #2ea043;outline-offset:1px}
+  #lsa-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lsa-box{background:var(--bg);color:var(--fg);width:min(640px,96vw);max-height:92vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #lsa-box *{box-sizing:border-box}
+  #lsa-box,#lsa-box p,#lsa-box label,#lsa-box span,#lsa-box legend,#lsa-box h3{color:var(--fg)}
+  #lsa-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #lsa-box header h3{margin:0;font-size:16px;flex:1}
+  #lsa-body{flex:1;overflow:auto;padding:12px 14px}
+  #lsa-foot{padding:8px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #lsa-box input[type=text],#lsa-box input[type=number],#lsa-box select{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg);width:90px}
+  #lsa-box option{color:var(--in-fg);background:var(--in-bg)}
+  #lsa-box .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  #lsa-box .row > span:first-child{flex:1;min-width:260px}
+  #lsa-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
+  #lsa-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  #lsa-box .muted{color:var(--fg2)}
+  `;
+  function ensureStyle() { if (!document.getElementById('lsa-style')) document.head.append(h('style', { id: 'lsa-style' }, CSS)); }
+  function themeClass() { return 'lsa-theme' + (S.theme === 'light' ? ' light' : ''); }
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    if (attrs) Object.entries(attrs).forEach(([k, v]) => {
+      if (v == null) return;
+      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
+      else if (k === 'value') el.value = v;
+      else el.setAttribute(k, v);
+    });
+    kids.flat().forEach((c) => { if (c != null) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    return el;
+  }
+
+  /* ---------- Fahrzeugfenster ---------- */
+  let state = { ranked: [], idx: 0, why: [] };
+  function keyName(k) { return k === ' ' ? 'Leertaste' : k; }
+
+  function describe(hh) {
+    return hh.name + ' · ' + fmtKm(hh.dist) + (hh.free != null ? ' · ' + hh.free + ' frei' : '') +
+      (hh.dept === true ? ' · Fachabt. ✓' : hh.dept === false ? ' · ohne Fachabt.' : '') +
+      (hh.alliance ? ' · Verband ' + hh.tax + ' %' : ' · eigenes');
+  }
+
+  function mark() {
+    document.querySelectorAll('tr.lsa-best').forEach((r) => r.classList.remove('lsa-best'));
+    const cur = state.ranked[state.idx];
+    if (cur) {
+      cur.row.classList.add('lsa-best');
+      try { cur.row.scrollIntoView({ block: 'nearest' }); } catch (e) { /* egal */ }
+    }
+    render();
+  }
+
+  function render() {
+    const panel = document.getElementById('lsa-panel');
+    if (!panel) return;
+    const cur = state.ranked[state.idx];
+    panel.className = themeClass();
+    panel.replaceChildren(...[
+      h('div', { class: 'lsa-head' },
+        h('span', { class: 'lsa-title' }, 'Sprechwunsch-Assistent'),
+        cur ? h('button', { type: 'button', class: 'lsa-btn primary', title: 'Fährt das markierte Krankenhaus an', onclick: go }, 'Anfahren' + (S.hotkey ? ' (' + keyName(S.hotkey) + ')' : '')) : null,
+        state.ranked.length > 1 ? h('button', { type: 'button', class: 'lsa-btn', onclick: next }, 'Nächster Vorschlag' + (S.hotkeyNext ? ' (' + keyName(S.hotkeyNext) + ')' : '')) : null,
+        h('button', { type: 'button', class: 'lsa-btn', title: 'Einstellungen', onclick: openUI }, '⚙')),
+      cur ? h('div', null, state.idx === 0 ? 'Vorschlag: ' : 'Alternative ' + (state.idx + 1) + ': ', h('b', null, cur.name), h('span', { class: 'muted' }, ' · ' + describe(cur).split(' · ').slice(1).join(' · '))) : null,
+      h('div', { class: cur ? 'muted' : 'warn' }, state.idx === 0 ? state.why.join(' ') : 'Von dir gewählte Alternative.'),
+      S.showList && state.ranked.length > 1 ? h('ol', null, state.ranked.slice(0, 5).map((x, i) =>
+        h('li', { class: i === state.idx ? 'on' : '', title: 'Klicken zum Markieren', onclick: () => { state.idx = i; mark(); } }, describe(x)))) : null].filter(Boolean));
+  }
+
+  function go() {
+    const cur = state.ranked[state.idx];
+    if (cur && cur.link) cur.link.click();
+  }
+  function next() {
+    if (!state.ranked.length) return;
+    state.idx = (state.idx + 1) % Math.min(state.ranked.length, 5);
+    mark();
+  }
+
+  function onKey(e) {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (document.getElementById('lsa-overlay')) return;
+    const k = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const want = (x) => x && (x.length === 1 ? x.toLowerCase() : x) === k;
+    if (want(S.hotkey) && state.ranked[state.idx]) { e.preventDefault(); e.stopPropagation(); go(); }
+    else if (want(S.hotkeyNext) && state.ranked.length > 1) { e.preventDefault(); e.stopPropagation(); next(); }
+  }
+
+  let profile = 'std';
+  async function detectProfile() {
+    const id = (location.pathname.match(/^\/vehicles\/(\d+)/) || [])[1];
+    let type = null;
+    try {
+      const r = await fetch('/api/vehicles/' + id, { credentials: 'same-origin' });
+      if (r.ok && /json/.test(r.headers.get('content-type') || '')) type = Number((await r.json()).vehicle_type);
+    } catch (e) { type = null; }
+    if (type != null && !isNaN(type)) return Object.keys(PROFILE_TYPES).find((k) => PROFILE_TYPES[k].indexOf(type) >= 0) || 'std';
+    // Ersatz: Fahrzeugtyp aus dem Fenster lesen
+    const txt = Array.from(document.querySelectorAll('h1, a[href^="/fahrzeugfarbe/"], a[href*="vehicle_type"]')).map((e) => e.textContent).join(' ');
+    if (/\bITW\b/.test(txt)) return 'itw';
+    if (/\b(RTH|ITH)\b/.test(txt)) return 'air';
+    return 'std';
+  }
+  function rules() {
+    const p = S.profiles[profile];
+    if (!p || !p.on) return S;
+    const r = Object.assign({}, S);
+    RULE_KEYS.forEach((k) => { r[k] = p[k]; });
+    return r;
+  }
+
+  function evaluate() {
+    const list = readHospitals(document);
+    const res = choose(list, rules());
+    const tag = profile !== 'std' && S.profiles[profile] && S.profiles[profile].on ? 'Sonderregel ' + PROFILE_NAMES[profile] + ': ' : '';
+    state = { ranked: res.ranked.slice(0, 8), idx: 0, why: tag ? [tag].concat(res.why) : res.why };
+    mark();
+  }
+
+  async function initVehicle() {
+    const root = document.documentElement;
+    if (root.hasAttribute('data-lsa-init')) return;
+    // Krankenhaus-Tabellen erscheinen nur bei Sprechwunsch eines Patienten
+    let tables = [];
+    for (let i = 0; i < 15; i++) {
+      tables = Array.from(document.querySelectorAll('table')).filter((t) => t.querySelector(LINK));
+      if (tables.length) break;
+      await new Promise((ok) => setTimeout(ok, 200));
+    }
+    if (!tables.length) return;
+    root.setAttribute('data-lsa-init', '1');
+    ensureStyle();
+    profile = await detectProfile();
+    const panel = h('div', { id: 'lsa-panel', class: themeClass() });
+    const firstTable = tables[0];
+    const anchor = (firstTable.closest('.table-responsive') || firstTable);
+    // Panel über der ersten Überschrift vor den Tabellen, sonst direkt über der Tabelle
+    const prev = anchor.previousElementSibling;
+    (prev && /^H[1-6]$/.test(prev.tagName) ? prev : anchor).before(panel);
+    evaluate();
+    document.addEventListener('keydown', onKey, true);
+    // Freie Betten werden vom Spiel nachgeladen: bei Änderungen neu bewerten (Auswahl bleibt, solange möglich)
+    let tm = null;
+    const obs = new MutationObserver((muts) => {
+      if (muts.every((m) => panel.contains(m.target))) return;
+      clearTimeout(tm);
+      tm = setTimeout(() => { if (state.idx === 0) evaluate(); }, 300);
+    });
+    tables.forEach((t) => obs.observe(t, { childList: true, subtree: true, characterData: true }));
+  }
+
+  /* ---------- Einstellungen ---------- */
+  function openUI() {
+    if (document.getElementById('lsa-overlay')) return;
+    ensureStyle();
+    const t = clone(S);
+    const numIn = (k, min, max, o) => { o = o || t; return h('input', { type: 'number', min, max, step: 1, value: o[k], oninput: (e) => { o[k] = Number(e.target.value) || 0; } }); };
+    const keyIn = (k) => h('input', { type: 'text', value: t[k], placeholder: 'aus', title: 'Feld anklicken und Taste drücken. Entf/Rücktaste = aus.',
+      onkeydown: (e) => { e.preventDefault(); e.stopPropagation(); t[k] = /^(Backspace|Delete)$/.test(e.key) ? '' : e.key; e.target.value = t[k]; } });
+    const check = (k, o) => { o = o || t; return h('input', { type: 'checkbox', checked: o[k], onchange: (e) => { o[k] = e.target.checked; } }); };
+    const ruleRows = (o) => [
+      row('Umweg für passende Fachabteilung (km)', numIn('deptExtraKm', 0, 500, o), o === t ? 'Ist das nächste Krankenhaus mit Fachabteilung mehr als so viele km weiter als das nächste überhaupt, wird das nächste genommen.' : null),
+      row('Fachabteilung ist Pflicht (Umweg egal)', check('deptRequired', o), o === t ? 'Nur wenn gar kein freies Krankenhaus mit Fachabteilung da ist, wird das nächste genommen.' : null),
+      row('Umkreis bei Abgabe (km)', numIn('taxRadiusKm', 0, 300, o), o === t ? 'Hat der erste Treffer Abgabe, wird ein günstigeres Krankenhaus gewählt, wenn es höchstens so viel weiter ist.' : null),
+      row('Zählt als Abgabe ab (%)', numIn('taxMinPercent', 0, 100, o)),
+      row('Verbands-Krankenhäuser mit mehr Abgabe nie wählen (%)', numIn('maxTaxPercent', 0, 100, o)),
+      row('Verbands-Krankenhäuser berücksichtigen', check('useAlliance', o))];
+    const profileSet = (k) => h('fieldset', null, h('legend', null, 'Sonderregeln ' + PROFILE_NAMES[k]),
+      row('Eigene Regeln für ' + PROFILE_NAMES[k] + ' verwenden', check('on', t.profiles[k]), 'Aus = es gelten die Standard-Regeln.'),
+      ruleRows(t.profiles[k]));
+    const row = (label, ctrl, hint) => h('div', { class: 'row' }, h('span', null, label, hint ? h('div', { class: 'muted' }, hint) : null), ctrl);
+    const foot = h('div', { id: 'lsa-foot' });
+    const close = () => ov.remove();
+    const ov = h('div', { id: 'lsa-overlay', onclick: (e) => { if (e.target === ov) close(); } },
+      h('div', { id: 'lsa-box', class: themeClass() },
+        h('header', null, h('h3', null, 'Sprechwunsch-Assistent ' + VERSION), h('button', { class: 'lsa-btn', onclick: close }, 'Schließen')),
+        h('div', { id: 'lsa-body' },
+          h('fieldset', null, h('legend', null, 'Standard-Regeln (RTW u. a.; Reihenfolge: Fachabteilung > Abgabe > Entfernung)'),
+            ruleRows(t)),
+          profileSet('itw'),
+          profileSet('air'),
+          h('fieldset', null, h('legend', null, 'Bedienung'),
+            row('Hotkey: markiertes Krankenhaus anfahren', keyIn('hotkey'), 'Wirkt nur im geöffneten Fahrzeugfenster und nur, wenn du die Taste drückst.'),
+            row('Hotkey: nächster Vorschlag', keyIn('hotkeyNext')),
+            row('Rangliste (Top 5) im Panel zeigen', check('showList')),
+            row('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } },
+              h('option', { value: 'dark', selected: t.theme !== 'light' }, 'Dunkel'), h('option', { value: 'light', selected: t.theme === 'light' }, 'Hell')))),
+          h('p', { class: 'muted' }, 'Das Script fährt nie selbst an und sucht keine Sprechwünsche heraus. Es markiert nur im offenen Fenster.')),
+        foot));
+    foot.append(
+      h('button', { class: 'lsa-btn primary', onclick: () => {
+        S = Object.assign(S, t); saveSettings();
+        ov.querySelector('#lsa-box').className = themeClass();
+        if (document.getElementById('lsa-panel')) evaluate();
+        foot.lastChild.textContent = 'Gespeichert.';
+      } }, 'Speichern'),
+      h('button', { class: 'lsa-btn', onclick: () => {
+        if (!window.confirm('Einstellungen auf Standard zurücksetzen?')) return;
+        localStorage.removeItem(STORE_KEY); S = loadSettings(); close(); openUI();
+      } }, 'Zurücksetzen'),
+      h('span', { class: 'muted' }, ''));
+    document.body.append(ov);
+  }
+
+  /* ---------- Menüeintrag auf der Hauptseite ---------- */
+  function addProfileEntry(tries) {
+    tries = tries || 0;
+    if (document.getElementById('lsa-nav')) return;
+    const item = () => h('li', { id: 'lsa-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
+        h('span', { class: 'glyphicon glyphicon-plus-sign', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        'Sprechwunsch-Assistent (Einstellungen)'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const anchor = document.getElementById('laa-nav') || document.getElementById('lng-nav') || (links.find((a) => /Erweiterungs-Manager/i.test(a.textContent)) || {}).parentElement;
+    if (anchor && anchor.tagName === 'LI') { anchor.after(item()); return; }
+    if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
+    if (!document.getElementById('lsa-float')) {
+      ensureStyle();
+      document.body.append(h('button', { id: 'lsa-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '58px', zIndex: 9999 }, onclick: () => openUI() }, 'Sprechwunsch-Assistent'));
+    }
+  }
+
+  if (/^\/vehicles\/\d+\/?$/.test(location.pathname)) initVehicle();
+  else if (window.top === window && (location.pathname === '/' || location.pathname === '')) addProfileEntry();
+
+  // Für Tests ohne Spiel
+  window.__lssSprechwunschAssistent = { readHospitals, choose, loadSettings };
+})();
+    } }),
+    /* ===== Modul: Ausbildungs-Filter 0.2.1 (lss-ausbildungs-filter/LSS-Ausbildungs-Filter.user.js) ===== */
+    Object.assign({"id":"ausbildungs-filter","name":"Ausbildungs-Filter","version":"0.2.1","description":"Blendet beim Ausbilden alle Wachen aus, deren Personal die gewählte Ausbildung schon komplett hat (oder gerade macht), und zeigt bei den übrigen an, wie viele noch offen sind. Nutzt auf Wunsch den Bedarf aus der Personal-Übersicht.","storeKeys":["lssAusbildungsFilter.v1"],"themeKey":"lssAusbildungsFilter.v1","launchIds":[],"hook":null,"menuVisible":false,"source":"lss-ausbildungs-filter/LSS-Ausbildungs-Filter.user.js"}, { run: function () {
+(function () {
+  'use strict';
+  const VERSION = '0.2.1';
+
+  /*
+   * Wichtig: Dieses Script filtert nur die Anzeige auf der Ausbildungsseite einer Schule.
+   * Es wählt kein Personal aus und startet keine Ausbildung. Es liest nur die
+   * Ausbildungs-Zahlen je Wache ab (dieselbe Abfrage, die das Spiel beim Scrollen macht).
+   */
+
+  if (!/^\/(buildings|schoolings)\/\d+\/?$/.test(location.pathname)) return;
+
+  const STORE_KEY = 'lssAusbildungsFilter.v1';
+  const DEFAULTS = {
+    theme: 'dark',
+    enabled: true,        // fertige Wachen ausblenden
+    countInEdu: true,     // „in Ausbildung“ zählt als fertig
+    minOpen: 1,           // ausblenden, wenn weniger als X Personen offen sind
+    hideEmpty: true,      // Wachen ohne Personal ausblenden
+    autoFetch: true,      // Zahlen für alle Wachen selbst abrufen (nicht nur die sichtbaren)
+    parallel: 3,          // so viele Abfragen gleichzeitig
+    showHidden: false,    // ausgeblendete nur abdunkeln statt verstecken
+    useNeed: true,        // Bedarf aus der Personal-Übersicht nutzen (nur so viele ausbilden wie benötigt)
+  };
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+    return Object.assign({}, DEFAULTS, s || {});
+  }
+  let S = loadSettings();
+  function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+
+  /* ---------- Bedarf aus der Personal-Übersicht (nur lesen) ---------- */
+  const NEED_STORE = 'lssPersonalUebersicht.bedarf.v1';
+  let NEED = null;
+  try { NEED = JSON.parse(localStorage.getItem(NEED_STORE)); } catch (e) { NEED = null; }
+  const normName = (n) => String(n || '').toLowerCase().replace(/[\s\-–_.]+/g, '').replace(/ß/g, 'ss');
+  // Lehrgang (z. B. „GW-Gefahrgut Lehrgang“) -> Ausbildung in der Personal-Liste („GW-Gefahrgut“)
+  function trainingFor(edu) {
+    if (!NEED || !edu || !edu.name) return null;
+    const n = normName(edu.name);
+    if (NEED.courses && NEED.courses[n]) return NEED.courses[n];
+    const stripped = normName(edu.name.replace(/\s*(Lehrgang|-?Ausbildung|Schulung)\s*$/i, ''));
+    for (const tr of Object.values(NEED.courses || {})) if (normName(tr) === stripped) return tr;
+    return null;
+  }
+  function needFor(id, tr) { return NEED && NEED.st && NEED.st[id] ? (NEED.st[id][tr] || 0) : 0; }
+  const needActive = (edu) => !!(S.useNeed && trainingFor(edu));
+
+  const num = (s) => { const m = String(s || '').replace(/\./g, '').match(/\d+/); return m ? parseInt(m[0], 10) : NaN; };
+
+  /* ------------------------------------------------------------------ *
+   * Seite erkennen
+   * ------------------------------------------------------------------ */
+  const form = document.querySelector('form[action$="/education"]');
+  const schoolId = /^\/buildings\/(\d+)/.test(location.pathname) ? location.pathname.split('/')[2] : null;
+
+  function eduField() {
+    return document.querySelector('select#education_select, select[name="education_select"]') ||
+      document.querySelector('input[name="education_select"]:checked');
+  }
+  // Wert ist im Spiel „schlüssel:nummer“ (z. B. „gw_gefahrgut:1“)
+  function currentEdu() {
+    const f = eduField();
+    if (f && f.value) {
+      const parts = String(f.value).split(':');
+      const id = parts.length > 1 ? parts[1] : parts[0];
+      let name = '';
+      if (f.tagName === 'SELECT') name = (f.selectedOptions[0] || {}).textContent || '';
+      else name = ((f.closest('label') || f.parentElement || {}).textContent || '');
+      return { key: parts[0], id: /^\d+$/.test(id) ? id : null, name: name.replace(/\s+/g, ' ').replace(/\(.*\)\s*$/, '').trim(), raw: f.value };
+    }
+    if (typeof window.globalEducationKey !== 'undefined' && window.globalEducationKey) {
+      return { key: String(window.globalEducationKey), id: null, name: '', raw: 'g:' + window.globalEducationKey };
+    }
+    return null;
+  }
+
+  function headings() { return Array.from(document.querySelectorAll('.personal-select-heading[building_id]')); }
+
+  /* ------------------------------------------------------------------ *
+   * Zahlen je Wache
+   * ------------------------------------------------------------------ */
+  // cache[edu.raw][buildingId] = { done, inEdu }
+  const cache = {};
+  let apiStaff = null;        // building_id -> personal_count aus /api/buildings
+  let apiStaffLoading = null;
+
+  function parseCounts(text) {
+    const t = String(text || '');
+    const d = t.match(/(\d+)\s*ausgebildete?\s*Person/i);
+    const i = t.match(/(\d+)\s*in\s*Ausbildung/i);
+    let done = d ? parseInt(d[1], 10) : null;
+    let inEdu = i ? parseInt(i[1], 10) : null;
+    // Ersatz: nur Zahlen in grünen/blauen Labels
+    if (done === null) { const m = t.match(/label-success[^>]*>\s*(\d+)/); if (m) done = parseInt(m[1], 10); }
+    if (inEdu === null) { const m = t.match(/label-info[^>]*>\s*(\d+)/); if (m) inEdu = parseInt(m[1], 10); }
+    return { done, inEdu };
+  }
+
+  function staffOf(h) {
+    const right = h.querySelector('.pull-right') || h;
+    const m = (right.textContent || '').match(/([\d.]+)\s*Angestellte/);
+    if (m) return num(m[1]);
+    const id = h.getAttribute('building_id');
+    if (apiStaff && apiStaff[id] !== undefined) return apiStaff[id];
+    return NaN;
+  }
+
+  // Gemeinsame Datenbasis der Skriptzentrale nutzen (lädt Wachen/Fahrzeuge nur einmal für alle Module), sonst selbst laden
+  const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
+  function ensureApiStaff() {
+    if (apiStaff || apiStaffLoading) return;
+    apiStaffLoading = lssJson('/api/buildings')
+      .then((list) => {
+        apiStaff = {};
+        (Array.isArray(list) ? list : []).forEach((b) => { apiStaff[String(b.id)] = b.personal_count; });
+        refresh();
+      })
+      .catch((e) => console.warn('[Ausbildungs-Filter] /api/buildings:', e));
+  }
+
+  // Zahlen, die das Spiel selbst schon in den Wachen-Kopf geschrieben hat
+  function readGameCounts(h, edu) {
+    const id = h.getAttribute('building_id');
+    const span = h.querySelector('.personal-select-heading-building') || document.getElementById('personal-select-heading-building-' + id);
+    if (!span) return;
+    const t = span.textContent || '';
+    if (!t.trim() || /Lade/i.test(t)) return;
+    const c = parseCounts(span.innerHTML + ' ' + t);
+    if (c.done === null && c.inEdu === null) return;
+    (cache[edu.raw] = cache[edu.raw] || {})[id] = { done: c.done || 0, inEdu: c.inEdu || 0 };
+  }
+
+  /* ---------- eigene Abfrage für alle Wachen (nur lesen) ---------- */
+  let gen = 0;
+  const queue = [];
+  let running = 0;
+  const failed = {};
+
+  function startFetchAll(edu) {
+    gen++;
+    queue.length = 0;
+    if (!S.autoFetch || !schoolId || !edu || !edu.id) return;
+    const myGen = gen;
+    headings().forEach((h) => {
+      const id = h.getAttribute('building_id');
+      if (!(cache[edu.raw] && cache[edu.raw][id])) queue.push({ id, edu, gen: myGen });
+    });
+    pump();
+  }
+
+  function pump() {
+    while (running < Math.max(1, S.parallel) && queue.length) {
+      const job = queue.shift();
+      if (job.gen !== gen) continue;
+      if (cache[job.edu.raw] && cache[job.edu.raw][job.id]) continue;
+      running++;
+      fetch('/buildings/' + schoolId + '/schoolingEducationCheck?education=' + encodeURIComponent(job.edu.id) + '&only_building_id=' + encodeURIComponent(job.id), { credentials: 'include' })
+        .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
+        .then((text) => {
+          const c = parseCounts(text);
+          (cache[job.edu.raw] = cache[job.edu.raw] || {})[job.id] = { done: c.done || 0, inEdu: c.inEdu || 0, unsure: c.done === null && c.inEdu === null };
+        })
+        .catch((e) => { failed[job.id] = true; console.warn('[Ausbildungs-Filter] Wache ' + job.id + ':', e.message); })
+        .finally(() => { running--; scheduleRefresh(); pump(); });
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Anzeigen / Ausblenden
+   * ------------------------------------------------------------------ */
+  let stats = { total: 0, hidden: 0, known: 0, open: 0 };
+
+  function badgeFor(h) {
+    let b = h.querySelector('.lwf-badge');
+    if (!b) {
+      b = document.createElement('span');
+      b.className = 'lwf-badge label';
+      const right = h.querySelector('.pull-right');
+      if (right) right.prepend(b, ' '); else h.append(' ', b);
+    }
+    return b;
+  }
+
+  function refresh() {
+    const edu = currentEdu();
+    const list = headings();
+    stats = { total: list.length, hidden: 0, known: 0, open: 0 };
+    let needApi = false;
+    list.forEach((h) => {
+      const panel = h.closest('.panel') || h.parentElement;
+      const id = h.getAttribute('building_id');
+      if (!edu) { setHidden(panel, false); const b = h.querySelector('.lwf-badge'); if (b) b.remove(); return; }
+      readGameCounts(h, edu);
+      const c = cache[edu.raw] && cache[edu.raw][id];
+      const staff = staffOf(h);
+      if (isNaN(staff)) needApi = true;
+      const b = badgeFor(h);
+      if (!c || isNaN(staff)) {
+        b.className = 'lwf-badge label lwf-wait';
+        b.textContent = failed[id] ? 'Zahl fehlt' : '…';
+        b.title = 'Ausbildungs-Filter: Zahlen werden noch geladen';
+        setHidden(panel, false);
+        return;
+      }
+      stats.known++;
+      const trained = c.done + (S.countInEdu ? c.inEdu : 0);
+      const tr = needActive(edu) ? trainingFor(edu) : null;
+      const want = tr ? Math.min(staff, needFor(id, tr)) : staff;
+      const picked = panel ? panel.querySelectorAll('.schooling_checkbox:checked').length : 0;
+      const open = Math.max(0, want - trained);
+      stats.open += Math.max(0, open - picked);
+      if (tr) {
+        b.textContent = want === 0 ? 'nicht benötigt' : open > 0 ? 'noch ' + open + ' benötigt' + (picked ? ' (' + picked + ' gewählt)' : '') : 'Bedarf gedeckt';
+      } else {
+        b.textContent = open > 0 ? 'noch ' + open + ' offen' + (picked ? ' (' + picked + ' gewählt)' : '') : (staff === 0 ? 'kein Personal' : 'alle ausgebildet');
+      }
+      if (picked && picked >= open && open > 0) b.textContent = open + ' benötigt, ' + picked + ' gewählt ✓';
+      b.title = 'Ausbildungs-Filter: ' + staff + ' Angestellte, ' + c.done + ' ausgebildet, ' + c.inEdu + ' in Ausbildung' +
+        (tr ? ', Bedarf laut Personal-Übersicht: ' + needFor(id, tr) : '') + (c.unsure ? ' (Antwort des Spiels nicht erkannt, als 0 gezählt)' : '');
+      b.className = 'lwf-badge label ' + (open > 0 ? (open < 10 ? 'lwf-few' : 'lwf-many') : 'lwf-none');
+      let hide = S.enabled && (staff === 0 ? S.hideEmpty : open < (tr ? 1 : Math.max(1, S.minOpen)));
+      // nie ausblenden, wenn dort schon jemand angehakt ist
+      if (hide && panel && panel.querySelector('.schooling_checkbox:checked')) hide = false;
+      if (hide) stats.hidden++;
+      setHidden(panel, hide);
+    });
+    if (needApi) ensureApiStaff();
+    renderStatus(edu);
+  }
+
+  function setHidden(panel, hide) {
+    if (!panel) return;
+    panel.classList.toggle('lwf-hidden', !!hide && !S.showHidden);
+    panel.classList.toggle('lwf-dim', !!hide && S.showHidden);
+  }
+
+  let refreshTimer = null;
+  function scheduleRefresh() {
+    if (refreshTimer) return;
+    refreshTimer = setTimeout(() => { refreshTimer = null; refresh(); }, 150);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Oberfläche
+   * ------------------------------------------------------------------ */
+  const VARS = '--bg:#1e2126;--bg2:#262a30;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--ok:#6fcf73;--warn:#f0b44c;--btn:#33383f';
+  const VARS_LIGHT = '--bg:#fff;--bg2:#f6f6f6;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--ok:#2a7d2a;--warn:#a86200;--btn:#f0f0f0';
+  const css = `
+  .lwf-theme{${VARS}}
+  .lwf-theme.light{${VARS_LIGHT}}
+  #lwf-panel{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px}
+  #lwf-panel .lwf-row{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
+  #lwf-panel label{font-weight:normal;margin:0;display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--fg)}
+  #lwf-panel input[type=number],#lwf-panel select{background:var(--in-bg);color:var(--in-fg);border:1px solid var(--in-line);border-radius:4px;padding:1px 4px}
+  #lwf-panel input[type=number]{width:52px}
+  #lwf-panel .lwf-title{font-weight:bold}
+  #lwf-panel .lwf-status{color:var(--fg2);margin-top:6px}
+  #lwf-panel .lwf-status b{color:var(--fg)}
+  #lwf-panel button{background:var(--btn);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:1px 8px;font-size:12px}
+  #lwf-panel .lwf-ver{color:var(--fg2);font-size:11px;margin-left:auto}
+  .panel.lwf-hidden{display:none !important}
+  .panel.lwf-dim{opacity:.35}
+  .lwf-badge{margin-right:4px}
+  .lwf-badge.lwf-wait{background:#6c757d}
+  .lwf-badge.lwf-few{background:#d58512}
+  .lwf-badge.lwf-many{background:#2f7ab8}
+  .lwf-badge.lwf-none{background:#3d8b3d}
+  `;
+  const style = document.createElement('style');
+  style.textContent = css;
+  document.head.append(style);
+
+  function themeClass() { return 'lwf-theme' + (S.theme === 'light' ? ' light' : ''); }
+
+  let panelEl = null;
+  function buildPanel() {
+    if (panelEl && document.contains(panelEl)) return;
+    const anchor = document.getElementById('accordion');
+    if (!anchor) return;
+    panelEl = document.createElement('div');
+    panelEl.id = 'lwf-panel';
+    panelEl.className = themeClass();
+    panelEl.innerHTML = `
+      <div class="lwf-row">
+        <span class="lwf-title">Ausbildungs-Filter</span>
+        <label><input type="checkbox" data-k="enabled"> Fertige Wachen ausblenden</label>
+        <label><input type="checkbox" data-k="countInEdu"> „in Ausbildung“ zählt als fertig</label>
+        <label>Ausblenden unter <input type="number" min="1" max="999" data-k="minOpen"> offenen</label>
+        <label><input type="checkbox" data-k="hideEmpty"> Wachen ohne Personal ausblenden</label>
+        <label><input type="checkbox" data-k="autoFetch"> Alle Wachen gleich prüfen</label>
+        <label><input type="checkbox" data-k="showHidden"> Ausgeblendete nur abdunkeln</label>
+        <label title="Nur so viele Leute je Wache ausbilden, wie Fahrzeuge und Sollwerte der Personal-Übersicht brauchen"><input type="checkbox" data-k="useNeed"> Bedarf aus Personal-Übersicht</label>
+        <label>Darstellung <select data-k="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
+        <span class="lwf-ver">v${VERSION}</span>
+      </div>
+      <div class="lwf-status"></div>`;
+    panelEl.querySelectorAll('[data-k]').forEach((el) => {
+      const k = el.dataset.k;
+      if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = S[k];
+      el.addEventListener('change', () => {
+        if (el.type === 'checkbox') S[k] = el.checked;
+        else if (el.type === 'number') S[k] = Math.max(1, parseInt(el.value, 10) || 1);
+        else S[k] = el.value;
+        saveSettings();
+        panelEl.className = themeClass();
+        if (k === 'autoFetch' && S.autoFetch) startFetchAll(currentEdu());
+        refresh();
+      });
+    });
+    const h3 = anchor.previousElementSibling && anchor.previousElementSibling.tagName === 'H3' ? anchor.previousElementSibling : null;
+    (h3 || anchor).before(panelEl);
+  }
+
+  function renderStatus(edu) {
+    if (!panelEl) return;
+    const st = panelEl.querySelector('.lwf-status');
+    if (!edu) { st.textContent = 'Wähle oben eine Ausbildung, dann werden die fertigen Wachen ausgeblendet.'; return; }
+    const loading = stats.known < stats.total;
+    st.innerHTML = '';
+    const add = (t, bold) => { const e = document.createElement(bold ? 'b' : 'span'); e.textContent = t; st.append(e); };
+    if (edu.name) { add(edu.name, true); add(': '); }
+    if (S.useNeed) {
+      const tr = trainingFor(edu);
+      if (tr) add('[Bedarf „' + tr + '“ aus der Personal-Übersicht, Stand ' + new Date(NEED.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + '] ');
+      else add(NEED ? '[kein Bedarf zu diesem Lehrgang bekannt, es zählt das ganze Personal] ' : '[Personal-Übersicht noch nicht geöffnet, es zählt das ganze Personal] ');
+    }
+    add(String(stats.hidden), true); add(' von ' + stats.total + ' Wachen ausgeblendet, zusammen '); add(String(stats.open), true); add(needActive(edu) ? ' Personen noch benötigt' : ' Personen noch offen');
+    if (loading) {
+      add(' (' + stats.known + ' von ' + stats.total + ' Wachen geprüft' + (S.autoFetch && schoolId && edu.id ? '' : ', der Rest lädt beim Scrollen') + ')');
+    }
+    add('. ');
+    if (Object.keys(failed).length) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Fehlende erneut laden';
+      btn.addEventListener('click', () => { Object.keys(failed).forEach((k) => delete failed[k]); startFetchAll(currentEdu()); refresh(); });
+      st.append(btn);
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Start und Beobachtung
+   * ------------------------------------------------------------------ */
+  let lastEdu = null;
+  function checkEduChange() {
+    const edu = currentEdu();
+    const raw = edu ? edu.raw : null;
+    if (raw === lastEdu) return false;
+    lastEdu = raw;
+    Object.keys(failed).forEach((k) => delete failed[k]);
+    startFetchAll(edu);
+    refresh();
+    return true;
+  }
+
+  let knownCount = 0;
+  function onDomChange() {
+    if (!document.getElementById('accordion') && !headings().length) return;
+    buildPanel();
+    const n = headings().length;
+    if (n !== knownCount) { knownCount = n; startFetchAll(currentEdu()); }
+    scheduleRefresh();
+  }
+
+  if (!form && !document.querySelector('.personal-select-heading')) {
+    // Seite ist keine Ausbildungsseite (z. B. normale Wache). Später nachgeladene Inhalte trotzdem beachten.
+    const mo0 = new MutationObserver(() => {
+      if (document.querySelector('.personal-select-heading')) { mo0.disconnect(); init(); }
+    });
+    mo0.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => mo0.disconnect(), 30000);
+    return;
+  }
+  init();
+
+  function init() {
+    buildPanel();
+    document.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t && t.name === 'education_select') setTimeout(checkEduChange, 50);
+      if (t && t.classList && t.classList.contains('schooling_checkbox')) scheduleRefresh();
+    }, true);
+    document.addEventListener('ausbildungs-mausschoner:buildings-appended', onDomChange);
+    // Zahlen, die das Spiel nachlädt, und neue Wachen-Panels beobachten
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) {
+        const n = m.target;
+        if (n && n.closest && (n.closest('#lwf-panel') || n.closest('.lwf-badge'))) continue;
+        onDomChange();
+        return;
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    // falls ein anderes Script die Ausbildung ohne change-Ereignis setzt
+    setInterval(checkEduChange, 1000);
+    checkEduChange();
+    refresh();
+    console.log('[Ausbildungs-Filter] v' + VERSION + ' aktiv (Schule ' + (schoolId || '?') + ')');
+  }
+})();
+    } }),
+    /* ===== Modul: Personal-Übersicht 0.11.1 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
+    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.11.1","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
+(function () {
+  'use strict';
+  const VERSION = '0.11.1';
+  // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
+  const LSZ_MENU_VISIBLE = true;
+
+  /*
+   * Wichtig: Dieses Script liest nur. Es ruft /api/buildings und die Personal-Seite
+   * jeder Wache (/buildings/ID/personals) ab, nacheinander und gebremst, genau wie
+   * beim Öffnen der Seiten von Hand. Es wählt niemanden aus und startet keine Ausbildung.
+   */
+
+  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+
+  const STORE_KEY = 'lssPersonalUebersicht.v1';
+  const CACHE_STORE = 'lssPersonalUebersicht.daten.v1';   // abgerufene Zahlen (nicht Teil der Sicherung)
+  const DEFAULTS = {
+    theme: 'dark',
+    parallel: 2,          // so viele Abfragen gleichzeitig
+    fullCrew: true,       // jede Ausbildung für die ganze (maximale) Besatzung zählen
+    wlfFromAB: true,      // WLF-Besatzung braucht die Ausbildungen der Abrollbehälter auf der Wache
+    wlfExtra: [],         // diese Ausbildungen braucht jede WLF-Besatzung zusätzlich
+    autoPerHour: 0,       // im Hintergrund so viele Wachen pro Stunde aktualisieren (0 = aus)
+    stationTargets: {},   // Sollwerte einzelner Wachen: { building_id: { Ausbildung: Anzahl | -1 } }
+    prio: [],             // vorgemerkte Wachen: werden bei der automatischen Aktualisierung zuerst geholt
+    pauseMs: 350,         // Pause nach jeder Abfrage
+    maxAgeH: 24,          // „Veraltete laden“: älter als so viele Stunden
+    targets: {},          // Sollwerte: { Wachentyp: { Ausbildung: Anzahl } }, -1 = alle Angestellten
+    hiddenCols: [],       // ausgeblendete Ausbildungs-Spalten
+    onlyGaps: false,
+    typeFilter: '',
+    lstFilter: '',
+    smallShare: true,     // Kleinwachen nutzen die Sollwerte der normalen Wache
+    useVehicles: true,    // Bedarf aus den Fahrzeugen der Wache ableiten
+  };
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+    s = Object.assign({}, DEFAULTS, s || {});
+    if (!s.targets || typeof s.targets !== 'object') s.targets = {};
+    if (!Array.isArray(s.hiddenCols)) s.hiddenCols = [];
+    if (!s.stationTargets || typeof s.stationTargets !== 'object') s.stationTargets = {};
+    return s;
+  }
+  let S = loadSettings();
+  let saveSettings = function () { localStorage.setItem(STORE_KEY, JSON.stringify(S)); };
+
+  // DATA[buildingId] = { t: Zeitpunkt, n: Personal, u: im Unterricht, e: { Ausbildung: Anzahl } }
+  let DATA = {};
+  try { DATA = JSON.parse(localStorage.getItem(CACHE_STORE)) || {}; } catch (e) { DATA = {}; }
+  let saveTimer = null;
+  let saveData = function () {
+    if (saveTimer) return;
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      try { localStorage.setItem(CACHE_STORE, JSON.stringify(DATA)); } catch (e) { console.warn('[Personal-Übersicht] Speichern fehlgeschlagen:', e); }
+    }, 800);
+  }
+
+  const BTYPES = {
+    0: 'Feuerwache', 1: 'Feuerwehrschule', 2: 'Rettungswache', 3: 'Rettungsschule', 4: 'Krankenhaus', 5: 'RTH-Station',
+    6: 'Polizeiwache', 7: 'Leitstelle', 8: 'Polizeischule', 9: 'THW', 10: 'THW-Bundesschule', 11: 'Bereitschaftspolizei',
+    12: 'SEG', 13: 'Polizeihubschrauberstation', 14: 'Bereitstellungsraum', 15: 'Wasserrettung', 16: 'Verbandszellen',
+    17: 'Polizei-Sondereinheiten', 18: 'Feuerwache (Kleinwache)', 19: 'Polizeiwache (Kleinwache)', 20: 'Rettungswache (Kleinwache)',
+    21: 'Rettungshundestaffel', 22: 'Großer Komplex', 23: 'Kleiner Komplex', 24: 'Reiterstaffel', 25: 'Bergrettungswache',
+    26: 'Seenotrettungswache', 27: 'Schule für Seefahrt und Seenotrettung', 28: 'Hubschrauberstation (Seenotrettung)',
+  };
+  const SCHOOL_TYPES = [1, 3, 8, 10, 27];
+
+  // Lehrgänge je Ausbildung: [Schulart, Lehrgang, Tage] (Quelle wie unten: LSSM V.4, de_DE)
+  const SCHOOLING = {"GW-Messtechnik":[["Feuerwehr","GW-Messtechnik Lehrgang",3]],"GW-Gefahrgut":[["Feuerwehr","GW-Gefahrgut Lehrgang",3]],"GW-Höhenrettung":[["Feuerwehr","Höhenrettung Lehrgang",4]],"ELW 2":[["Feuerwehr","ELW 2 Lehrgang",7]],"Wechsellader":[["Feuerwehr","Wechsellader Lehrgang",2]],"Dekon-P":[["Feuerwehr","Dekon-P Lehrgang",3]],"Feuerwehrkran":[["Feuerwehr","Feuerwehrkran Lehrgang",3]],"GW-Wasserrettung":[["Feuerwehr","GW-Wasserrettung Lehrgang",3],["Rettungsdienst","GW-Wasserrettung Lehrgang",3],["THW","Fachgruppe Wassergefahren",3]],"GW-Taucher":[["Feuerwehr","GW-Taucher Lehrgang",5],["Rettungsdienst","GW-Taucher Lehrgang",5],["THW","Fachgruppe Bergungstaucher",5]],"Notarzt":[["Feuerwehr","Notarzt-Ausbildung",7],["Rettungsdienst","Notarzt-Ausbildung",7]],"Flugfeldlöschfahrzeug":[["Feuerwehr","Flugfeldlöschfahrzeug-Ausbildung",7]],"Rettungstreppe":[["Feuerwehr","Rettungstreppen-Ausbildung",2]],"Werkfeuerwehr":[["Feuerwehr","Werkfeuerwehr-Ausbildung",2]],"Intensivpflege":[["Feuerwehr","Intensivpflege",3],["Rettungsdienst","Intensivpflege",3]],"NEA200":[["Feuerwehr","NEA200 Fortbildung",7]],"Drohnen-Schulung":[["Feuerwehr","Drohnen-Schulung",3]],"Feuerwehr-Verpflegungseinheit":[["Feuerwehr","Feuerwehr-Verpflegungseinheit",3]],"Verpflegungshelfer":[["Feuerwehr","Verpflegungshelfer",3],["Rettungsdienst","Verpflegungshelfer",3],["THW","Verpflegungshelfer",3]],"Bahnrettung":[["Feuerwehr","Bahnrettung",3]],"Wald- und Vegetationsbrandbekämpfung":[["Feuerwehr","Wald- und Vegetationsbrandbekämpfung",1]],"Zugführer (leBefKw)":[["Polizei","Zugführer (leBefKw)",7]],"Hundertschaftsführer (FüKw)":[["Polizei","Hundertschaftsführer (FüKw)",7]],"Polizeihubschrauber":[["Polizei","Polizeihubschrauber",7]],"Wasserwerfer":[["Polizei","Wasserwerfer",7]],"SEK":[["Polizei","SEK",7]],"MEK":[["Polizei","MEK",7]],"Hundeführer (Schutzhund)":[["Polizei","Hundeführer (Schutzhund)",7]],"Motorradstaffel":[["Polizei","Motorradstaffel",3]],"Brandbekämpfung":[["Polizei","Brandbekämpfung",3]],"Kriminalpolizist":[["Polizei","Kriminalpolizei",7]],"Dienstgruppenleitung":[["Polizei","Dienstgruppenleitung",7]],"Reiterstaffel":[["Polizei","Reiterstaffel",3]],"Windenoperator":[["Polizei","Windenoperator",5],["Rettungsdienst","Windenoperator",5],["Wasserrettung","Windenoperator",5]],"Lautsprecheroperator":[["Polizei","Lautsprecheroperator",3]],"Autobahnpolizei":[["Polizei","Autobahnpolizei",3]],"LNA":[["Rettungsdienst","LNA-Ausbildung",9]],"OrgL":[["Rettungsdienst","OrgL-Ausbildung",11]],"Einsatzleitung (SEG)":[["Rettungsdienst","SEG - Einsatzleitung",4]],"GW-San":[["Rettungsdienst","SEG - GW-San",3]],"Rettungshundeführer":[["Rettungsdienst","Rettungshundeführer",5]],"Drohnenoperator":[["Rettungsdienst","Drohnenoperator",3]],"Betreuungshelfer":[["Rettungsdienst","Betreuungsdienst",3]],"Höhenretter":[["Rettungsdienst","Höhenretter",5]],"EL Bergrettung":[["Rettungsdienst","Einsatzleiter Bergrettung",5]],"SEG - Technik und Sicherheit":[["Rettungsdienst","Technik und Sicherheit",5]],"Zugtrupp":[["THW","Zugtrupp",7]],"Fachgruppe Räumen":[["THW","Fachgruppe Räumen",7]],"Rettungshundeführer (THW)":[["THW","Fachgruppe Rettungshundeführer",5]],"Fachgruppe Wasserschaden/Pumpen":[["THW","Fachgruppe Wasserschaden/Pumpen",7]],"FGr SB":[["THW","Fachgruppe Schwere Bergung",7]],"FGr E":[["THW","Fachgruppe Elektroversorgung",7]],"Tr UL":[["THW","Trupp Unbemannte Luftfahrtsysteme",3]],"Fachzug Führung und Kommunikation":[["THW","Fachzug Führung und Kommunikation",7]],"Logistik-Verpflegung":[["THW","Logistik-Verpflegung",3]],"Fachgruppe Brückenbau":[["THW","Fachgruppe Brückenbau",3]],"Kranführer":[["THW","Kranführer",3]],"Seenotretter":[["Wasserrettung","Seenotretter",5]],"Hubschrauberpilot (Seenotrettung)":[["Wasserrettung","Hubschrauberpilot (Seenotrettung)",5]],"Notfallsanitäter mit Wasserrettungsausbildung":[["Wasserrettung","Wasserrettungsausbildung für Notfallsanitäter",7]]};
+
+  // Welche Ausbildungen zu welcher Wache passen (Organisation des Personals). Komplexe: alle.
+  const ORG_OF = { 0: 'Feuerwehr', 18: 'Feuerwehr', 2: 'Rettungsdienst', 20: 'Rettungsdienst', 5: 'Rettungsdienst', 12: 'Rettungsdienst',
+    15: 'Rettungsdienst', 21: 'Rettungsdienst', 25: 'Rettungsdienst', 6: 'Polizei', 19: 'Polizei', 11: 'Polizei', 13: 'Polizei', 17: 'Polizei',
+    24: 'Polizei', 29: 'Polizei', 9: 'THW', 26: 'Wasserrettung', 28: 'Wasserrettung' };
+  // true, wenn die Ausbildung an Wachen dieses Typs vorkommen kann. Unbekannte Ausbildungen immer zeigen.
+  function fitsType(tr, btype) {
+    const org = ORG_OF[btype];
+    const defs = SCHOOLING[tr];
+    if (!org || !defs) return true;
+    return defs.some((d) => d[0] === org);
+  }
+  function fits(tr, b) {
+    if (fitsType(tr, b.building_type)) return true;
+    const d = DATA[b.id];   // was die Wache schon hat oder braucht, immer zeigen
+    return !!((d && d.e[tr]) || needOf(b)[tr]);
+  }
+
+  /*
+   * Ausbildungsbedarf je Fahrzeugtyp: Typ-ID: [Name, Besatzung max., [[Ausbildung, Anzahl]]]
+   * Anzahl 0 = die ganze Besatzung braucht sie. Namen wie in der Personal-Liste des Spiels.
+   * Quelle: Fahrzeugdaten des LSS-Managers (LSSM V.4, de_DE), Stand Dezember 2026.
+   */
+  const VREQ = {
+    12:["GW-Messtechnik",3,[["GW-Messtechnik", 0]]], 27:["GW-Gefahrgut",3,[["GW-Gefahrgut", 0]]], 29:["NEF",2,[["Notarzt", 0]]],
+    31:["RTH",2,[["Notarzt", 0]]], 33:["GW-Höhenrettung",9,[["GW-Höhenrettung", 0]]], 34:["ELW 2",6,[["ELW 2", 0]]],
+    35:["leBefKw",3,[["Zugführer (leBefKw)", 0]]], 40:["MTW-TZ",4,[["Zugtrupp", 0]]], 42:["LKW K 9",3,[["Fachgruppe Räumen", 0]]],
+    45:["MLW 5",6,[["Fachgruppe Räumen", 0]]], 46:["WLF",3,[["Wechsellader", 0]]], 51:["FüKW (Polizei)",3,[["Hundertschaftsführer (FüKw)", 0]]],
+    53:["Dekon-P",6,[["Dekon-P", 0]]], 54:["AB-Dekon-P",0,[["Dekon-P", 0]]], 55:["KdoW-LNA",1,[["LNA", 0]]], 56:["KdoW-OrgL",1,[["OrgL", 0]]],
+    57:["FwK",2,[["Feuerwehrkran", 0]]], 59:["ELW 1 (SEG)",2,[["Einsatzleitung (SEG)", 0]]], 60:["GW-San",6,[["GW-San", 0]]],
+    61:["Polizeihubschrauber",3,[["Polizeihubschrauber", 0]]], 63:["GW-Taucher",2,[["GW-Taucher", 0]]],
+    64:["GW-Wasserrettung",6,[["GW-Wasserrettung", 0]]], 66:["Anh MzB",0,[["GW-Wasserrettung", 0]]], 67:["Anh SchlB",0,[["GW-Wasserrettung", 0]]],
+    68:["Anh MzAB",0,[["GW-Wasserrettung", 0]]], 69:["Tauchkraftwagen",2,[["GW-Taucher", 0]]], 70:["MZB",0,[["GW-Wasserrettung", 0]]],
+    71:["AB-MZB",0,[["GW-Wasserrettung", 0]]], 72:["WaWe 10",5,[["Wasserwerfer", 0]]], 73:["GRTW",6,[["Notarzt", 1]]], 74:["NAW",3,[["Notarzt", 1]]],
+    75:["FLF",3,[["Flugfeldlöschfahrzeug", 0]]], 76:["Rettungstreppe",2,[["Rettungstreppe", 0]]], 79:["SEK - ZF",4,[["SEK", 0]]],
+    80:["SEK - MTF",9,[["SEK", 0]]], 81:["MEK - ZF",4,[["MEK", 0]]], 82:["MEK - MTF",9,[["MEK", 0]]], 83:["GW-Werkfeuerwehr",9,[["Werkfeuerwehr", 0]]],
+    84:["ULF mit Löscharm",3,[["Werkfeuerwehr", 0]]], 85:["TM 50",3,[["Werkfeuerwehr", 0]]], 86:["Turbolöscher",3,[["Werkfeuerwehr", 0]]],
+    91:["Rettungshundefahrzeug",5,[["Rettungshundeführer", 0]]], 92:["Anh Hund",0,[["Rettungshundeführer (THW)", 0]]],
+    94:["DHuFüKW",2,[["Hundeführer (Schutzhund)", 0]]], 95:["Polizeimotorrad",1,[["Motorradstaffel", 0]]],
+    96:["Außenlastbehälter (allgemein)",0,[["Brandbekämpfung", 0]]], 97:["ITW",3,[["Intensivpflege", 2], ["Notarzt", 1]]],
+    98:["Zivilstreifenwagen",2,[["Kriminalpolizist", 0]]], 100:["MLW 4",7,[["Fachgruppe Wasserschaden/Pumpen", 0]]],
+    101:["Anh SwPu",0,[["Fachgruppe Wasserschaden/Pumpen", 1]]], 102:["Anh 7",0,[["Fachgruppe Wasserschaden/Pumpen", 1]]],
+    103:["FuStW (DGL)",2,[["Dienstgruppenleitung", 1]]], 109:["MzGW SB",9,[["FGr SB", 0]]], 112:["NEA200",0,[["FGr E", 1]]],
+    113:["NEA200",0,[["NEA200", 1]]], 125:["MTW-Tr UL",4,[["Tr UL", 0]]], 126:["MTF Drohne",5,[["Drohnen-Schulung", 4]]],
+    127:["GW-UAS",4,[["Drohnenoperator", 0]]], 128:["ELW Drohne",5,[["Drohnen-Schulung", 0]]],
+    129:["ELW 2 Drohne",6,[["Drohnen-Schulung", 0], ["ELW 2", 0]]], 130:["GW-Bt",3,[["Betreuungshelfer", 1], ["Verpflegungshelfer", 2]]],
+    131:["Bt-Kombi",9,[["Betreuungshelfer", 0]]], 133:["Bt LKW",3,[["Betreuungshelfer", 1], ["Verpflegungshelfer", 2]]],
+    134:["Pferdetransporter klein",4,[["Reiterstaffel", 2]]], 135:["Pferdetransporter groß",2,[["Reiterstaffel", 0]]],
+    136:["Anh Pferdetransport",0,[["Reiterstaffel", 0]]], 138:["GW-Verpflegung",6,[["Feuerwehr-Verpflegungseinheit", 1], ["Verpflegungshelfer", 2]]],
+    139:["GW-Küche",3,[["Feuerwehr-Verpflegungseinheit", 1], ["Verpflegungshelfer", 2]]],
+    140:["MTW-Verpflegung",6,[["Feuerwehr-Verpflegungseinheit", 0]]], 144:["FüKW (THW)",4,[["Fachzug Führung und Kommunikation", 0]]],
+    145:["FüKomKW",7,[["Fachzug Führung und Kommunikation", 0]]], 147:["FmKW",7,[["Fachzug Führung und Kommunikation", 0]]],
+    148:["MTW-FGr K",4,[["Fachzug Führung und Kommunikation", 0]]], 149:["GW-Bergrettung (NEF)",6,[["Notarzt", 1]]],
+    151:["ELW Bergrettung",3,[["EL Bergrettung", 0]]], 153:["Hundestaffel (Bergrettung)",5,[["Rettungshundeführer", 0]]],
+    155:["Anh Höhenrettung (Bergrettung)",0,[["Höhenretter", 4]]],
+    156:["Polizeihubschrauber mit verbauter Winde",3,[["Polizeihubschrauber", 1], ["Windenoperator", 1]]],
+    157:["RTH Winde",2,[["Windenoperator", 1], ["Notarzt", 1]]], 158:["GW-Höhenrettung (Bergrettung)",4,[["Höhenretter", 0]]],
+    159:["Seenotrettungskreuzer",9,[["Seenotretter", 0]]],
+    161:["Hubschrauber (Seenotrettung)",4,[["Hubschrauberpilot (Seenotrettung)", 1], ["Windenoperator", 1], ["Notfallsanitäter mit Wasserrettungsausbildung", 1]]],
+    162:["RW-Schiene",3,[["Bahnrettung", 0]]], 163:["HLF Schiene",9,[["Bahnrettung", 0]]], 165:["LauKw",5,[["Lautsprecheroperator", 0]]],
+    171:["GW-TeSi",5,[["SEG - Technik und Sicherheit", 0]]], 172:["LKW Technik (Notstrom)",6,[["SEG - Technik und Sicherheit", 1]]],
+    173:["MTW-TeSi",7,[["SEG - Technik und Sicherheit", 1]]], 174:["Anh TeSi",0,[["SEG - Technik und Sicherheit", 2]]],
+    175:["Anh NEA 50",0,[["SEG - Technik und Sicherheit", 2]]],
+    176:["LKW 7 Lbw (FGr Log-V)",3,[["Logistik-Verpflegung", 1], ["Verpflegungshelfer", 2]]], 177:["MTW-FGr Log-V",5,[["Logistik-Verpflegung", 0]]],
+    180:["AB-NEA200",0,[["NEA200", 1]]], 181:["MzGW (FGr BrB)",9,[["Fachgruppe Brückenbau", 0]]], 182:["Mobilkran",1,[["Kranführer", 0]]],
+    183:["Anh Plattform (FGr BrB)",0,[["Fachgruppe Brückenbau", 6]]], 184:["FuStW (AP)",2,[["Autobahnpolizei", 0]]],
+    187:["TLF 3000 W",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]], 188:["TLF 5000 W",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]],
+    189:["GTLF 10000 W",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]], 190:["GW-Waldbrand",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]],
+    191:["Anh Waldbrand",0,[["Wald- und Vegetationsbrandbekämpfung", 1]]], 192:["AB-Waldbrand",0,[["Wald- und Vegetationsbrandbekämpfung", 1]]],
+    193:["ITH",4,[["Intensivpflege", 2], ["Notarzt", 1]]],
+  };
+
+  // Ausbildungsnamen vereinheitlichen: Groß-/Kleinschreibung, Leerzeichen und Bindestriche sind egal
+  // (z. B. „Hundertschaftsführer (FüKW)“ im Spiel = „Hundertschaftsführer (FüKw)“ in den Fahrzeugdaten)
+  const normName = (n) => String(n || '').toLowerCase().replace(/[\s\-–_.]+/g, '').replace(/ß/g, 'ss');
+  const CANON = {};
+  Object.keys(SCHOOLING).forEach((n) => { CANON[normName(n)] = n; });
+  Object.values(VREQ).forEach((v) => v[2].forEach(([n]) => { if (!CANON[normName(n)]) CANON[normName(n)] = n; }));
+  const canon = (n) => CANON[normName(n)] || n;
+  function canonData(d) {
+    if (!d || !d.e) return d;
+    const e = {};
+    for (const [k, v] of Object.entries(d.e)) { const c = canon(k); e[c] = (e[c] || 0) + v; }
+    d.e = e;
+    return d;
+  }
+  Object.values(DATA).forEach(canonData);
+
+  // Wechselladerfahrzeuge und Abrollbehälter (AB-…)
+  const WLF_TYPES = [46];
+  // Ausbildungen, die für eine WLF-Besatzung keinen Sinn ergeben (nicht zur Auswahl)
+  const WLF_NOT = ['Feuerwehrkran', 'Flugfeldlöschfahrzeug', 'GW-Messtechnik', 'Intensivpflege', 'Notarzt', 'Rettungstreppe'];
+  const isAB = (t) => !!(VREQ[t] && /^AB-/.test(VREQ[t][0]));
+  const AB_TRAININGS = [...new Set(Object.keys(VREQ).filter(isAB).flatMap((t) => VREQ[t][2].map((x) => x[0])))];
+
+  const typeName = (t) => BTYPES[t] || ('Gebäudetyp ' + t);
+  // Kleinwache -> normale Wache (für gemeinsame Sollwerte)
+  const SMALL = { 18: 0, 19: 6, 20: 2 };
+  const tKey = (t) => (S.smallShare && SMALL[t] != null ? SMALL[t] : t);
+  const tKeyName = (k) => typeName(k) + (S.smallShare && Object.values(SMALL).includes(Number(k)) ? ' (inkl. Kleinwachen)' : '');
+
+  /* ------------------------------------------------------------------ *
+   * Daten abrufen (nur lesen)
+   * ------------------------------------------------------------------ */
+  // Gemeinsame Datenbasis der Skriptzentrale nutzen (lädt Wachen/Fahrzeuge nur einmal für alle Module), sonst selbst laden
+  const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
+  let BUILDINGS = null;       // Liste aus /api/buildings
+  let buildingsLoading = null;
+  let VBY = {};               // building_id -> Fahrzeuge aus /api/vehicles
+  let vehiclesOk = null;      // true/false nach dem Laden
+
+  function loadBuildings(force) {
+    if (BUILDINGS && !force) return Promise.resolve(BUILDINGS);
+    if (buildingsLoading) return buildingsLoading;
+    const vehicles = lssJson('/api/vehicles', { force })
+      .then((list) => {
+        VBY = {};
+        (Array.isArray(list) ? list : []).forEach((v) => { (VBY[v.building_id] = VBY[v.building_id] || []).push(v); });
+        vehiclesOk = true;
+      })
+      .catch((e) => { vehiclesOk = false; console.warn('[Personal-Übersicht] /api/vehicles:', e); });
+    buildingsLoading = lssJson('/api/buildings', { force })
+      .then((list) => vehicles.then(() => { BUILDINGS = Array.isArray(list) ? list.slice() : []; BUILDINGS.at = Date.now(); return BUILDINGS; }))
+      .finally(() => { buildingsLoading = null; });
+    return buildingsLoading;
+  }
+
+  // Personal-Tabelle einer Wache auswerten. Spalten werden über die Überschrift gefunden.
+  function parsePersonals(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const table = doc.querySelector('#personal_table') ||
+      Array.from(doc.querySelectorAll('table')).find((t) => /Ausbildung/i.test((t.querySelector('thead') || t).textContent));
+    if (!table) return null;
+    const heads = Array.from(table.querySelectorAll('thead th'));
+    let eCol = heads.findIndex((th) => /Ausbildung/i.test(th.textContent));
+    let sCol = heads.findIndex((th) => /Status/i.test(th.textContent));
+    if (eCol < 0) eCol = 1;
+    const rows = Array.from(table.querySelectorAll('tbody tr')).filter((tr) => tr.children.length > eCol);
+    const e = {};
+    let u = 0;
+    for (const tr of rows) {
+      // Ausbildungen können mit Komma, Zeilenumbruch oder als eigene Elemente (Labels) im Feld stehen
+      const cell = tr.children[eCol].cloneNode(true);
+      cell.querySelectorAll('br').forEach((br) => br.replaceWith(','));
+      cell.querySelectorAll('span,a,div,li,p,small,label').forEach((el) => el.append(','));
+      const parts = (cell.textContent || '').split(/[,;\n]/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      for (const p of new Set(parts.map(canon))) e[p] = (e[p] || 0) + 1;
+      const st = sCol >= 0 && tr.children[sCol] ? tr.children[sCol].textContent : tr.textContent;
+      if (/Unterricht|in Ausbildung/i.test(st || '')) u++;
+    }
+    return { n: rows.length, u, e };
+  }
+
+  const queue = [];
+  let running = 0;
+  let loadGen = 0;
+  const failed = {};
+  const progress = { total: 0, done: 0 };
+
+  function enqueue(ids) {
+    const set = new Set(queue);
+    ids.forEach((id) => { id = String(id); if (!set.has(id)) { queue.push(id); set.add(id); } });
+    progress.total = progress.done + queue.length + running;
+    pump();
+    renderStatus();
+  }
+  function stopLoading() { queue.length = 0; loadGen++; progress.total = progress.done + running; renderStatus(); }
+
+  function pump() {
+    while (running < Math.max(1, Math.min(10, S.parallel)) && queue.length) {
+      const id = queue.shift();
+      const myGen = loadGen;
+      running++;
+      fetch('/buildings/' + encodeURIComponent(id) + '/personals', { credentials: 'include' })
+        .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
+        .then((html) => {
+          const res = parsePersonals(html);
+          if (!res) throw new Error('Personal-Tabelle nicht gefunden');
+          res.t = Date.now();
+          DATA[id] = res;
+          delete failed[id];
+          saveData();
+        })
+        .catch((e) => { failed[id] = e.message; console.warn('[Personal-Übersicht] Wache ' + id + ':', e.message); })
+        .finally(() => {
+          progress.done++;
+          setTimeout(() => { running--; if (myGen === loadGen) pump(); else if (!running) renderStatus(); scheduleRender(); }, Math.max(0, S.pauseMs));
+        });
+    }
+  }
+
+  function staffBuildings() {
+    return (BUILDINGS || []).filter((b) => (b.personal_count || 0) > 0 && !SCHOOL_TYPES.includes(b.building_type) && b.building_type !== 7 && b.building_type !== 4);
+  }
+  function loadAll(mode) {
+    const maxAge = Math.max(1, S.maxAgeH) * 3600e3;
+    const ids = staffBuildings().filter((b) => {
+      const d = DATA[b.id];
+      if (mode === 'all') return true;
+      return !d || Date.now() - d.t > maxAge || failed[b.id];
+    }).map((b) => b.id);
+    progress.done = 0;
+    enqueue(ids);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Auswertung
+   * ------------------------------------------------------------------ */
+  function allTrainings() {
+    const tot = {};
+    for (const b of staffBuildings()) {
+      const d = DATA[b.id];
+      if (d) for (const [k, v] of Object.entries(d.e)) tot[k] = (tot[k] || 0) + v;
+    }
+    for (const t of Object.values(S.targets)) for (const k of Object.keys(t || {})) if (!(k in tot)) tot[k] = 0;
+    for (const b of staffBuildings()) for (const k of Object.keys(needOf(b))) if (!(k in tot)) tot[k] = 0;
+    return Object.keys(tot).sort((a, b) => tot[b] - tot[a] || a.localeCompare(b, 'de')).map((k) => ({ name: k, total: tot[k] }));
+  }
+  // Bedarf je Ausbildung: Summe über die Fahrzeuge der Wache, mindestens aber der eigene Sollwert
+  const needCache = new Map();
+  function needOf(b) {
+    if (needCache.has(b.id)) return needCache.get(b.id);
+    const need = {};
+    if (S.useVehicles) {
+      const add = (tr, k, label) => {
+        if (!(k > 0)) return;
+        const x = need[tr] = need[tr] || { veh: 0, own: 0, src: [] };
+        x.veh += k;
+        x.src.push(label + ' (' + k + ')');
+      };
+      const vs = VBY[b.id] || [];
+      const seatsOf = (v) => {
+        const o = v.max_personnel_override;
+        if (o != null && o !== '' && !isNaN(Number(o))) return Number(o);
+        const req = VREQ[v.vehicle_type];
+        return req ? req[1] : (WLF_TYPES.includes(Number(v.vehicle_type)) ? 3 : 0);
+      };
+      for (const v of vs) {
+        const req = VREQ[v.vehicle_type];
+        if (!req || isAB(v.vehicle_type)) continue;
+        const seats = seatsOf(v);
+        for (const [tr, n] of req[2]) {
+          const k = S.fullCrew ? seats : (n > 0 ? Math.min(n, seats || n) : seats);
+          add(tr, k, v.caption || req[0]);
+        }
+      }
+      // Wechsellader: die Besatzung aller WLF der Wache braucht die Ausbildungen der Abrollbehälter
+      const wlfs = vs.filter((v) => WLF_TYPES.includes(Number(v.vehicle_type)));
+      const wlfSeats = wlfs.reduce((n, v) => n + seatsOf(v), 0);
+      if (wlfSeats) {
+        const abTr = {};
+        if (S.wlfFromAB) for (const v of vs) if (isAB(v.vehicle_type)) for (const [tr] of VREQ[v.vehicle_type][2]) (abTr[tr] = abTr[tr] || []).push(v.caption || VREQ[v.vehicle_type][0]);
+        for (const tr of (S.wlfExtra || []).filter((n) => !WLF_NOT.includes(canon(n)))) (abTr[canon(tr)] = abTr[canon(tr)] || []).push('Auswahl');
+        for (const [tr, srcs] of Object.entries(abTr)) add(tr, wlfSeats, 'WLF für ' + [...new Set(srcs)].join(', '));
+      }
+    }
+    const t = S.targets[tKey(b.building_type)] || {};
+    const d = DATA[b.id];
+    const staff = d ? d.n : (b.personal_count || 0);
+    for (const [tr0, want] of Object.entries(t)) {
+      const tr = canon(tr0);
+      if (want === -1) { const x = need[tr] = need[tr] || { veh: 0, own: 0, src: [] }; x.own = staff; x.all = true; }
+      else if (want > 0) (need[tr] = need[tr] || { veh: 0, own: 0, src: [] }).own = want;
+    }
+    for (const [tr0, want] of Object.entries(S.stationTargets[b.id] || {})) {
+      const tr = canon(tr0);
+      const v = want === -1 ? staff : want;
+      if (!(v > 0)) continue;
+      const x = need[tr] = need[tr] || { veh: 0, own: 0, src: [] };
+      if (v >= x.own) { x.own = v; x.all = want === -1; x.station = true; }
+    }
+    for (const x of Object.values(need)) x.want = Math.max(x.veh, x.own);
+    needCache.set(b.id, need);
+    return need;
+  }
+  function targetOf(b, tr) { const x = needOf(b)[tr]; return x ? x.want : 0; }
+  function gapsOf(b) {
+    const d = DATA[b.id];
+    let sum = 0;
+    const list = [];
+    for (const [tr, x] of Object.entries(needOf(b))) {
+      if (!(x.want > 0)) continue;
+      const have = d ? (d.e[tr] || 0) : 0;
+      if (d && have < x.want) { sum += x.want - have; list.push({ tr, have, want: x.want, src: x.src, own: x.own }); }
+    }
+    return { sum, list, any: Object.keys(needOf(b)).length > 0 };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Oberfläche
+   * ------------------------------------------------------------------ */
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else if (k === 'checked' || k === 'selected' || k === 'disabled' || k === 'value') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    return el;
+  }
+
+  const VARS = '--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--gap:rgba(255,123,114,.16)';
+  const VARS_LIGHT = '--bg:#fff;--bg2:#f6f6f6;--bg3:#eef1f5;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--gap:rgba(201,48,44,.1)';
+  const CSS = `
+  .lpu-theme{${VARS}}
+  .lpu-theme.light{${VARS_LIGHT}}
+  #lpu-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lpu-box{background:var(--bg);color:var(--fg);width:min(1400px,98vw);height:94vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5);position:relative}
+  #lpu-box *{box-sizing:border-box}
+  #lpu-box,#lpu-box p,#lpu-box label,#lpu-box span,#lpu-box h3,#lpu-box legend,#lpu-box td,#lpu-box th{color:var(--fg)}
+  #lpu-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #lpu-box header h3{margin:0;font-size:16px;flex:1}
+  #lpu-box .muted{color:var(--fg2) !important}
+  #lpu-box .ok{color:var(--ok) !important}
+  #lpu-box .warn{color:var(--warn) !important}
+  #lpu-box .err{color:var(--err) !important}
+  #lpu-box a{color:var(--link)}
+  #lpu-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  #lpu-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
+  #lpu-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
+  #lpu-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line)}
+  #lpu-status{padding:6px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px}
+  #lpu-body{flex:1;overflow:auto;padding:0 14px 12px;overscroll-behavior:contain}
+  #lpu-overlay{overscroll-behavior:contain}
+  .lpu-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:3px 10px;cursor:pointer;color:var(--fg);font:inherit}
+  .lpu-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff !important}
+  .lpu-btn:disabled{opacity:.5;cursor:default}
+  .lpu-x{border:0;background:none;color:var(--fg2);font-size:20px;line-height:1;cursor:pointer}
+  #lpu-box input[type=text],#lpu-box input[type=number],#lpu-box select{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #lpu-box input[type=number]{width:64px}
+  #lpu-box option{color:var(--in-fg);background:var(--in-bg)}
+  #lpu-box label{font-weight:normal;margin:0;display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+  #lpu-box details{position:relative}
+  #lpu-box details summary{cursor:pointer;list-style:none}
+  #lpu-box details .lpu-cols{position:absolute;z-index:3;background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:8px 10px;max-height:50vh;overflow:auto;min-width:260px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  #lpu-box details .lpu-cols label{display:flex;margin:2px 0}
+  #lpu-tbl{border-collapse:separate;border-spacing:0;font-size:12px;min-width:100%}
+  #lpu-tbl th,#lpu-tbl td{border-bottom:1px solid var(--line);padding:3px 6px;white-space:nowrap;text-align:right}
+  #lpu-tbl th{position:sticky;top:0;background:var(--bg2);z-index:2;cursor:pointer;user-select:none;vertical-align:bottom}
+  #lpu-tbl th.tr{writing-mode:vertical-rl;transform:rotate(180deg);text-align:left;max-height:150px;font-weight:normal;padding:6px 3px}
+  #lpu-tbl th.sorted{color:var(--accent) !important}
+  #lpu-tbl td.l,#lpu-tbl th.l{text-align:left}
+  #lpu-tbl td.name{position:sticky;left:0;background:var(--bg);max-width:260px;overflow:hidden;text-overflow:ellipsis}
+  #lpu-tbl th.name{left:0;z-index:3}
+  #lpu-tbl tbody tr:hover td{background:var(--bg3)}
+  #lpu-tbl td.gap{background:var(--gap);color:var(--err) !important;font-weight:600;cursor:pointer}
+  #lpu-tbl td.met{color:var(--ok) !important}
+  #lpu-tbl td.zero{color:var(--fg2) !important}
+  #lpu-tbl td.click{cursor:pointer}
+  #lpu-tbl tfoot td{background:var(--bg2);font-weight:600;border-top:2px solid var(--line)}
+  #lpu-tbl tfoot td.name{background:var(--bg2)}
+  .lpu-pop{position:fixed;z-index:100001;background:var(--bg2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.5);font:12px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:340px}
+  .lpu-pop a{display:block;color:var(--link)}
+  .lpu-pop b,.lpu-pop span{color:var(--fg)}
+  #lpu-box fieldset{border:1px solid var(--line);border-radius:6px;margin:12px 0;padding:8px 12px}
+  #lpu-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  #lpu-box .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .lpu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 16px}
+  .lpu-trow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .lpu-tin{display:inline-flex;gap:8px;align-items:center}
+  .lpu-mini{border:1px solid var(--line);background:var(--btn);color:var(--fg);border-radius:3px;padding:0 4px;font-size:11px;line-height:16px;cursor:pointer;margin-right:2px;opacity:.6}
+  .lpu-mini:hover,.lpu-mini.on{opacity:1}
+  .lpu-mini.on{border-color:var(--warn)}
+  .lpu-sug{border-collapse:collapse;width:100%}
+  .lpu-sug td{border-top:1px solid var(--line);padding:3px 8px 3px 0;vertical-align:top;white-space:normal}
+  .lpu-sug td.l{text-align:left}
+  `;
+  function ensureStyle() { if (!document.getElementById('lpu-style')) document.head.append(h('style', { id: 'lpu-style' }, CSS)); }
+  function themeClass() { return 'lpu-theme' + (S.theme === 'light' ? ' light' : ''); }
+
+  let tab = 'table';
+  let sortKey = 'gaps', sortDir = -1;
+  let search = '';
+
+  let scrollLock = null;
+  function closeUI() {
+    const ov = document.getElementById('lpu-overlay');
+    if (ov) ov.remove();
+    closePop();
+    if (scrollLock) { document.documentElement.style.overflow = scrollLock.html; document.body.style.overflow = scrollLock.body; scrollLock = null; }
+    document.removeEventListener('keydown', onEsc, true);
+  }
+  function onEsc(e) {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    if (document.querySelector('.lpu-pop')) closePop(); else closeUI();
+  }
+
+  function openUI() {
+    closeUI();
+    ensureStyle();
+    const ov = h('div', { id: 'lpu-overlay', onmousedown: (e) => { if (e.target === ov) closeUI(); } },
+      h('div', { id: 'lpu-box', class: themeClass(), role: 'dialog', 'aria-label': 'Personal-Übersicht' },
+        h('header', null,
+          h('h3', null, 'Personal-Übersicht ', h('span', { class: 'muted', style: { fontSize: '12px', fontWeight: 'normal' } }, 'v' + VERSION)),
+          h('button', { class: 'lpu-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
+        h('div', { id: 'lpu-tabs' },
+          [['table', 'Wachen'], ['suggest', 'Vorschläge'], ['targets', 'Sollwerte'], ['station', 'Wachen-Sollwerte'], ['settings', 'Einstellungen']].map(([k, l]) =>
+            h('button', { 'data-tab': k, onclick: () => { tab = k; render(); } }, l))),
+        h('div', { id: 'lpu-status' }),
+        h('div', { id: 'lpu-bar' }),
+        h('div', { id: 'lpu-body' })));
+    document.body.append(ov);
+    // Seite dahinter nicht mitscrollen
+    scrollLock = { html: document.documentElement.style.overflow, body: document.body.style.overflow };
+    document.documentElement.style.overflow = 'hidden'; document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onEsc, true);
+    render();
+    loadBuildings().then(() => {
+      // Beim ersten Öffnen ohne Daten: fehlende gleich laden
+      if (!staffBuildings().some((b) => DATA[b.id])) loadAll('missing');
+      render();
+    }).catch((e) => {
+      const st = document.getElementById('lpu-status');
+      if (st) { st.innerHTML = ''; st.append(h('span', { class: 'err' }, 'Wachenliste konnte nicht geladen werden: ' + e.message)); }
+    });
+  }
+
+  let renderTimer = null;
+  function scheduleRender() {
+    if (renderTimer) return;
+    renderTimer = setTimeout(() => { renderTimer = null; if (tab === 'table') render(true); else renderStatus(); }, 400);
+  }
+
+  function render(keepScroll) {
+    const box = document.getElementById('lpu-box');
+    if (!box) return;
+    needCache.clear();
+    box.className = themeClass();
+    box.querySelectorAll('#lpu-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    const body = document.getElementById('lpu-body');
+    const bar = document.getElementById('lpu-bar');
+    const top = body.scrollTop, left = body.scrollLeft;
+    renderStatus();
+    if (tab === 'table') {
+      if (!keepScroll || !bar.childElementCount) renderBar(bar);
+      body.innerHTML = '';
+      renderTable(body);
+      if (keepScroll) { body.scrollTop = top; body.scrollLeft = left; }
+    } else {
+      bar.innerHTML = '';
+      bar.style.display = 'none';
+      body.innerHTML = '';
+      if (tab === 'targets') renderTargets(body); else if (tab === 'suggest') renderSuggest(body); else if (tab === 'station') renderStation(body); else renderSettings(body);
+      return;
+    }
+    bar.style.display = '';
+  }
+
+  function renderStatus() {
+    const st = document.getElementById('lpu-status');
+    if (!st) return;
+    st.innerHTML = '';
+    if (!BUILDINGS) { st.append(h('span', { class: 'muted' }, 'Lade Wachenliste …')); return; }
+    const list = staffBuildings();
+    const have = list.filter((b) => DATA[b.id]).length;
+    const busy = running > 0 || queue.length > 0;
+    const nFail = Object.keys(failed).length;
+    const oldest = list.reduce((m, b) => (DATA[b.id] ? Math.min(m, DATA[b.id].t) : m), Infinity);
+    st.append(...[
+      h('span', null, have + ' von ' + list.length + ' Wachen mit Personal geladen'),
+      busy ? h('span', { class: 'warn' }, '· lädt ' + progress.done + ' / ' + progress.total + ' …') : null,
+      nFail ? h('span', { class: 'err', title: Object.entries(failed).slice(0, 10).map(([k, v]) => k + ': ' + v).join('\n') }, '· ' + nFail + ' fehlgeschlagen') : null,
+      !busy && oldest < Infinity ? h('span', { class: 'muted' }, '· Stand ab ' + new Date(oldest).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })) : null,
+      h('span', { style: { flex: '1' } }),
+      busy
+        ? h('button', { class: 'lpu-btn', onclick: stopLoading }, 'Abbrechen')
+        : [
+          h('button', { class: 'lpu-btn primary', title: 'Wachen ohne Daten, mit Fehler oder älter als ' + S.maxAgeH + ' h', onclick: () => loadAll('missing') }, 'Fehlende/veraltete laden'),
+          h('button', { class: 'lpu-btn', onclick: () => { SCH = null; loadBuildings(true).then(() => loadAll('all')); } }, 'Alle neu laden'),
+        ]].flat().filter(Boolean));
+  }
+
+  function renderBar(bar) {
+    bar.innerHTML = '';
+    const lsts = (BUILDINGS || []).filter((b) => b.building_type === 7).sort((a, b) => String(a.caption).localeCompare(String(b.caption), 'de'));
+    const types = [...new Set(staffBuildings().map((b) => b.building_type))].sort((a, b) => typeName(a).localeCompare(typeName(b), 'de'));
+    const q = h('input', { type: 'text', placeholder: 'Wache suchen …', value: search, style: { width: '180px' }, oninput: () => { search = q.value; render(true); } });
+    const typeSel = h('select', { onchange: () => { S.typeFilter = typeSel.value; saveSettings(); render(true); } },
+      h('option', { value: '' }, 'Alle Wachentypen'), types.map((t) => h('option', { value: String(t), selected: String(S.typeFilter) === String(t) }, typeName(t))));
+    const lstSel = h('select', { onchange: () => { S.lstFilter = lstSel.value; saveSettings(); render(true); } },
+      h('option', { value: '' }, 'Alle Leitstellen'), lsts.map((b) => h('option', { value: String(b.id), selected: String(S.lstFilter) === String(b.id) }, b.caption)));
+    const gaps = h('input', { type: 'checkbox', checked: S.onlyGaps, onchange: () => { S.onlyGaps = gaps.checked; saveSettings(); render(true); } });
+    const vis = visibleRows();
+    const trs = allTrainings().filter((t) => vis.some((b) => fits(t.name, b)));
+    const cols = h('details', null, h('summary', { class: 'lpu-btn' }, 'Spalten (' + trs.filter((t) => !S.hiddenCols.includes(t.name)).length + '/' + trs.length + ')'),
+      h('div', { class: 'lpu-cols' },
+        h('div', { class: 'row' },
+          h('button', { class: 'lpu-btn', onclick: () => { S.hiddenCols = []; saveSettings(); render(); } }, 'Alle'),
+          h('button', { class: 'lpu-btn', onclick: () => { S.hiddenCols = trs.map((t) => t.name); saveSettings(); render(); } }, 'Keine'),
+          h('button', { class: 'lpu-btn', title: 'Nur Ausbildungen, die laut Fahrzeugen oder Sollwerten gebraucht werden', onclick: () => {
+            const wanted = new Set(staffBuildings().flatMap((b) => Object.keys(needOf(b))));
+            S.hiddenCols = trs.map((t) => t.name).filter((n) => !wanted.has(n)); saveSettings(); render();
+          } }, 'Mit Bedarf')),
+        trs.map((t) => {
+          const cb = h('input', { type: 'checkbox', checked: !S.hiddenCols.includes(t.name), onchange: () => {
+            S.hiddenCols = S.hiddenCols.filter((n) => n !== t.name);
+            if (!cb.checked) S.hiddenCols.push(t.name);
+            saveSettings(); render(true);
+          } });
+          return h('label', null, cb, t.name, h('span', { class: 'muted' }, '(' + t.total + ')'));
+        })));
+    bar.append(q, typeSel, lstSel, h('label', null, gaps, 'Nur Wachen mit Lücken'), cols,
+      h('button', { class: 'lpu-btn', onclick: exportCsv }, 'Als CSV speichern'));
+  }
+
+  function visibleRows() {
+    const s = search.trim().toLowerCase();
+    return staffBuildings().filter((b) => {
+      if (S.typeFilter !== '' && String(b.building_type) !== String(S.typeFilter)) return false;
+      if (S.lstFilter && String(b.leitstelle_building_id) !== String(S.lstFilter)) return false;
+      if (s && !String(b.caption || '').toLowerCase().includes(s)) return false;
+      if (S.onlyGaps && !(gapsOf(b).sum > 0)) return false;
+      return true;
+    });
+  }
+  function lstName(b) {
+    const l = b.leitstelle_building_id && (BUILDINGS || []).find((x) => x.id === b.leitstelle_building_id);
+    return l ? l.caption : '';
+  }
+
+  function sortValue(b, key) {
+    const d = DATA[b.id];
+    if (key === 'name') return String(b.caption || '').toLowerCase();
+    if (key === 'type') return typeName(b.building_type);
+    if (key === 'lst') return lstName(b).toLowerCase();
+    if (key === 'staff') return d ? d.n : (b.personal_count || 0);
+    if (key === 'target') return b.personal_count_target || 0;
+    if (key === 'edu') return d ? d.u : -1;
+    if (key === 'gaps') return gapsOf(b).sum;
+    if (key === 'upd') { const t = (schedCache || {})[b.id]; return t || ((DATA[b.id] || {}).t || 0); }
+    if (key.startsWith('tr:')) return d ? (d.e[key.slice(3)] || 0) : -1;
+    return 0;
+  }
+
+  let schedCache = null;
+  function renderTable(body) {
+    if (!BUILDINGS) return;
+    schedCache = autoSchedule();
+    const rows = visibleRows();
+    // nur Spalten, die zu mindestens einer angezeigten Wache passen
+    const trs = allTrainings().filter((t) => !S.hiddenCols.includes(t.name) && rows.some((b) => fits(t.name, b)));
+    rows.sort((a, b) => {
+      const va = sortValue(a, sortKey), vb = sortValue(b, sortKey);
+      return (va < vb ? -1 : va > vb ? 1 : 0) * sortDir || String(a.caption).localeCompare(String(b.caption), 'de');
+    });
+    const th = (key, label, cls, title) => h('th', {
+      class: (cls || '') + (sortKey === key ? ' sorted' : ''), title: title || 'Sortieren',
+      onclick: () => { if (sortKey === key) sortDir = -sortDir; else { sortKey = key; sortDir = key === 'name' || key === 'type' || key === 'lst' || key === 'upd' ? 1 : -1; } render(true); },
+    }, label, sortKey === key ? (sortDir > 0 ? ' ▲' : ' ▼') : '');
+    const hasTarget = staffBuildings().some((b) => b.personal_count_target != null);
+    const sums = { staff: 0, edu: 0, gaps: 0, tr: {} };
+    const sched = schedCache;
+    const autoOn = S.autoPerHour > 0;
+    const prioSet = new Set((S.prio || []).map(String));
+    const today = new Date().toDateString();
+    const fmtT = (t) => { const dt = new Date(t); const hm = dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      return dt.toDateString() === today ? hm : dt.toLocaleDateString('de-DE', { weekday: 'short' }) + ' ' + hm; };
+    const fmtD = (t) => new Date(t).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+    const tbody = h('tbody', null, rows.map((b) => {
+      const d = DATA[b.id];
+      const g = gapsOf(b);
+      if (d) { sums.staff += d.n; sums.edu += d.u; }
+      sums.gaps += g.sum;
+      return h('tr', null,
+        h('td', { class: 'l name', title: b.caption },
+          h('a', { href: '/buildings/' + b.id, target: '_blank', rel: 'noopener' }, b.caption),
+          failed[b.id] ? h('span', { class: 'err', title: failed[b.id] }, ' ⚠') : null),
+        h('td', { class: 'l muted' }, typeName(b.building_type)),
+        h('td', { class: 'l muted' }, lstName(b)),
+        h('td', { title: d ? 'Laut Personal-Seite' : 'Laut Wachenliste (Ausbildungen noch nicht geladen)' }, d ? d.n : h('span', { class: 'muted' }, String(b.personal_count || 0))),
+        hasTarget ? h('td', { class: 'muted' }, b.personal_count_target != null ? String(b.personal_count_target) : '') : null,
+        h('td', { class: d && d.u ? 'warn' : 'zero' }, d ? String(d.u) : '–'),
+        h('td', { class: 'l lpu-upd', title: (d ? 'Zuletzt geprüft: ' + fmtD(d.t) : 'Noch nicht geprüft') + (autoOn && sched[b.id] ? '\nNächste automatische Aktualisierung: ' + fmtD(sched[b.id]) : '') },
+          h('button', { class: 'lpu-mini', title: 'Jetzt aktualisieren', onclick: (e) => { e.stopPropagation(); progress.done = 0; enqueue([b.id]); } }, '↻'),
+          autoOn ? h('button', { class: 'lpu-mini' + (prioSet.has(String(b.id)) ? ' on' : ''), title: prioSet.has(String(b.id)) ? 'Vormerkung aufheben' : 'Vormerken: bei der automatischen Aktualisierung zuerst', onclick: (e) => { e.stopPropagation(); togglePrio(b.id); } }, '📌') : null,
+          h('span', { class: 'muted' }, autoOn && sched[b.id] ? ' ' + fmtT(sched[b.id]) : '')),
+        h('td', { class: g.sum ? 'gap' : (d ? 'met' : 'zero'), title: g.list.map((x) => x.tr + ': ' + x.have + ' von ' + x.want).join('\n'), onclick: g.sum ? (e) => showPop(e, b, g.list) : null },
+          d ? (g.sum ? String(g.sum) : (g.any ? '✓' : '')) : '…'),
+        trs.map((t) => {
+          const have = d ? (d.e[t.name] || 0) : null;
+          const want = targetOf(b, t.name);
+          if (have != null) sums.tr[t.name] = (sums.tr[t.name] || 0) + have;
+          if (!fits(t.name, b)) return h('td', { class: 'zero', title: t.name + ': passt nicht zu ' + typeName(b.building_type) }, '');
+          if (have == null) return h('td', { class: 'zero' }, '…');
+          if (want) {
+            const short = have < want;
+            return h('td', { class: short ? 'gap' : 'met', title: t.name + ': ' + have + ' von ' + want + ' benötigt' + (needOf(b)[t.name].src.length ? '\nFahrzeuge: ' + needOf(b)[t.name].src.join(', ') : '') + (needOf(b)[t.name].own ? '\nSollwert: ' + needOf(b)[t.name].own : ''), onclick: (e) => showPop(e, b, [Object.assign({ tr: t.name, have, want }, needOf(b)[t.name])]) },
+              have + '/' + want);
+          }
+          return h('td', { class: have ? 'click' : 'zero', title: t.name + ': ' + have, onclick: (e) => showPop(e, b, [{ tr: t.name, have, want: 0 }]) }, String(have));
+        }));
+    }));
+    const table = h('table', { id: 'lpu-tbl' },
+      h('thead', null, h('tr', null,
+        th('name', 'Wache', 'l name'), th('type', 'Typ', 'l'), th('lst', 'Leitstelle', 'l'),
+        th('staff', 'Personal'), hasTarget ? th('target', 'Soll', '', 'Eingestelltes Ziel-Personal der Wache') : null,
+        th('edu', 'Im Unterricht', '', 'Personal, das gerade in einer Ausbildung ist'),
+        th('upd', S.autoPerHour > 0 ? 'Nächste' : 'Akt.', 'l', S.autoPerHour > 0 ? 'Uhrzeit der nächsten automatischen Aktualisierung. ↻ = jetzt, 📌 = vormerken' : '↻ = jetzt aktualisieren. Automatische Aktualisierung in den Einstellungen.'),
+        th('gaps', 'Lücken', '', 'Summe der fehlenden Ausbildungen gegenüber dem Bedarf (Fahrzeuge der Wache und deine Sollwerte)'),
+        trs.map((t) => th('tr:' + t.name, t.name, 'tr', t.name + ' (insgesamt ' + t.total + ')')))),
+      tbody,
+      h('tfoot', null, h('tr', null,
+        h('td', { class: 'l name' }, rows.length + ' Wachen'), h('td'), h('td'),
+        h('td', null, String(sums.staff)), hasTarget ? h('td') : null, h('td', null, String(sums.edu)), h('td'),
+        h('td', { class: sums.gaps ? 'err' : '' }, String(sums.gaps)),
+        trs.map((t) => h('td', null, String(sums.tr[t.name] || 0))))));
+    body.append(table);
+    if (!rows.length) body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, staffBuildings().length ? 'Keine Wache passt zu den Filtern.' : 'Keine Wachen mit Personal gefunden.'));
+    if (!Object.keys(S.targets).length) {
+      body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Tipp: Der Bedarf kommt aus den Fahrzeugen der Wache. Unter „Sollwerte“ kannst du je Wachentyp zusätzlich Mindestzahlen festlegen.'));
+    }
+  }
+
+  /* ---------- Klick auf eine Zelle: Links zur Wache und zu den Schulen ---------- */
+  function closePop() { document.querySelectorAll('.lpu-pop').forEach((p) => p.remove()); document.removeEventListener('mousedown', popOutside, true); }
+  function popOutside(e) { if (!e.target.closest('.lpu-pop')) closePop(); }
+  function showPop(ev, b, items) {
+    ev.stopPropagation();
+    closePop();
+    const schools = (BUILDINGS || []).filter((x) => SCHOOL_TYPES.includes(x.building_type))
+      .sort((a, c) => a.building_type - c.building_type || String(a.caption).localeCompare(String(c.caption), 'de'));
+    const pop = h('div', { class: 'lpu-pop ' + themeClass() },
+      h('b', null, b.caption),
+      items.map((x) => h('div', null, h('span', null, x.tr + ': ' + x.have + (x.want ? ' von ' + x.want + (x.have < x.want ? ', es fehlen ' + (x.want - x.have) : '') : '')),
+        x.src && x.src.length ? h('div', { class: 'muted' }, 'Fahrzeuge: ' + x.src.join(', ')) : null,
+        x.own ? h('div', { class: 'muted' }, (x.station ? 'Sollwert dieser Wache: ' : 'Eigener Sollwert: ') + (x.all ? 'alle (' + x.own + ')' : x.own)) : null)),
+      h('div', { style: { margin: '6px 0 2px' } },
+        h('a', { href: '/buildings/' + b.id + '/personals', target: '_blank', rel: 'noopener' }, '→ Personal der Wache'),
+        h('a', { href: '/buildings/' + b.id, target: '_blank', rel: 'noopener' }, '→ Wache öffnen'),
+        h('a', { href: '#', onclick: (e) => { e.preventDefault(); closePop(); stSel = b.id; tab = 'station'; render(); } }, '→ Sollwerte für diese Wache')),
+      schools.length ? h('div', null, h('span', { class: 'muted' }, 'Ausbilden in:'),
+        schools.slice(0, 12).map((s) => h('a', { href: '/buildings/' + s.id, target: '_blank', rel: 'noopener' }, '→ ' + s.caption + ' (' + typeName(s.building_type) + ')'))) : null,
+      h('div', { class: 'muted', style: { marginTop: '4px' } }, 'Auf der Schulseite blendet der Ausbildungs-Filter fertige Wachen aus.'));
+    ensureStyle();
+    document.body.append(pop);
+    const r = ev.currentTarget.getBoundingClientRect();
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - pw - 8, r.left)) + 'px';
+    pop.style.top = (r.bottom + ph + 8 < window.innerHeight ? r.bottom + 4 : Math.max(8, r.top - ph - 4)) + 'px';
+    setTimeout(() => document.addEventListener('mousedown', popOutside, true), 0);
+  }
+
+  /* ---------- Vorschläge für die nächsten Lehrgänge ---------- */
+  // Schulen, Klassenräume und laufende Lehrgänge (eigene + Verband). Alles nur gelesen.
+  const SCHOOL_OF = { Feuerwehr: 1, Rettungsdienst: 3, Polizei: 8, THW: 10, Wasserrettung: 27 };
+  const SEATS = 10;            // Plätze pro Klassenraum
+  let SCH = null;              // { own: [...], alliance: [...], courses: [...], errors: [] }
+  let schLoading = null;
+
+  function roomsOf(b) {
+    const ext = Array.isArray(b.extensions) ? b.extensions : [];
+    return 1 + ext.filter((e) => /Klassenraum/i.test(e.caption || '') && e.available !== false && e.enabled !== false).length;
+  }
+  // Belegte Räume: falls die API laufende Lehrgänge mitliefert
+  function busyOf(b) {
+    if (Array.isArray(b.schoolings)) return b.schoolings.filter((s) => !s.finish_time || new Date(s.finish_time) > new Date()).length;
+    return null;
+  }
+  // Lehrgangsname -> Ausbildung (wie in der Personal-Liste)
+  function trainingOfCourse(text) {
+    const t = String(text || '').replace(/\s+/g, ' ');
+    let best = null;
+    for (const [tr, list] of Object.entries(SCHOOLING)) {
+      for (const [, cap] of list) if (t.includes(cap) && (!best || cap.length > best.len)) best = { tr, len: cap.length };
+    }
+    return best && best.tr;
+  }
+  function parseSchoolings(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const out = [];
+    doc.querySelectorAll('table').forEach((table) => {
+      // Überschrift vor der Tabelle entscheidet: eigene oder Verband
+      let el = table, head = '';
+      for (let i = 0; i < 8 && el && !head; i++) {
+        el = el.previousElementSibling || (el.parentElement && el.parentElement.previousElementSibling);
+        if (el && /^H[1-5]$/.test(el.tagName)) head = el.textContent;
+      }
+      const ths = Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent.trim());
+      const seatCol = ths.findIndex((t) => /frei|Plätze/i.test(t));
+      table.querySelectorAll('tbody tr').forEach((tr) => {
+        const a = tr.querySelector('a[href*="/schoolings/"]');
+        if (!a) return;
+        const training = trainingOfCourse(tr.textContent);
+        if (!training) return;
+        let free = null;
+        if (seatCol >= 0 && tr.children[seatCol]) { const m = tr.children[seatCol].textContent.match(/\d+/); if (m) free = parseInt(m[0], 10); }
+        if (free == null) { const m = tr.textContent.match(/(\d+)\s*(?:freie?|Plätze)/i); if (m) free = parseInt(m[1], 10); }
+        out.push({ training, href: a.getAttribute('href'), text: a.textContent.trim() || training, free,
+          alliance: /Verband|offen/i.test(head), head: head.trim(), row: tr.textContent.replace(/\s+/g, ' ').trim().slice(0, 160) });
+      });
+    });
+    return out;
+  }
+  function loadSchools(force) {
+    if (SCH && !force) return Promise.resolve(SCH);
+    if (schLoading) return schLoading;
+    const errors = [];
+    const j = (u) => fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status))));
+    schLoading = Promise.all([
+      loadBuildings(),
+      lssJson('/api/alliance_buildings', { force }).catch((e) => { errors.push('Verbandsgebäude: ' + e.message); return []; }),
+      fetch('/schoolings', { credentials: 'include' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('/schoolings: HTTP ' + r.status))))
+        .then(parseSchoolings).catch((e) => { errors.push('Lehrgänge: ' + e.message); return []; }),
+    ]).then(([own, ally, courses]) => {
+      const schools = (list, alliance) => (Array.isArray(list) ? list : []).filter((b) => SCHOOL_TYPES.includes(b.building_type))
+        .map((b) => ({ id: b.id, caption: b.caption, type: b.building_type, rooms: roomsOf(b), busy: busyOf(b), alliance }));
+      SCH = { own: schools(own, false), alliance: schools(ally, true), courses, errors, at: Date.now() };
+      return SCH;
+    }).finally(() => { schLoading = null; });
+    return schLoading;
+  }
+
+  const KIND_ORDER = ['Feuerwehr', 'Rettungsdienst', 'Polizei', 'THW', 'Wasserrettung', ''];
+  const MAX_SCHOOLS = 5;
+  function suggestions() {
+    // fehlende Personen je Ausbildung und Schulart (Notarzt an Feuerwache -> Feuerwehrschule, an Rettungswache -> Rettungsschule)
+    const miss = {};
+    for (const b of staffBuildings()) {
+      for (const g of gapsOf(b).list) {
+        const defs = SCHOOLING[g.tr] || [];
+        const org = ORG_OF[b.building_type];
+        const def = defs.find((d) => d[0] === org) || defs[0] || null;
+        const kind = def ? def[0] : '';
+        const key = g.tr + '|' + kind;
+        const x = miss[key] = miss[key] || { tr: g.tr, kind, days: def ? def[2] : null, missing: 0, stations: [] };
+        x.missing += g.want - g.have;
+        x.stations.push({ b, n: g.want - g.have });
+      }
+    }
+    const freeRooms = (sc) => (sc.busy == null ? sc.rooms : Math.max(0, sc.rooms - sc.busy));
+    const groups = {};
+    for (const x of Object.values(miss)) {
+      x.stations.sort((a, b) => b.n - a.n);
+      x.courses = SCH ? SCH.courses.filter((c) => c.training === x.tr && c.alliance && (c.free == null || c.free > 0)) : [];
+      x.freeSeats = x.courses.reduce((s, c) => s + (c.free || 0), 0);
+      x.needCourses = Math.ceil(Math.max(0, x.missing - x.freeSeats) / SEATS);
+      (groups[x.kind] = groups[x.kind] || { kind: x.kind, items: [], missing: 0 }).items.push(x);
+      groups[x.kind].missing += x.missing;
+    }
+    return KIND_ORDER.filter((k) => groups[k]).map((k) => {
+      const g = groups[k];
+      g.items.sort((a, b) => b.missing - a.missing || b.stations.length - a.stations.length);
+      const type = SCHOOL_OF[k];
+      // eigene zuerst (meiste freie Räume), dann Verband; höchstens 5
+      const mine = SCH ? SCH.own.filter((s) => s.type === type).sort((a, b) => freeRooms(b) - freeRooms(a)) : [];
+      const ally = SCH ? SCH.alliance.filter((s) => s.type === type).sort((a, b) => freeRooms(b) - freeRooms(a)) : [];
+      g.ownRooms = mine.reduce((s, sc) => s + freeRooms(sc), 0);
+      g.allyRooms = ally.reduce((s, sc) => s + freeRooms(sc), 0);
+      g.schools = mine.concat(ally).slice(0, MAX_SCHOOLS).map((sc) => Object.assign({ free: freeRooms(sc) }, sc));
+      g.moreSchools = mine.length + ally.length - g.schools.length;
+      g.needCourses = g.items.reduce((s, x) => s + x.needCourses, 0);
+      g.typeName = type != null ? typeName(type) : 'Ohne bekannte Schule';
+      return g;
+    });
+  }
+
+  function renderSuggest(body) {
+    if (!SCH) {
+      body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Lade Schulen, Klassenräume und Lehrgänge …'));
+      loadSchools().then(() => { if (tab === 'suggest') render(); }).catch((e) => { body.append(h('p', { class: 'err' }, e.message)); });
+      return;
+    }
+    const groups = suggestions();
+    const busyKnown = SCH.own.some((s) => s.busy != null);
+    const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+    const room = (n) => n + (n === 1 ? ' Klassenraum' : ' Klassenräume');
+    body.append(h('div', { class: 'row', style: { marginTop: '10px' } },
+      h('span', { class: 'muted' }, SCH.own.length + ' eigene Schulen, ' + SCH.alliance.length + ' Verbandsschulen, ' + SCH.courses.filter((c) => c.alliance).length + ' offene Verbandslehrgänge erkannt.'),
+      h('button', { class: 'lpu-btn', onclick: () => { SCH = null; render(); } }, 'Schulen neu laden')),
+      SCH.errors.length ? h('p', { class: 'warn' }, SCH.errors.join(' · ')) : null);
+    if (!groups.length) {
+      body.append(h('p', { class: 'muted' }, staffBuildings().some((b) => DATA[b.id]) ? 'Keine Lücken gefunden. Alles ausgebildet!' : 'Lade zuerst die Wachen im Reiter „Wachen“.'));
+      return;
+    }
+    for (const g of groups) {
+      const enough = g.ownRooms >= g.needCourses;
+      body.append(h('fieldset', null,
+        h('legend', null, g.typeName + ' – ' + g.missing + (g.missing === 1 ? ' Person fehlt, ' : ' Personen fehlen, ') + g.needCourses + (g.needCourses === 1 ? ' Lehrgang' : ' Lehrgänge') + ' nötig'),
+        g.kind ? h('div', { style: { marginBottom: '6px' } },
+          h('span', { class: enough ? 'ok' : 'warn' }, 'Eigene: ' + room(g.ownRooms) + (busyKnown ? ' frei' : '')),
+          ' · Verband: ' + room(g.allyRooms) + (enough ? '' : ' (eigene reichen nicht)'),
+          g.schools.length ? h('div', null, 'Schulen: ', g.schools.map((s, k) => [k ? ', ' : '',
+            link('/buildings/' + s.id, s.caption), h('span', { class: 'muted' }, ' (' + (s.alliance ? 'Verband, ' : '') + room(s.free) + ')')]),
+          g.moreSchools > 0 ? h('span', { class: 'muted' }, ' und ' + g.moreSchools + ' weitere') : '') : h('div', { class: 'warn' }, 'Keine passende Schule gefunden.')) : null,
+        h('table', { class: 'lpu-sug' }, h('tbody', null, g.items.map((x, i) => h('tr', null,
+          h('td', { class: 'l' }, h('b', null, (i + 1) + '. ' + x.tr)),
+          h('td', null, x.missing + (x.missing === 1 ? ' fehlt' : ' fehlen')),
+          h('td', { class: 'l' }, x.needCourses ? x.needCourses + ' × ' + SEATS + ' Plätze' + (x.days ? ', ' + x.days + ' Tag' + (x.days > 1 ? 'e' : '') : '') : 'reicht mit Verbandsplätzen',
+            x.freeSeats ? [' · Verband frei: ', x.courses.slice(0, 3).map((c, k) => [k ? ', ' : '', link(c.href, (c.free != null ? c.free + ' Plätze' : 'Lehrgang'))])] : null),
+          h('td', { class: 'l muted' }, x.stations.slice(0, 5).map((s, k) => [k ? ', ' : '', link('/buildings/' + s.b.id + '/personals', s.b.caption), ' (' + s.n + ')']),
+            x.stations.length > 5 ? ' +' + (x.stations.length - 5) + ' Wachen' : '')))))));
+    }
+    body.append(h('p', { class: 'muted' }, 'Je Schulart die Lehrgänge mit den meisten fehlenden Personen zuerst. Ein Lehrgang hat ' + SEATS + ' Plätze pro Klassenraum; gezeigt werden höchstens ' + MAX_SCHOOLS + ' Schulen, eigene zuerst. ' +
+      (busyKnown ? '' : 'Ob ein Klassenraum gerade belegt ist, liefert das Spiel hier nicht mit; gezählt werden alle vorhandenen Räume. ') +
+      'Gestartet wird nichts: die Links öffnen nur die Seiten.'));
+  }
+
+  /* ---------- Sollwerte ---------- */
+  let targetType = null;
+  function renderTargets(body) {
+    const types = [...new Set(staffBuildings().map((b) => tKey(b.building_type)))].sort((a, b) => typeName(a).localeCompare(typeName(b), 'de'));
+    if (targetType == null || !types.includes(targetType)) targetType = types[0];
+    if (targetType == null) { body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Noch keine Wachen geladen.')); return; }
+    const sel = h('select', { onchange: () => { targetType = parseInt(sel.value, 10); render(); } },
+      types.map((t) => h('option', { value: String(t), selected: t === targetType }, tKeyName(t) + ' (' + staffBuildings().filter((b) => tKey(b.building_type) === t).length + ')')));
+    const small = h('input', { type: 'checkbox', checked: S.smallShare, onchange: () => { S.smallShare = small.checked; saveSettings(); targetType = tKey(targetType); render(); } });
+    // Ausbildungen, die an Wachen dieses Typs vorkommen, zuerst
+    const ofType = {};
+    staffBuildings().filter((b) => tKey(b.building_type) === targetType).forEach((b) => {
+      const d = DATA[b.id]; if (d) Object.entries(d.e).forEach(([k, v]) => { ofType[k] = (ofType[k] || 0) + v; });
+    });
+    const t = S.targets[targetType] || {};
+    const names = allTrainings().map((x) => x.name).filter((n) => fitsType(n, targetType) || ofType[n] || (S.targets[targetType] || {})[n]).sort((a, b) => ((ofType[b] || 0) - (ofType[a] || 0)) || a.localeCompare(b, 'de'));
+    const custom = h('input', { type: 'text', placeholder: 'Ausbildung von Hand hinzufügen', style: { width: '220px' } });
+    body.append(
+      h('fieldset', null, h('legend', null, 'Sollwerte je Wachentyp'),
+        h('p', { class: 'muted' }, 'Wie viele Personen pro Wache dieses Typs sollen die Ausbildung haben? Leer oder 0 heißt: egal, „Alle“ heißt: jede angestellte Person der Wache. Die Namen kommen von den Personal-Seiten deiner Wachen.'),
+        h('div', { class: 'row' }, h('label', null, 'Wachentyp: ', sel),
+          h('button', { class: 'lpu-btn', onclick: () => { delete S.targets[targetType]; saveSettings(); render(); } }, 'Alle Sollwerte dieses Typs löschen')),
+        h('div', { class: 'row' }, h('label', null, small, 'Kleinwachen (Feuer, Rettung, Polizei) nutzen die Sollwerte der normalen Wache')),
+        h('p', { class: 'muted' }, 'So wird gerechnet: Bedarf = was die Fahrzeuge der Wache brauchen, oder dein Sollwert, wenn er höher ist. Lücke = Bedarf − Personen der Wache, die die Ausbildung schon haben, nie unter 0. Die Spalte „Lücken“ ist die Summe davon. Personen „im Unterricht“ zählen noch nicht, weil die Personal-Seite nicht verrät, welche Ausbildung sie gerade machen. Wachen ohne geladene Daten (…) und Wachentypen ohne Sollwerte haben keine Lücken.'),
+        names.length ? h('div', { class: 'lpu-grid' }, names.map((n) => {
+          const store = () => {
+            const v = all.checked ? -1 : Math.max(0, parseInt(inp.value, 10) || 0);
+            const cur = S.targets[targetType] = S.targets[targetType] || {};
+            if (v) cur[n] = v; else delete cur[n];
+            if (!Object.keys(cur).length) delete S.targets[targetType];
+            inp.disabled = all.checked;
+            saveSettings();
+          };
+          const inp = h('input', { type: 'number', min: '0', max: '999', value: t[n] > 0 ? String(t[n]) : '', disabled: t[n] === -1, onchange: store });
+          const all = h('input', { type: 'checkbox', checked: t[n] === -1, title: 'Alle Angestellten der Wache sollen die Ausbildung haben', onchange: store });
+          return h('div', { class: 'lpu-trow' }, h('span', null, n, ofType[n] ? h('span', { class: 'muted' }, ' (' + ofType[n] + ' vorhanden)') : null),
+            h('span', { class: 'lpu-tin' }, inp, h('label', { title: 'Alle Angestellten der Wache sollen die Ausbildung haben' }, all, 'Alle')));
+        })) : h('p', { class: 'muted' }, 'Noch keine Ausbildungen bekannt. Lade zuerst die Wachen.'),
+        h('div', { class: 'row', style: { marginTop: '10px' } }, custom,
+          h('button', { class: 'lpu-btn', onclick: () => {
+            const n = custom.value.trim(); if (!n) return;
+            const cur = S.targets[targetType] = S.targets[targetType] || {};
+            if (!cur[n]) cur[n] = 1;
+            saveSettings(); render();
+          } }, 'Hinzufügen'))));
+  }
+
+  /* ---------- Sollwerte für einzelne Wachen ---------- */
+  let stSearch = '';
+  let stSel = null;      // gewählte building_id
+  let stCopyArmed = null;
+  function stationTrainingNames(b) {
+    const d = DATA[b.id];
+    const own = S.stationTargets[b.id] || {};
+    const names = new Set(Object.keys(SCHOOLING).filter((n) => fitsType(n, b.building_type)));
+    if (d) Object.keys(d.e).forEach((n) => names.add(n));
+    Object.keys(needOf(b)).forEach((n) => names.add(n));
+    Object.keys(own).forEach((n) => names.add(canon(n)));
+    return [...names].sort((a, c) => a.localeCompare(c, 'de'));
+  }
+  function renderStation(body) {
+    const all = staffBuildings();
+    const q = stSearch.trim().toLowerCase();
+    const hits = q ? all.filter((b) => String(b.caption || '').toLowerCase().includes(q) || String(b.id) === q) : [];
+    const withOwn = all.filter((b) => S.stationTargets[b.id] && Object.keys(S.stationTargets[b.id]).length);
+    const search = h('input', { type: 'text', placeholder: 'Wache suchen (Name oder ID) …', value: stSearch, style: { width: '260px' }, oninput: () => {
+      stSearch = search.value; render(); const s2 = document.querySelector('#lpu-body input[type=text]'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); }
+    } });
+    const pick = (b) => h('a', { href: '#', style: { marginRight: '10px', display: 'inline-block' }, onclick: (e) => { e.preventDefault(); stSel = b.id; render(); } },
+      b.caption, h('span', { class: 'muted' }, ' (' + typeName(b.building_type) + ')'));
+    body.append(h('fieldset', null, h('legend', null, 'Sollwerte für einzelne Wachen'),
+      h('p', { class: 'muted' }, 'Für Wachen mit Sonderaufgaben, z. B. eine Polizeiwache, die Personal für die BePol ausbildet. Diese Werte gelten zusätzlich zum Bedarf der Fahrzeuge und zu den Sollwerten des Wachentyps; es zählt jeweils der höchste Wert.'),
+      h('div', { class: 'row' }, search, q ? h('span', { class: 'muted' }, hits.length + ' Treffer') : null),
+      q ? h('div', null, hits.slice(0, 40).map(pick), hits.length > 40 ? h('span', { class: 'muted' }, '… Suche genauer eingeben') : null) : null,
+      withOwn.length ? h('div', { style: { marginTop: '8px' } }, h('span', { class: 'muted' }, 'Wachen mit eigenen Sollwerten (' + withOwn.length + '): '), withOwn.slice(0, 60).map(pick)) : null));
+    const b = stSel != null && all.find((x) => String(x.id) === String(stSel));
+    if (!b) return;
+    const d = DATA[b.id];
+    const t = S.stationTargets[b.id] || {};
+    const need = needOf(b);
+    const store = (n, v) => {
+      const cur = S.stationTargets[b.id] = S.stationTargets[b.id] || {};
+      if (v) cur[n] = v; else delete cur[n];
+      if (!Object.keys(cur).length) delete S.stationTargets[b.id];
+      saveSettings();
+      render();
+    };
+    let armed = false;
+    const copyBtn = h('button', { class: 'lpu-btn', disabled: !(q && hits.length > 1 && Object.keys(t).length), title: 'Überträgt diese Sollwerte auf alle Treffer der Suche oben',
+      onclick: () => {
+        if (!armed) { armed = true; copyBtn.textContent = 'Wirklich auf ' + hits.length + ' Wachen übertragen?'; clearTimeout(stCopyArmed); stCopyArmed = setTimeout(() => { armed = false; copyBtn.textContent = 'Auf alle Treffer der Suche übertragen'; }, 4000); return; }
+        const src = S.stationTargets[b.id] || {};
+        hits.forEach((x) => { S.stationTargets[x.id] = Object.assign({}, S.stationTargets[x.id] || {}, src); });
+        saveSettings(); render();
+      } }, 'Auf alle Treffer der Suche übertragen');
+    body.append(h('fieldset', null,
+      h('legend', null, b.caption + ' – ' + typeName(b.building_type)),
+      h('div', { class: 'row' },
+        h('span', { class: 'muted' }, (d ? d.n : (b.personal_count || 0)) + ' Angestellte' + (d ? '' : ' (Ausbildungen noch nicht geladen)')),
+        h('a', { href: '/buildings/' + b.id + '/personals', target: '_blank', rel: 'noopener' }, 'Personal öffnen'),
+        h('button', { class: 'lpu-btn', disabled: !Object.keys(t).length, onclick: () => { delete S.stationTargets[b.id]; saveSettings(); render(); } }, 'Alle eigenen Sollwerte dieser Wache löschen'),
+        copyBtn),
+      h('div', { class: 'lpu-grid' }, stationTrainingNames(b).map((n) => {
+        const key = Object.keys(t).find((k) => canon(k) === n) || n;
+        const val = t[key];
+        const upd = () => store(key, al.checked ? -1 : Math.max(0, parseInt(inp.value, 10) || 0));
+        const inp = h('input', { type: 'number', min: '0', max: '999', value: val > 0 ? String(val) : '', disabled: val === -1, onchange: upd });
+        const al = h('input', { type: 'checkbox', checked: val === -1, onchange: upd });
+        const x = need[n];
+        const have = d ? (d.e[n] || 0) : null;
+        return h('div', { class: 'lpu-trow' },
+          h('span', null, n, h('span', { class: 'muted' }, ' (' + (have == null ? '?' : have) + ' vorhanden' + (x && x.veh ? ', Fahrzeuge brauchen ' + x.veh : '') + ')')),
+          h('span', { class: 'lpu-tin' }, inp, h('label', null, al, 'Alle')));
+      }))));
+  }
+
+  /* ---------- Einstellungen ---------- */
+  function renderSettings(body) {
+    const num = (k, min, max, label, hint) => {
+      const inp = h('input', { type: 'number', min: String(min), max: String(max), value: String(S[k]), onchange: () => {
+        S[k] = Math.max(min, Math.min(max, parseInt(inp.value, 10) || min)); inp.value = String(S[k]); saveSettings();
+      } });
+      return h('div', { class: 'row' }, h('label', null, inp, label), hint ? h('span', { class: 'muted' }, hint) : null);
+    };
+    const theme = h('select', { onchange: () => { S.theme = theme.value; saveSettings(); render(); } },
+      [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: S.theme === v }, l)));
+    const size = (localStorage.getItem(CACHE_STORE) || '').length;
+    body.append(
+      h('fieldset', null, h('legend', null, 'Abruf'),
+        num('parallel', 1, 10, 'Abfragen gleichzeitig', 'Mehr ist schneller, belastet das Spiel aber stärker. 2 bis 4 sind gute Werte.'),
+        num('autoPerHour', 0, 3600, 'Wachen pro Stunde automatisch aktualisieren', '0 = aus, 60 = jede Minute eine Wache. Läuft, solange das Spiel offen ist; vorgemerkte zuerst, dann die am längsten nicht geprüfte.'),
+        (() => {
+          const n = staffBuildings().length, a = S.autoPerHour;
+          if (!a || !n) return null;
+          const hrs = n / a;
+          return h('p', { class: 'muted' }, 'Ein kompletter Durchlauf über ' + n + ' Wachen dauert bei ' + a + '/h etwa ' + (hrs < 1 ? Math.round(hrs * 60) + ' Minuten' : hrs.toFixed(1).replace('.', ',') + ' Stunden') + '. ' +
+            'Ist das Spiel aus (z. B. nachts), passiert nichts; beim nächsten Öffnen geht es ohne Nachholen im selben Takt weiter, die ältesten Wachen zuerst. ' +
+            (hrs > 24 ? 'Tipp: Bei so vielen Wachen lohnt „Fehlende/veraltete laden“ von Hand oder ein höherer Wert.' : ''));
+        })(),
+        num('pauseMs', 0, 5000, 'ms Pause nach jeder Abfrage'),
+        num('maxAgeH', 1, 720, 'Stunden: ab dann gilt eine Wache als veraltet')),
+      h('fieldset', null, h('legend', null, 'Bedarf'),
+        (() => { const cb = h('input', { type: 'checkbox', checked: S.useVehicles, onchange: () => { S.useVehicles = cb.checked; saveSettings(); } });
+          return h('div', { class: 'row' }, h('label', null, cb, 'Bedarf aus den Fahrzeugen der Wache berechnen')); })(),
+        (() => { const cb = h('input', { type: 'checkbox', checked: S.fullCrew, onchange: () => { S.fullCrew = cb.checked; saveSettings(); } });
+          return h('div', { class: 'row' }, h('label', null, cb, 'Immer die ganze (maximale) Besatzung zählen'), h('span', { class: 'muted' }, 'z. B. NAW: alle Plätze Notarzt statt nur 1')); })(),
+        h('div', { class: 'row', style: { marginTop: '8px' } }, h('b', null, 'WLF / Abrollbehälter')),
+        (() => { const cb = h('input', { type: 'checkbox', checked: S.wlfFromAB, onchange: () => { S.wlfFromAB = cb.checked; saveSettings(); } });
+          return h('div', { class: 'row' }, h('label', null, cb, 'WLF-Besatzung braucht die Ausbildungen aller Abrollbehälter auf der Wache'), h('span', { class: 'muted' }, '(' + AB_TRAININGS.join(', ') + ')')); })(),
+        h('div', { class: 'muted' }, 'Zusätzlich für jede WLF-Besatzung verlangen:'),
+        h('div', { class: 'lpu-grid' }, [...new Set(AB_TRAININGS.concat(Object.keys(SCHOOLING).filter((n) => SCHOOLING[n].some((d) => d[0] === 'Feuerwehr'))))].filter((n) => !WLF_NOT.includes(n)).sort((a, b) => a.localeCompare(b, 'de')).map((n) => {
+          const cb = h('input', { type: 'checkbox', checked: (S.wlfExtra || []).includes(n), onchange: () => {
+            S.wlfExtra = (S.wlfExtra || []).filter((x) => x !== n); if (cb.checked) S.wlfExtra.push(n); saveSettings();
+          } });
+          return h('label', null, cb, n);
+        })),
+        h('p', { class: 'muted' }, 'Pro Fahrzeug zählt die maximale Besatzung (oder die beim Fahrzeug eingestellte Höchstbesatzung). Ist „ganze Besatzung“ aus, zählt nur das Minimum des Spiels (z. B. NAW: 1 Notarzt). Ein eigener Sollwert gilt, wenn er höher ist.'),
+        h('p', { class: 'muted' }, 'Fahrzeugliste: ' + (vehiclesOk === true ? Object.values(VBY).reduce((n, l) => n + l.length, 0) + ' Fahrzeuge geladen' : vehiclesOk === false ? 'konnte nicht geladen werden' : 'noch nicht geladen'))),
+      h('fieldset', null, h('legend', null, 'Darstellung'), h('div', { class: 'row' }, h('label', null, 'Farbschema ', theme))),
+      h('fieldset', null, h('legend', null, 'Gespeicherte Daten'),
+        h('p', { class: 'muted' }, 'Die abgerufenen Zahlen liegen im Browser (' + (size / 1024).toFixed(1) + ' KB), damit die Tabelle beim nächsten Öffnen sofort da ist. Sie sind nicht Teil der Sicherung der Skriptzentrale.'),
+        h('button', { class: 'lpu-btn', onclick: () => { DATA = {}; localStorage.removeItem(CACHE_STORE); render(); } }, 'Abgerufene Daten löschen')),
+      h('p', { class: 'muted' }, 'Das Modul liest nur die Wachenliste und die Personal-Seiten deiner Wachen. Es wählt niemanden aus und startet keine Ausbildung.'));
+  }
+
+  /* ---------- CSV ---------- */
+  function exportCsv() {
+    const rows = visibleRows();
+    const trs = allTrainings().filter((t) => !S.hiddenCols.includes(t.name)).map((t) => t.name);
+    const q = (v) => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const lines = [['Wache', 'ID', 'Typ', 'Leitstelle', 'Personal', 'Im Unterricht', 'Lücken'].concat(trs).map(q).join(';')];
+    for (const b of rows) {
+      const d = DATA[b.id];
+      lines.push([b.caption, b.id, typeName(b.building_type), lstName(b), d ? d.n : b.personal_count, d ? d.u : '', gapsOf(b).sum]
+        .concat(trs.map((t) => (d ? (d.e[t] || 0) : ''))).map(q).join(';'));
+    }
+    const url = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = h('a', { href: url, download: 'lss-personal-' + new Date().toISOString().slice(0, 10) + '.csv', style: { display: 'none' } });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  /* ---------- Eintrag im Profil-Menü ---------- */
+  function addProfileEntry(tries) {
+    tries = tries || 0;
+    if (document.getElementById('lpu-nav')) return;
+    const item = () => h('li', { id: 'lpu-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
+        h('span', { class: 'glyphicon glyphicon-education', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        'Personal-Übersicht'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const anchor = document.getElementById('lsz-nav') || (links.find((a) => /Erweiterungs-Manager/i.test(a.textContent)) || {}).parentElement;
+    if (anchor && anchor.tagName === 'LI') { anchor.after(item()); return; }
+    if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
+    if (!document.getElementById('lpu-float')) {
+      document.body.append(h('button', { id: 'lpu-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '33px', zIndex: 9999 }, onclick: () => openUI() }, 'Personal-Übersicht'));
+    }
+  }
+  addProfileEntry();
+
+  /* ---------- Bedarf für den Ausbildungs-Filter bereitstellen ---------- */
+  // Der Ausbildungs-Filter liest diesen Schlüssel auf der Schulseite und zeigt „benötigt“ je Wache.
+  const NEED_STORE = 'lssPersonalUebersicht.bedarf.v1';
+  let needTimer = null;
+  function exportNeeds() {
+    if (needTimer) return;
+    needTimer = setTimeout(() => {
+      needTimer = null;
+      if (!BUILDINGS) return;
+      needCache.clear();
+      const st = {};
+      for (const b of staffBuildings()) {
+        const n = {};
+        for (const [tr, x] of Object.entries(needOf(b))) if (x.want > 0) n[tr] = x.want;
+        if (Object.keys(n).length) st[b.id] = n;
+      }
+      const courses = {};
+      for (const [tr, list] of Object.entries(SCHOOLING)) for (const [, cap] of list) courses[normName(cap)] = tr;
+      try { localStorage.setItem(NEED_STORE, JSON.stringify({ at: Date.now(), courses, st })); } catch (e) { console.warn('[Personal-Übersicht] Bedarf speichern:', e); }
+    }, 1500);
+  }
+  const _saveData = saveData;
+  saveData = function () { _saveData(); exportNeeds(); };
+  const _saveSettings = saveSettings;
+  saveSettings = function () { _saveSettings(); exportNeeds(); };
+  // Beim Laden des Spiels: Bedarf auffrischen, wenn er älter als 6 Stunden ist
+  (() => {
+    let old = 0;
+    try { old = (JSON.parse(localStorage.getItem(NEED_STORE)) || {}).at || 0; } catch (e) { old = 0; }
+    if (Date.now() - old > 6 * 3600e3 && Object.keys(DATA).length) setTimeout(() => loadBuildings().then(exportNeeds).catch(() => {}), 8000);
+  })();
+
+  /* ---------- Automatisch im Hintergrund aktualisieren (nur lesen) ---------- */
+  let autoLast = 0;
+  // Reihenfolge: erst vorgemerkte Wachen, dann die am längsten nicht geprüften
+  function autoOrder() {
+    const list = staffBuildings();
+    const prio = (S.prio || []).map(String);
+    const byId = new Map(list.map((b) => [String(b.id), b]));
+    const first = prio.map((id) => byId.get(id)).filter(Boolean);
+    const rest = list.filter((b) => !prio.includes(String(b.id))).sort((a, b) => ((DATA[a.id] || {}).t || 0) - ((DATA[b.id] || {}).t || 0));
+    return first.concat(rest);
+  }
+  // building_id -> geplanter Zeitpunkt der nächsten automatischen Aktualisierung
+  function autoSchedule() {
+    const n = Math.max(0, Math.min(3600, S.autoPerHour || 0));
+    const out = {};
+    if (!n) return out;
+    const step = 3600e3 / n;
+    let at = Math.max(Date.now(), autoLast + step);
+    for (const b of autoOrder()) { out[b.id] = at; at += step; }
+    return out;
+  }
+  function togglePrio(id) {
+    id = String(id);
+    const p = (S.prio || []).map(String);
+    S.prio = p.includes(id) ? p.filter((x) => x !== id) : p.concat(id);
+    saveSettings();
+    render(true);
+  }
+  setInterval(() => {
+    const n = Math.max(0, Math.min(3600, S.autoPerHour || 0));
+    if (!n || running || queue.length) return;
+    if (Date.now() - autoLast < 3600e3 / n) return;
+    autoLast = Date.now();
+    const pick = () => {
+      const next = autoOrder()[0];
+      if (!next) return;
+      S.prio = (S.prio || []).filter((id) => String(id) !== String(next.id));
+      saveSettings();
+      progress.done = 0;
+      enqueue([next.id]);
+    };
+    if (!BUILDINGS || autoLast - (BUILDINGS.at || 0) > 3600e3) loadBuildings(true).then((l) => { l.at = Date.now(); pick(); }).catch(() => {});
+    else pick();
+  }, 1000);
+
+  // Für Tests ohne Spiel
+  window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
+})();
+    } }),
+    /* ===== Modul: Wachen-Namensgenerator 1.0.0 (lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.0.0","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1","lssNamensgenerator.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
+(function () {
+  'use strict';
+
+  /*
+   * Was dieses Script tut:
+   * - Neben jedem Namensfeld für Gebäude (Bauen und Umbenennen) steht ein Knopf „Name nach Schema“.
+   *   Er öffnet eine kleine Leiste mit Region, Art, Nr., Kürzel und Ortsteil. Erst „Ins Namensfeld
+   *   übernehmen“ schreibt den Namen ins Feld. Gebaut oder gespeichert wird weiterhin nur über die
+   *   Knöpfe des Spiels.
+   * - LSSM v4 (Allgemeine Erweiterungen) setzt bei jeder Eingabe maxlength=40 auf das Gebäudenamen-Feld.
+   *   Das Spiel erlaubt inzwischen 150 Zeichen. Dieses Script setzt die Grenze danach wieder auf 150
+   *   und korrigiert den Zähler „(n/40)“. LSSM selbst wird nicht verändert.
+   * - Gelesen wird nur /api/buildings (einmal beim Öffnen, danach 2 Minuten zwischengespeichert).
+   */
+
+  const STORE_KEY = 'lssWachenNamen.v1';
+  const NG_KEY = 'lssNamensgenerator.v1';     // Regions-/Kürzelliste des Fahrzeug-Namensgenerators
+  const MAX_LEN = 150;
+  const LSSM_LEN = 40;
+  const NAME_SEL = 'input[name="building[name]"], input[name="building[caption]"]';
+
+  const BUILDING_TYPES = { 0: 'Feuerwache', 1: 'Feuerwehrschule', 2: 'Rettungswache', 3: 'Rettungsschule', 4: 'Krankenhaus',
+    5: 'Rettungshubschrauber-Station', 6: 'Polizeiwache', 7: 'Leitstelle', 8: 'Polizeischule', 9: 'THW', 10: 'THW Bundesschule',
+    11: 'Bereitschaftspolizei', 12: 'Schnelleinsatzgruppe (SEG)', 13: 'Polizeihubschrauberstation', 14: 'Bereitstellungsraum',
+    15: 'Wasserrettung', 16: 'Verbandszellen', 17: 'Polizei-Sondereinheiten', 18: 'Feuerwache (Kleinwache)', 19: 'Polizeiwache (Kleinwache)',
+    20: 'Rettungswache (Kleinwache)', 21: 'Rettungshundestaffel', 22: 'Großer Komplex', 23: 'Kleiner Komplex', 24: 'Reiterstaffel',
+    25: 'Bergrettungswache', 26: 'Seenotrettungswache', 27: 'Schule für Seefahrt und Seenotrettung', 28: 'Hubschrauberstation (Seenotrettung)',
+    29: 'Autobahnpolizei' };
+  // Voreinstellung „Art“ pro Gebäudetyp. Vorrang haben: eigene Einstellung > was in deinen Wachennamen am häufigsten vorkommt > diese Liste.
+  const DEFAULT_ART = { 0: 'FW', 18: 'FW', 1: 'FWS', 2: 'RW', 20: 'RW', 3: 'RDS', 4: 'KH', 5: 'RTH', 6: 'POL', 19: 'POL', 7: 'LST', 8: 'POLS',
+    9: 'THW', 10: 'THWS', 11: 'BEPOL', 12: 'SEG', 13: 'POLH', 14: 'BR', 15: 'WR', 16: 'ZELL', 17: 'SEK', 21: 'RHS', 22: 'KOMPL', 23: 'KOMPL',
+    24: 'REIT', 25: 'BW', 26: 'SRW', 27: 'SEES', 28: 'SAR', 29: 'AP' };
+
+  const DEFAULT_SETTINGS = {
+    theme: 'dark',
+    template: '{region} {art} {nr} | {kuerzel} {ortsteil}',
+    digits: 4,
+    scope: 'art',          // Nummernkreis: 'art' = Region + Art, 'region' = ganze Region, 'all' = alle Wachen
+    mode: 'luecke',        // 'luecke' = erste freie Nr. ab 1, 'max' = höchste vergebene + 1
+    fixMaxLen: true,
+    art: {},               // Gebäudetyp -> eigene Art
+    lastRegion: '',
+  };
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+    const d = clone(DEFAULT_SETTINGS);
+    if (!s || typeof s !== 'object') return d;
+    return Object.assign(d, s, { art: Object.assign({}, s.art || {}) });
+  }
+  function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+  let S = loadSettings();
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    if (attrs) Object.entries(attrs).forEach(([k, v]) => {
+      if (v == null) return;
+      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
+      else if (k === 'value') el.value = v;
+      else el.setAttribute(k, v);
+    });
+    kids.flat().forEach((c) => { if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    return el;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 1) 40-Zeichen-Grenze von LSSM wieder auf 150 setzen
+   * ------------------------------------------------------------------ */
+  function fixLen(inp) {
+    if (!S.fixMaxLen || !inp || !inp.matches || !inp.matches(NAME_SEL)) return;
+    const ml = inp.getAttribute('maxlength');
+    if (ml !== null && Number(ml) < MAX_LEN) inp.setAttribute('maxlength', String(MAX_LEN));
+    ['placeholder', 'title'].forEach((a) => {
+      const v = inp.getAttribute(a);
+      if (v && new RegExp('\\b' + LSSM_LEN + '\\b[^\\[\\]]*\\]$').test(v)) inp.setAttribute(a, v.replace(new RegExp('\\b' + LSSM_LEN + '\\b(?=[^\\[\\]]*\\]$)'), String(MAX_LEN)));
+    });
+    // Zähler „(n/40)“, den LSSM hinter das Label schreibt
+    const labels = inp.id ? document.querySelectorAll('label[for="' + inp.id.replace(/"/g, '\\"') + '"] small') : [];
+    labels.forEach((sm) => {
+      const m = sm.textContent.match(new RegExp('^\\((\\d+)/' + LSSM_LEN + '\\)$'));
+      if (!m) return;
+      const n = Number(m[1]);
+      sm.textContent = '(' + n + '/' + MAX_LEN + ')';
+      sm.classList.toggle('text-success', n >= 2 && n <= MAX_LEN);
+      sm.classList.toggle('text-danger', !(n >= 2 && n <= MAX_LEN));
+    });
+  }
+  // Läuft nach LSSMs eigenem input-Handler (der hängt am document, dieser am window)
+  window.addEventListener('input', (e) => fixLen(e.target));
+  window.addEventListener('focusin', (e) => fixLen(e.target));
+
+  /* ------------------------------------------------------------------ *
+   * 2) Daten: Wachenliste, Regionen/Kürzel, Schema lesen
+   * ------------------------------------------------------------------ */
+  // „NI-H FW 0013 | LGH Krähenwinkel“ -> { region, art, nr, kuerzel, ortsteil }
+  const SCHEMA_RE = /^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,6})\s+([A-Za-zÄÖÜäöü0-9-]{1,10})\s+(\d{1,6})\s*\|\s*([A-Za-zÄÖÜäöü]{1,6})(?:\s+(.*?))?\s*$/;
+  function parseName(caption) {
+    const m = String(caption || '').replace(/ /g, ' ').match(SCHEMA_RE);
+    if (!m) return null;
+    return { region: m[1].toUpperCase(), art: m[2].toUpperCase(), nr: parseInt(m[3], 10), nrText: m[3], kuerzel: m[4].toUpperCase(), ortsteil: (m[5] || '').trim() };
+  }
+
+  let CACHE = null;   // { at, buildings }
+  async function loadBuildings(force) {
+    if (!force && CACHE && Date.now() - CACHE.at < 120000) return CACHE.buildings;
+    const res = await fetch('/api/buildings', { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('/api/buildings -> HTTP ' + res.status);
+    const list = await res.json();
+    const buildings = (Array.isArray(list) ? list : []).map((b) => Object.assign({}, b, { p: parseName(b.caption) }));
+    CACHE = { at: Date.now(), buildings };
+    return buildings;
+  }
+
+  // Regionsliste aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort). Kommentar hinter # = Gemeinde.
+  function orteText() {
+    try {
+      const ng = window.__lssNamensgenerator;
+      if (ng && typeof ng.getSettings === 'function') return ng.getSettings().orte || '';
+    } catch (e) { /* weiter */ }
+    try { const s = JSON.parse(localStorage.getItem(NG_KEY)); if (s && typeof s.orte === 'string') return s.orte; } catch (e) { /* weiter */ }
+    return '';
+  }
+  // -> { 'NI-H': { label: 'Region Hannover', list: [{ k:'LGH', ort:'Hannover-Land', gemeinde:'Langenhagen' }] } }
+  function parseRegions(text) {
+    const out = {};
+    let region = '';
+    String(text || '').split(/\r?\n/).forEach((line) => {
+      const comment = (line.match(/#\s*(.*)$/) || [])[1] || '';
+      const t = line.replace(/#.*$/, '').trim();
+      if (!t) return;
+      const sec = t.match(/^\[\s*([^\]]*)\s*\]$/);
+      if (sec) { region = sec[1].trim().toUpperCase(); out[region] = out[region] || { label: comment.trim(), list: [] }; return; }
+      const m = t.match(/^([^=]+)=(.+)$/);
+      if (!m) return;
+      let key = m[1].trim().toUpperCase();
+      let reg = region;
+      const pre = key.match(/^([^:]+):(.+)$/);
+      if (pre) { reg = pre[1].trim(); key = pre[2].trim(); }
+      if (!reg || key === '*') return;
+      out[reg] = out[reg] || { label: '', list: [] };
+      if (!out[reg].list.some((x) => x.k === key)) out[reg].list.push({ k: key, ort: m[2].trim(), gemeinde: comment.trim() });
+    });
+    return out;
+  }
+  // Regionen aus der Liste plus alles, was in deinen Wachennamen vorkommt
+  function regionsWith(buildings) {
+    const R = parseRegions(orteText());
+    buildings.forEach((b) => {
+      if (!b.p) return;
+      const r = R[b.p.region] = R[b.p.region] || { label: '', list: [], learned: true };
+      if (!r.list.some((x) => x.k === b.p.kuerzel)) r.list.push({ k: b.p.kuerzel, ort: '', gemeinde: '', learned: true });
+    });
+    Object.values(R).forEach((r) => r.list.sort((a, c) => a.k.localeCompare(c.k, 'de')));
+    return R;
+  }
+
+  // Art pro Gebäudetyp: eigene Einstellung > häufigste in deinen Namen > Voreinstellung
+  function learnedArt(buildings) {
+    const cnt = {};
+    buildings.forEach((b) => {
+      if (!b.p) return;
+      const c = cnt[b.building_type] = cnt[b.building_type] || {};
+      c[b.p.art] = (c[b.p.art] || 0) + 1;
+    });
+    const out = {};
+    Object.keys(cnt).forEach((t) => { out[t] = Object.entries(cnt[t]).sort((a, c) => c[1] - a[1])[0][0]; });
+    return out;
+  }
+  function artFor(type, buildings) {
+    if (type == null || type === '') return '';
+    const own = (S.art[type] || '').trim();
+    if (own) return own.toUpperCase();
+    const l = learnedArt(buildings)[type];
+    return l || DEFAULT_ART[type] || '';
+  }
+
+  // Belegte Nummern im gewählten Nummernkreis (ohne die Wache selbst)
+  function taken(buildings, region, art, excludeId) {
+    const map = new Map();
+    buildings.forEach((b) => {
+      if (!b.p || b.id === excludeId) return;
+      if (S.scope !== 'all' && b.p.region !== region) return;
+      if (S.scope === 'art' && b.p.art !== art) return;
+      if (!map.has(b.p.nr)) map.set(b.p.nr, []);
+      map.get(b.p.nr).push(b);
+    });
+    return map;
+  }
+  function nextFree(map) {
+    if (S.mode === 'max') return (map.size ? Math.max(...map.keys()) : 0) + 1;
+    let n = 1;
+    while (map.has(n)) n++;
+    return n;
+  }
+  const padNr = (n) => { const x = parseInt(n, 10); return isNaN(x) ? String(n || '') : String(x).padStart(Math.max(1, Number(S.digits) || 4), '0'); };
+  function makeName(v) {
+    return S.template.replace(/\{(\w+)\}/g, (all, k) => (k === 'nr' ? padNr(v.nr) : v[k] != null ? String(v[k]) : all))
+      .replace(/\s+/g, ' ').replace(/\s*\|\s*$/, '').trim();
+  }
+
+  // nächstgelegene eigene Wache mit Schema-Namen (für neue Wachen: Region und Kürzel vorschlagen)
+  function nearest(buildings, lat, lng, excludeId) {
+    lat = parseFloat(lat); lng = parseFloat(lng);
+    if (isNaN(lat) || isNaN(lng)) return null;
+    let best = null;
+    const k = Math.cos(lat * Math.PI / 180);
+    buildings.forEach((b) => {
+      if (!b.p || b.id === excludeId || b.latitude == null) return;
+      const dy = (b.latitude - lat) * 111.2, dx = (b.longitude - lng) * 111.2 * k;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (!best || d < best.d) best = { b, d };
+    });
+    return best;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 3) Leiste am Namensfeld
+   * ------------------------------------------------------------------ */
+  const CSS = `
+  .lwn-bar{margin:6px 0 8px;padding:8px 10px;border:1px solid #888;border-radius:6px;font-size:12px;line-height:1.5}
+  .lwn-bar .lwn-row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
+  .lwn-bar label{font-weight:normal;margin:0;display:inline-flex;gap:4px;align-items:center}
+  .lwn-bar input,.lwn-bar select{height:24px;padding:1px 4px;font-size:12px;color:#222;background:#fff;border:1px solid #aaa;border-radius:3px}
+  .lwn-bar .lwn-prev{font-family:Consolas,Menlo,monospace;font-size:13px;font-weight:600}
+  .lwn-bar .lwn-muted{opacity:.75}
+  .lwn-bar .lwn-warn{color:#d9822b}
+  .lwn-bar .lwn-err{color:#d9534f}
+  .lwn-bar .lwn-ok{color:#3c9a3c}
+  #lwn-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lwn-box{--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--warn:#f0b44c;--btn:#33383f}
+  #lwn-box.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--warn:#a86200;--btn:#f0f0f0}
+  #lwn-box{background:var(--bg);color:var(--fg);width:min(1000px,96vw);height:min(860px,92vh);border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #lwn-box *{box-sizing:border-box}
+  #lwn-box p,#lwn-box label,#lwn-box span,#lwn-box legend,#lwn-box h3,#lwn-box td,#lwn-box th{color:var(--fg)}
+  #lwn-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #lwn-box header h3{margin:0;font-size:16px;flex:1}
+  #lwn-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  #lwn-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
+  #lwn-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
+  #lwn-body{flex:1;overflow:auto;padding:12px 14px}
+  #lwn-foot{padding:8px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center}
+  .lwn-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:4px 10px;cursor:pointer;color:var(--fg)}
+  .lwn-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  #lwn-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
+  #lwn-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  #lwn-box .muted{color:var(--fg2) !important}
+  #lwn-box .warn{color:var(--warn) !important}
+  #lwn-box .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  #lwn-box input[type=text],#lwn-box input[type=number],#lwn-box select{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #lwn-box table{border-collapse:collapse;width:100%}
+  #lwn-box th,#lwn-box td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;background:transparent}
+  #lwn-box th{background:var(--bg2);position:sticky;top:-12px}
+  #lwn-box a{color:var(--link)}
+  #lwn-box code{background:var(--bg3);padding:0 3px;border-radius:3px}
+  `;
+  function ensureCss() { if (!document.getElementById('lwn-style')) (document.head || document.documentElement).append(h('style', { id: 'lwn-style' }, CSS)); }
+
+  function ctxOf(inp) {
+    const form = inp.form || inp.closest('form');
+    const q = (n) => (form || document).querySelector('[name="building[' + n + ']"]');
+    const act = form ? form.getAttribute('action') || '' : '';
+    const m = act.match(/\/buildings\/(\d+)/) || location.pathname.match(/^\/buildings\/(\d+)/);
+    return { form, typeSel: q('building_type'), lat: q('latitude'), lng: q('longitude'), bid: m ? Number(m[1]) : null };
+  }
+
+  function attach(inp) {
+    if (inp.dataset.lwn) return;
+    inp.dataset.lwn = '1';
+    fixLen(inp);
+    ensureCss();
+    const holder = h('div', { class: 'lwn-holder' });
+    const btn = h('button', { type: 'button', class: 'btn btn-default btn-xs', style: { margin: '4px 0' }, title: 'Namen nach deinem Wachen-Schema vorschlagen' }, 'Name nach Schema');
+    btn.addEventListener('click', () => {
+      if (holder.firstChild) { holder.innerHTML = ''; return; }
+      openBar(inp, holder);
+    });
+    inp.after(h('div', null, btn, holder));
+  }
+
+  async function openBar(inp, holder) {
+    const bar = h('div', { class: 'lwn-bar' }, h('span', { class: 'lwn-muted' }, 'Lade deine Wachen …'));
+    holder.append(bar);
+    let buildings;
+    try { buildings = await loadBuildings(false); } catch (e) { bar.textContent = 'Wachen konnten nicht geladen werden: ' + e.message; return; }
+    const ctx = ctxOf(inp);
+    const self = ctx.bid ? buildings.find((b) => b.id === ctx.bid) : null;
+    const typeNow = () => (ctx.typeSel && ctx.typeSel.value !== '' ? Number(ctx.typeSel.value) : self ? self.building_type : null);
+    const R = regionsWith(buildings);
+    const cur = parseName(inp.value) || (self && self.p) || null;
+    const near = !self ? nearest(buildings, ctx.lat && ctx.lat.value, ctx.lng && ctx.lng.value, null)
+      : nearest(buildings, self.latitude, self.longitude, self.id);
+    // Region: aktueller Name > nächste Wache > zuletzt benutzt > häufigste
+    const freq = {};
+    buildings.forEach((b) => { if (b.p) freq[b.p.region] = (freq[b.p.region] || 0) + 1; });
+    const topRegion = Object.entries(freq).sort((a, c) => c[1] - a[1]).map((x) => x[0])[0] || '';
+    const v = {
+      region: (cur && cur.region) || (near && near.b.p.region) || S.lastRegion || topRegion,
+      art: '', nr: '', kuerzel: (cur && cur.kuerzel) || (near && near.b.p.kuerzel) || '', ortsteil: (cur && cur.ortsteil) || '',
+    };
+    const touched = { art: false, nr: false, ortsteil: !!v.ortsteil };
+    const gemeinde = (reg, k) => { const e = R[reg] && R[reg].list.find((x) => x.k === k); return e ? e.gemeinde || '' : ''; };
+    if (!v.ortsteil) v.ortsteil = gemeinde(v.region, v.kuerzel);
+
+    bar.innerHTML = '';
+    const regSel = h('select', null, Object.keys(R).sort().map((k) => h('option', { value: k, selected: k === v.region }, k + (R[k].label ? ' – ' + R[k].label : ''))));
+    if (!R[v.region] && v.region) regSel.prepend(h('option', { value: v.region, selected: true }, v.region));
+    const artIn = h('input', { type: 'text', size: 6 });
+    const nrIn = h('input', { type: 'text', size: 6 });
+    const dlId = 'lwn-k-' + Math.random().toString(36).slice(2, 8);
+    const dl = h('datalist', { id: dlId });
+    const kIn = h('input', { type: 'text', size: 6, list: dlId, value: v.kuerzel, placeholder: 'LGH' });
+    const otIn = h('input', { type: 'text', size: 22, value: v.ortsteil, placeholder: 'Ortsteil' });
+    const nrHint = h('span', { class: 'lwn-muted' });
+    const prev = h('span', { class: 'lwn-prev' });
+    const lenOut = h('span');
+    const msg = h('div', { class: 'lwn-muted' });
+    const applyBtn = h('button', { type: 'button', class: 'btn btn-success btn-xs' }, 'Ins Namensfeld übernehmen');
+
+    function fillKuerzel() {
+      dl.innerHTML = '';
+      (R[v.region] ? R[v.region].list : []).forEach((x) => dl.append(h('option', { value: x.k }, x.k + (x.gemeinde ? ' – ' + x.gemeinde : '') + (x.learned ? ' (aus deinen Wachen)' : ''))));
+    }
+    function update() {
+      v.region = regSel.value;
+      if (!touched.art) { v.art = (cur && self && cur.art && !ctx.typeSel) ? cur.art : artFor(typeNow(), buildings); artIn.value = v.art; } else v.art = artIn.value.trim().toUpperCase();
+      const map = taken(buildings, v.region, v.art, ctx.bid);
+      const free = nextFree(map);
+      const keepOwn = cur && self && self.p && cur.region === v.region && cur.art === v.art && !map.has(cur.nr);
+      if (!touched.nr) { v.nr = keepOwn ? cur.nr : free; nrIn.value = padNr(v.nr); } else v.nr = parseInt(nrIn.value, 10);
+      nrHint.textContent = '';
+      nrHint.append(keepOwn ? 'bisherige Nr. behalten, ' : '', 'nächste freie: ',
+        h('a', { href: '#', onclick: (e) => { e.preventDefault(); touched.nr = true; nrIn.value = padNr(free); update(); } }, padNr(free)));
+      v.kuerzel = kIn.value.trim().toUpperCase();
+      v.ortsteil = otIn.value.trim();
+      const name = makeName(v);
+      prev.textContent = name;
+      const n = name.length;
+      lenOut.className = n > MAX_LEN ? 'lwn-err' : '';
+      lenOut.textContent = n + '/' + MAX_LEN + ' Zeichen' + (n > LSSM_LEN && !S.fixMaxLen ? ' (LSSM begrenzt auf 40, Fix in den Einstellungen ist aus)' : '');
+      msg.innerHTML = '';
+      const notes = [];
+      const clash = !isNaN(v.nr) && map.get(v.nr);
+      if (clash) notes.push(h('span', { class: 'lwn-warn' }, 'Nr. ' + padNr(v.nr) + ' ist schon vergeben: ', clash.map((b, i) => [i ? ', ' : '', h('a', { href: '/buildings/' + b.id, target: '_blank' }, b.caption)])));
+      if (!v.art) notes.push(h('span', { class: 'lwn-warn' }, 'Keine Art für diesen Gebäudetyp hinterlegt (Einstellungen).'));
+      if (v.kuerzel && R[v.region] && !R[v.region].list.some((x) => x.k === v.kuerzel)) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel ' + v.kuerzel + ' steht nicht in der Regionsliste ' + v.region + '.'));
+      if (!v.kuerzel) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel fehlt.'));
+      if (near && !self && !cur) notes.push(h('span', null, 'Region und Kürzel von der nächsten eigenen Wache (' + near.d.toFixed(1).replace('.', ',') + ' km): ' + near.b.caption + '.'));
+      if (!Object.keys(parseRegions(orteText())).length) notes.push(h('span', null, 'Keine Regionsliste gefunden. Sie kommt aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort); bis dahin werden nur Kürzel aus deinen Wachennamen angeboten.'));
+      notes.forEach((x, i) => msg.append(i ? h('br') : null, x));
+      applyBtn.disabled = !name || n > MAX_LEN;
+    }
+    regSel.addEventListener('change', () => { S.lastRegion = regSel.value; saveSettings(); fillKuerzel(); if (!touched.nr) touched.nr = false; update(); });
+    artIn.addEventListener('input', () => { touched.art = true; update(); });
+    nrIn.addEventListener('input', () => { touched.nr = true; update(); });
+    kIn.addEventListener('input', () => {
+      const old = gemeinde(v.region, v.kuerzel);
+      if (!touched.ortsteil || otIn.value.trim() === old) { otIn.value = gemeinde(v.region, kIn.value.trim().toUpperCase()); }
+      update();
+    });
+    otIn.addEventListener('input', () => { touched.ortsteil = true; update(); });
+    if (ctx.typeSel) ctx.typeSel.addEventListener('change', () => { if (!touched.art) update(); });
+    applyBtn.addEventListener('click', () => {
+      update();
+      const name = prev.textContent;
+      if (!name) return;
+      fixLen(inp);
+      inp.value = name;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      fixLen(inp);
+      S.lastRegion = v.region; saveSettings();
+      msg.innerHTML = '';
+      msg.append(h('span', { class: 'lwn-ok' }, 'Eingetragen. Gebaut bzw. gespeichert wird erst mit dem Knopf des Spiels.'));
+    });
+
+    fillKuerzel();
+    bar.append(
+      h('div', { class: 'lwn-row' },
+        h('label', null, 'Region', regSel), h('label', null, 'Art', artIn), h('label', null, 'Nr.', nrIn), nrHint,
+        h('label', null, 'Kürzel', kIn, dl), h('label', null, 'Ortsteil', otIn),
+        h('button', { type: 'button', class: 'btn btn-default btn-xs', title: 'Wachenliste neu laden (z. B. nach dem Bauen einer Wache)',
+          onclick: async () => { holder.innerHTML = ''; CACHE = null; openBar(inp, holder); } }, '↻')),
+      h('div', { class: 'lwn-row' }, prev, lenOut, applyBtn),
+      msg);
+    update();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 4) Einstellungen und Übersicht (Profil-Menü)
+   * ------------------------------------------------------------------ */
+  let TAB = 'settings';
+  function openUI() {
+    if (document.getElementById('lwn-overlay')) return;
+    ensureCss();
+    const ov = h('div', { id: 'lwn-overlay', onmousedown: (e) => { if (e.target === ov) ov.remove(); } },
+      h('div', { id: 'lwn-box', class: S.theme === 'light' ? 'light' : '' },
+        h('header', null, h('h3', null, 'Wachen-Namensgenerator'), h('button', { class: 'lwn-btn', onclick: () => ov.remove() }, 'Schließen')),
+        h('div', { id: 'lwn-tabs' }), h('div', { id: 'lwn-body' }), h('div', { id: 'lwn-foot' })));
+    document.body.append(ov);
+    render();
+  }
+  function setFoot(...kids) { const f = document.getElementById('lwn-foot'); if (f) { f.innerHTML = ''; f.append(...kids.flat().filter((x) => x != null)); } }
+  function render() {
+    const tabs = document.getElementById('lwn-tabs');
+    if (!tabs) return;
+    tabs.innerHTML = '';
+    [['settings', 'Einstellungen'], ['check', 'Wachen prüfen']].forEach(([id, l]) => tabs.append(h('button', { class: TAB === id ? 'on' : '', onclick: () => { TAB = id; render(); } }, l)));
+    const body = document.getElementById('lwn-body');
+    body.innerHTML = '';
+    setFoot();
+    Promise.resolve((TAB === 'check' ? renderCheck : renderSettings)(body)).catch((e) => body.append(h('p', { class: 'warn' }, 'Fehler: ' + e.message)));
+  }
+
+  async function renderSettings(body) {
+    const t = clone(S);
+    const field = (label, ...input) => h('div', { class: 'row' }, h('label', { style: { minWidth: '190px' } }, label), ...input);
+    body.append(h('fieldset', null, h('legend', null, 'Schema'),
+      field('Vorlage', h('input', { type: 'text', size: 50, value: t.template, oninput: (e) => { t.template = e.target.value; } })),
+      h('p', { class: 'muted' }, 'Platzhalter: {region} {art} {nr} {kuerzel} {ortsteil}. Erkannt werden bestehende Namen in der Form „REGION ART NR | KÜRZEL Ortsteil“, z. B. „NI-H FW 0013 | LGH Krähenwinkel“.'),
+      field('Stellen der Nr.', h('input', { type: 'number', min: 1, max: 6, value: t.digits, oninput: (e) => { t.digits = Number(e.target.value) || 4; } })),
+      field('Nummernkreis', h('select', { onchange: (e) => { t.scope = e.target.value; } },
+        [['art', 'pro Region und Art (FW und RW zählen getrennt)'], ['region', 'pro Region (alle Arten zusammen)'], ['all', 'über alle Wachen']].map(([v, l]) => h('option', { value: v, selected: t.scope === v }, l)))),
+      field('Nächste freie Nr.', h('select', { onchange: (e) => { t.mode = e.target.value; } },
+        [['luecke', 'erste Lücke ab 1'], ['max', 'höchste vergebene + 1']].map(([v, l]) => h('option', { value: v, selected: t.mode === v }, l)))),
+      field('Zeichengrenze', h('label', null, h('input', { type: 'checkbox', checked: t.fixMaxLen, onchange: (e) => { t.fixMaxLen = e.target.checked; } }),
+        ' LSSM-Grenze von 40 Zeichen für Gebäudenamen auf 150 anheben')),
+      field('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } }, [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: t.theme === v }, l))))));
+
+    const artBox = h('fieldset', null, h('legend', null, 'Art pro Gebäudetyp'), h('p', { class: 'muted' }, 'Lade deine Wachen …'));
+    body.append(artBox);
+    const R = parseRegions(orteText());
+    body.append(h('fieldset', null, h('legend', null, 'Regionen und Kürzel'),
+      h('p', null, Object.keys(R).length
+        ? Object.keys(R).length + ' Regionen aus dem Fahrzeug-Namensgenerator: ' + Object.keys(R).map((k) => k + ' (' + R[k].list.length + ' Kürzel)').join(', ') + '.'
+        : 'Keine Regionsliste gefunden.'),
+      h('p', { class: 'muted' }, 'Die Liste pflegst du im Fahrzeug-Namensgenerator unter Einstellungen → Region / Kürzel → Ort. Der Text hinter # (z. B. „# Langenhagen“) wird hier als Gemeinde angezeigt und als Ortsteil vorgeschlagen.')));
+    setFoot(h('button', { class: 'lwn-btn primary', onclick: () => {
+      Object.keys(t.art).forEach((k) => { t.art[k] = String(t.art[k] || '').trim().toUpperCase(); if (!t.art[k]) delete t.art[k]; });
+      S = Object.assign(S, t); saveSettings();
+      const box = document.getElementById('lwn-box'); if (box) box.classList.toggle('light', S.theme === 'light');
+      setFoot(h('span', null, 'Gespeichert.'));
+    } }, 'Speichern'));
+
+    let buildings = [];
+    try { buildings = await loadBuildings(false); } catch (e) { /* ohne Wachen geht es auch */ }
+    const learned = learnedArt(buildings);
+    const tb = h('tbody');
+    Object.keys(BUILDING_TYPES).forEach((id) => {
+      tb.append(h('tr', null, h('td', null, BUILDING_TYPES[id] + ' (' + id + ')'), h('td', { class: 'muted' }, DEFAULT_ART[id] || '–'),
+        h('td', { class: 'muted' }, learned[id] || '–'),
+        h('td', null, h('input', { type: 'text', size: 8, value: t.art[id] || '', placeholder: learned[id] || DEFAULT_ART[id] || '', oninput: (e) => { t.art[id] = e.target.value; } }))));
+    });
+    artBox.innerHTML = '';
+    artBox.append(h('legend', null, 'Art pro Gebäudetyp'),
+      h('p', { class: 'muted' }, 'Leer = automatisch: was in deinen Wachennamen dieses Typs am häufigsten steht, sonst die Voreinstellung.'),
+      h('table', null, h('thead', null, h('tr', null, h('th', null, 'Gebäudetyp'), h('th', null, 'Voreinstellung'), h('th', null, 'aus deinen Namen'), h('th', null, 'Eigene'))), tb));
+  }
+
+  async function renderCheck(body) {
+    body.append(h('p', { class: 'muted' }, 'Lade deine Wachen …'));
+    const buildings = await loadBuildings(true);
+    body.innerHTML = '';
+    const off = buildings.filter((b) => !b.p).sort((a, c) => a.building_type - c.building_type || String(a.caption).localeCompare(String(c.caption), 'de'));
+    const groups = {};
+    buildings.forEach((b) => {
+      if (!b.p) return;
+      const key = (S.scope === 'all' ? '' : b.p.region) + '|' + (S.scope === 'art' ? b.p.art : '') + '|' + b.p.nr;
+      (groups[key] = groups[key] || []).push(b);
+    });
+    const dups = Object.values(groups).filter((l) => l.length > 1);
+    const link = (b) => h('a', { href: '/buildings/' + b.id, target: '_blank' }, b.caption);
+    body.append(h('p', null, buildings.length + ' Gebäude, ' + (buildings.length - off.length) + ' nach Schema benannt, ' + off.length + ' nicht, ' + dups.length + ' doppelte Nummern.'),
+      h('p', { class: 'muted' }, 'Nur Anzeige. Zum Umbenennen die Wache öffnen und am Namensfeld „Name nach Schema“ benutzen.'));
+    body.append(h('fieldset', null, h('legend', null, 'Doppelte Nummern im selben Nummernkreis (' + dups.length + ')'),
+      dups.length ? h('table', null, h('tbody', null, dups.map((l) => h('tr', null, h('td', null, l.map((b, i) => [i ? ' · ' : '', link(b)])))))) : h('p', { class: 'muted' }, 'Keine.')));
+    const tb = h('tbody');
+    off.forEach((b) => tb.append(h('tr', null, h('td', { class: 'muted' }, BUILDING_TYPES[b.building_type] || ('Typ ' + b.building_type)), h('td', null, link(b)))));
+    body.append(h('fieldset', null, h('legend', null, 'Nicht nach Schema benannt (' + off.length + ')'),
+      off.length ? h('table', null, h('thead', null, h('tr', null, h('th', null, 'Gebäudetyp'), h('th', null, 'Name'))), tb) : h('p', { class: 'muted' }, 'Keine.')));
+  }
+
+  // Eintrag im Profil-Menü direkt unter „Erweiterungs-Manager“
+  function addProfileEntry(tries) {
+    tries = tries || 0;
+    if (document.getElementById('lwn-nav')) return;
+    const item = () => h('li', { id: 'lwn-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
+        h('span', { class: 'glyphicon glyphicon-home', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        'Wachen-Namensgenerator (Einstellungen)'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const ext = links.find((a) => /Erweiterungs-Manager/i.test(a.textContent));
+    if (ext && ext.closest('li')) { ext.closest('li').after(item()); return; }
+    if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
+    if (!document.getElementById('lwn-float')) {
+      document.body.append(h('button', { id: 'lwn-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '34px', zIndex: 9999 }, onclick: () => openUI() }, 'Wachen-Namen'));
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Start: Namensfelder finden (Bauen-Formular wird nachgeladen) und LSSM-Grenze beobachten
+   * ------------------------------------------------------------------ */
+  function scan() { document.querySelectorAll(NAME_SEL).forEach(attach); }
+  let scanTimer = null;
+  const obs = new MutationObserver((records) => {
+    let added = false;
+    for (const r of records) {
+      if (r.type === 'attributes') fixLen(r.target);
+      else if (r.addedNodes.length) added = true;
+    }
+    if (added && !scanTimer) scanTimer = setTimeout(() => { scanTimer = null; scan(); }, 250);
+  });
+  obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['maxlength', 'placeholder', 'title'] });
+  scan();
+  if (window.top === window) addProfileEntry();
+
+  // Für Tests ohne Spiel
+  window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
+})();
+    } })
+  ];
+
+  /* ---------- eigene Einstellungen ---------- */
+  function loadCfg() {
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem(CFG_KEY)); } catch (e) { c = null; }
+    c = Object.assign({ theme: 'dark', enabled: {} }, c || {});
+    if (!c.enabled || typeof c.enabled !== 'object') c.enabled = {};
+    return c;
+  }
+  let CFG = loadCfg();
+  function saveCfg() { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); }
+  const isOn = (m) => CFG.enabled[m.id] !== false;   // neue Module sind an
+
+  /* ---------- Gemeinsame Datenbasis ----------
+   * Wachen, Fahrzeuge usw. werden nur einmal vom Spiel geladen und für alle Module
+   * zwischengespeichert: im Arbeitsspeicher (auch für Einsatz-/Fahrzeugfenster, die
+   * die Hauptseite mitbenutzen) und in der IndexedDB des Browsers (übersteht Neuladen).
+   * Module fragen über window.__lssData.get(url) an. Ohne Skriptzentrale holen sie
+   * die Daten wie bisher selbst.
+   */
+  const DATA = (function () {
+    // Einsatzfenster liegen in einem iframe derselben Seite: dort die Datenbasis der Hauptseite nutzen
+    try { if (window.top !== window && window.top.__lssData && window.top.__lssData.get) return window.top.__lssData; } catch (e) { /* fremde Seite */ }
+    const MIN = 60 * 1000;
+    // Wie lange Daten als frisch gelten. Alles andere: 1 Minute, nur im Arbeitsspeicher.
+    const SOURCES = {
+      '/api/buildings': { name: 'Gebäude', maxAge: 5 * MIN, persist: true },
+      '/api/vehicles': { name: 'Fahrzeuge', maxAge: 5 * MIN, persist: true },
+      '/api/alliance_buildings': { name: 'Verbandsgebäude', maxAge: 30 * MIN, persist: true },
+      '/api/v1/aaos': { name: 'AAO', maxAge: 30 * MIN, persist: true },
+    };
+    const DEFAULT = { maxAge: 1 * MIN, persist: false };
+    const mem = {};       // url -> { at, data }
+    const pending = {};   // url -> Promise (gleichzeitige Anfragen teilen sich einen Abruf)
+    const stats = { net: 0, mem: 0, db: 0 };
+
+    let dbp = null;
+    function db() {
+      if (!dbp) {
+        dbp = new Promise((ok) => {
+          try {
+            const r = indexedDB.open('lssSkriptzentrale.daten', 1);
+            r.onupgradeneeded = () => r.result.createObjectStore('cache');
+            r.onsuccess = () => ok(r.result);
+            r.onerror = () => ok(null);
+            r.onblocked = () => ok(null);
+          } catch (e) { ok(null); }
+        });
+      }
+      return dbp;
+    }
+    function dbDo(mode, fn) {
+      return db().then((d) => d && new Promise((ok) => {
+        try {
+          const tx = d.transaction('cache', mode);
+          const req = fn(tx.objectStore('cache'));
+          tx.oncomplete = () => ok(req && req.result);
+          tx.onerror = tx.onabort = () => ok(null);
+        } catch (e) { ok(null); }
+      })).catch(() => null);
+    }
+    const dbGet = (url) => dbDo('readonly', (s) => s.get(url));
+    const dbPut = (url, entry) => dbDo('readwrite', (s) => s.put(entry, url));
+    const dbDel = (url) => dbDo('readwrite', (s) => (url ? s.delete(url) : s.clear()));
+
+    const cfgOf = (url) => SOURCES[url] || DEFAULT;
+    const fresh = (e, maxAge) => e && Date.now() - e.at <= maxAge;
+
+    function load(url, cfg) {
+      if (pending[url]) return pending[url];
+      stats.net++;
+      pending[url] = fetch(url, { credentials: 'include' })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(url + ': HTTP ' + r.status))))
+        .then((data) => {
+          const e = { at: Date.now(), data };
+          mem[url] = e;
+          if (cfg.persist) dbPut(url, e);
+          return data;
+        })
+        .finally(() => { delete pending[url]; });
+      return pending[url];
+    }
+
+    /* get(url, { maxAge, force }) – JSON von url, aus dem Zwischenspeicher, wenn frisch genug */
+    function get(url, opts) {
+      opts = opts || {};
+      const cfg = cfgOf(url);
+      const maxAge = opts.maxAge != null ? opts.maxAge : cfg.maxAge;
+      if (opts.force) return load(url, cfg);
+      if (fresh(mem[url], maxAge)) { stats.mem++; return Promise.resolve(mem[url].data); }
+      if (pending[url]) return pending[url];
+      if (!cfg.persist) return load(url, cfg);
+      return dbGet(url).then((e) => {
+        if (fresh(e, maxAge) && !(mem[url] && mem[url].at > e.at)) { mem[url] = e; stats.db++; return e.data; }
+        return load(url, cfg);
+      });
+    }
+    function invalidate(url) {
+      if (url) delete mem[url]; else Object.keys(mem).forEach((k) => delete mem[k]);
+      return dbDel(url || null);
+    }
+    // Nach einer eigenen Änderung (z. B. Fahrzeug umbenannt) den gespeicherten Eintrag anpassen,
+    // statt alles neu zu laden. fn bekommt das Objekt und darf es ändern.
+    function patch(url, id, fn) {
+      const e = mem[url];
+      if (!e || !Array.isArray(e.data)) return false;
+      const o = e.data.find((x) => x && String(x.id) === String(id));
+      if (!o) return false;
+      fn(o);
+      if (cfgOf(url).persist) dbPut(url, e);
+      return true;
+    }
+    function age(url) { const e = mem[url]; return e ? Date.now() - e.at : null; }
+    const list = (url) => (opts) => get(url, opts).then((d) => (Array.isArray(d) ? d : (d && Array.isArray(d.result) ? d.result : [])));
+
+    const api = {
+      version: 1,
+      get, invalidate, patch, age, stats,
+      sources: () => Object.entries(SOURCES).map(([url, c]) => ({ url, name: c.name, maxAge: c.maxAge, age: age(url), count: mem[url] && Array.isArray(mem[url].data) ? mem[url].data.length : null })),
+      buildings: list('/api/buildings'),
+      vehicles: list('/api/vehicles'),
+      allianceBuildings: list('/api/alliance_buildings'),
+      aaos: list('/api/v1/aaos'),
+      building: (id, opts) => api.buildings(opts).then((l) => l.find((b) => String(b.id) === String(id)) || null),
+      vehiclesOf: (bid, opts) => api.vehicles(opts).then((l) => l.filter((v) => String(v.building_id) === String(bid))),
+    };
+    return api;
+  })();
+  window.__lssData = DATA;
+
+  /* ---------- Module starten ---------- */
+  const STATUS = {};   // id -> { state: 'running'|'off'|'double'|'error', error }
+  for (const m of MODULES) {
+    if (!isOn(m)) { STATUS[m.id] = { state: 'off' }; continue; }
+    if (m.hook && window[m.hook]) { STATUS[m.id] = { state: 'double' }; continue; }   // läuft schon als Einzelskript
+    try {
+      m.run();
+      STATUS[m.id] = { state: 'running' };
+    } catch (e) {
+      STATUS[m.id] = { state: 'error', error: String((e && e.message) || e) };
+      console.error('[Skriptzentrale] Modul ' + m.name + ' konnte nicht starten:', e);
+    }
+  }
+  const startedWith = {};
+  MODULES.forEach((m) => { startedWith[m.id] = isOn(m); });
+
+  window.__lssSkriptzentrale = { version: VERSION, modules: MODULES.map((m) => ({ id: m.id, name: m.name, version: m.version })), status: STATUS };
+
+  // Ab hier nur noch die Oberfläche: nur auf der Hauptseite, nicht in Einsatz-/Fahrzeugfenstern
+  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+
+  /* ---------- kleine Helfer ---------- */
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else if (k === 'checked' || k === 'selected' || k === 'disabled' || k === 'value') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    return el;
+  }
+  const readRaw = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  function readJson(k) { const r = readRaw(k); if (r == null) return undefined; try { return JSON.parse(r); } catch (e) { return r; } }
+  const allKeys = () => [CFG_KEY].concat(...MODULES.map((m) => m.storeKeys));
+  const fmtBytes = (n) => n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB';
+  function sizeOf(m) { return m.storeKeys.reduce((s, k) => s + ((readRaw(k) || '').length), 0); }
+
+  /* ---------- Stil ---------- */
+  const CSS = `
+  #lsz-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lsz-box{--bg:#1e2126;--bg2:#262a30;--bg3:#2b3037;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--sw-off:#4a505a}
+  #lsz-box.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--sw-off:#c4c4c4}
+  #lsz-box{background:var(--bg);color:var(--fg);width:min(860px,96vw);max-height:92vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #lsz-box *{box-sizing:border-box}
+  #lsz-box,#lsz-box p,#lsz-box label,#lsz-box span,#lsz-box h3,#lsz-box h4{color:var(--fg)}
+  #lsz-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #lsz-box header h3{margin:0;font-size:16px;flex:1}
+  #lsz-box .muted{color:var(--fg2) !important}
+  #lsz-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  #lsz-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
+  #lsz-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
+  #lsz-body{flex:1;overflow:auto;padding:12px 14px}
+  #lsz-foot{padding:8px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:20px}
+  #lsz-foot:empty{display:none}
+  .lsz-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:4px 10px;cursor:pointer;color:var(--fg);font:inherit}
+  .lsz-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .lsz-btn.danger{border-color:var(--err);color:var(--err)}
+  .lsz-btn:disabled{opacity:.5;cursor:default}
+  .lsz-x{border:0;background:none;color:var(--fg2);font-size:20px;line-height:1;cursor:pointer}
+  .lsz-card{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:10px;background:var(--bg2);display:flex;gap:12px;align-items:flex-start}
+  .lsz-card.off{opacity:.65}
+  .lsz-card .lsz-main{flex:1;min-width:0}
+  .lsz-card h4{margin:0 0 2px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .lsz-card p{margin:2px 0 6px}
+  .lsz-card .lsz-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .lsz-chip{font-size:11px;font-weight:normal;border-radius:10px;padding:1px 8px;border:1px solid var(--line);color:var(--fg2)}
+  .lsz-chip.running{border-color:var(--ok);color:var(--ok) !important}
+  .lsz-chip.pending,.lsz-chip.double{border-color:var(--warn);color:var(--warn) !important}
+  .lsz-chip.error{border-color:var(--err);color:var(--err) !important}
+  .lsz-sw{position:relative;display:inline-block;width:38px;height:22px;flex:none;margin-top:2px;cursor:pointer}
+  .lsz-sw input{opacity:0;width:0;height:0;position:absolute}
+  .lsz-sw span{position:absolute;inset:0;background:var(--sw-off);border-radius:11px;transition:.15s}
+  .lsz-sw span:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+  .lsz-sw input:checked+span{background:var(--ok)}
+  .lsz-sw input:checked+span:before{transform:translateX(16px)}
+  .lsz-sw input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+  .lsz-banner{border:1px solid var(--warn);border-radius:6px;padding:8px 12px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .lsz-banner span{color:var(--warn) !important;flex:1}
+  #lsz-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
+  #lsz-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px;color:var(--fg)}
+  #lsz-box textarea,#lsz-box select{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #lsz-box textarea{width:100%;min-height:120px;font-family:Consolas,Menlo,monospace;font-size:12px}
+  #lsz-box option{color:var(--in-fg);background:var(--in-bg)}
+  #lsz-box .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  #lsz-box table{border-collapse:collapse;width:100%}
+  #lsz-box td,#lsz-box th{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left;color:var(--fg)}
+  #lsz-box code{background:var(--bg3);padding:0 3px;border-radius:3px;color:var(--fg)}
+  #lsz-box .ok{color:var(--ok) !important}
+  #lsz-box .err{color:var(--err) !important}
+  `;
+  // Die Menüeinträge der Module werden ausgeblendet: geöffnet wird über die Skriptzentrale
+  const launchIds = MODULES.filter((m) => STATUS[m.id].state === 'running' && !m.menuVisible).flatMap((m) => m.launchIds);
+  const hideCss = launchIds.length ? launchIds.map((id) => '#' + id).join(',') + '{display:none !important}' : '';
+  document.head.append(h('style', { id: 'lsz-style' }, CSS + hideCss));
+
+  /* ---------- Einstellungen eines Moduls öffnen ---------- */
+  // Die Module legen ihren (versteckten) Menüeintrag selbst an. Der wird hier angeklickt.
+  function findLauncher(m) {
+    for (const id of m.launchIds) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      const a = el.tagName === 'A' || el.tagName === 'BUTTON' ? el : el.querySelector('a,button');
+      if (a) return a;
+    }
+    return null;
+  }
+  function openModule(m, btn) {
+    const a = findLauncher(m);
+    if (a) { closeUI(); a.click(); return; }
+    // Module warten bis zu 10 s auf das Profil-Menü, bevor sie ihren Eintrag anlegen
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = 'lädt …';
+    let n = 0;
+    const iv = setInterval(() => {
+      const a2 = findLauncher(m);
+      if (a2 || ++n > 30) {
+        clearInterval(iv);
+        btn.disabled = false; btn.textContent = old;
+        if (a2) { closeUI(); a2.click(); } else setFoot(h('span', { class: 'err' }, m.name + ': Einstellungen nicht gefunden. Seite neu laden und nochmal versuchen.'));
+      }
+    }, 400);
+  }
+
+  /* ---------- Fenster ---------- */
+  let tab = 'modules';
+  function closeUI() {
+    const ov = document.getElementById('lsz-overlay');
+    if (ov) ov.remove();
+    document.removeEventListener('keydown', onEsc, true);
+  }
+  function onEsc(e) { if (e.key === 'Escape') { e.stopPropagation(); closeUI(); } }
+  function setFoot(...kids) { const f = document.getElementById('lsz-foot'); if (f) { f.innerHTML = ''; f.append(...kids); } }
+
+  function openUI(which) {
+    closeUI();
+    if (which) tab = which;
+    const ov = h('div', { id: 'lsz-overlay', onmousedown: (e) => { if (e.target === ov) closeUI(); } },
+      h('div', { id: 'lsz-box', class: CFG.theme === 'light' ? 'light' : '', role: 'dialog', 'aria-label': 'Skriptzentrale' },
+        h('header', null,
+          h('h3', null, 'Skriptzentrale ', h('span', { class: 'muted', style: { fontSize: '12px', fontWeight: 'normal' } }, 'v' + VERSION)),
+          // Übersichten (z. B. Personal-Übersicht) direkt aus der Skriptzentrale öffnen
+          MODULES.filter((m) => m.menuVisible && STATUS[m.id].state === 'running' && m.launchIds.length).map((m) =>
+            h('button', { class: 'lsz-btn', title: m.description, onclick: (e) => openModule(m, e.currentTarget) }, m.name)),
+          h('button', { class: 'lsz-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
+        h('div', { id: 'lsz-tabs' },
+          [['modules', 'Module'], ['data', 'Daten'], ['backup', 'Sicherung'], ['look', 'Darstellung']].map(([k, l]) =>
+            h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; render(); } }, l))),
+        h('div', { id: 'lsz-body' }),
+        h('div', { id: 'lsz-foot' })));
+    document.body.append(ov);
+    document.addEventListener('keydown', onEsc, true);
+    render();
+  }
+
+  function render() {
+    const box = document.getElementById('lsz-box');
+    if (!box) return;
+    box.className = CFG.theme === 'light' ? 'light' : '';
+    box.querySelectorAll('#lsz-tabs button').forEach((b, i) => b.classList.toggle('on', ['modules', 'data', 'backup', 'look'][i] === tab));
+    const body = document.getElementById('lsz-body');
+    body.innerHTML = '';
+    setFoot();
+    if (tab === 'modules') renderModules(body);
+    else if (tab === 'data') renderData(body);
+    else if (tab === 'backup') renderBackup(body);
+    else renderLook(body);
+  }
+
+  function pendingReload() { return MODULES.some((m) => isOn(m) !== startedWith[m.id]); }
+  function reloadBanner(text) {
+    return h('div', { class: 'lsz-banner' },
+      h('span', null, text || 'Änderungen wirken erst nach dem Neuladen der Seite.'),
+      h('button', { class: 'lsz-btn primary', onclick: () => location.reload() }, 'Jetzt neu laden'));
+  }
+
+  function statusChip(m) {
+    const st = STATUS[m.id];
+    if (isOn(m) !== startedWith[m.id]) return h('span', { class: 'lsz-chip pending' }, isOn(m) ? 'startet nach Neuladen' : 'aus nach Neuladen');
+    if (st.state === 'running') return h('span', { class: 'lsz-chip running' }, 'läuft');
+    if (st.state === 'double') return h('span', { class: 'lsz-chip double', title: 'Dieses Skript ist zusätzlich einzeln in Tampermonkey installiert. Schalte das Einzelskript dort aus.' }, 'läuft schon als Einzelskript');
+    if (st.state === 'error') return h('span', { class: 'lsz-chip error', title: st.error }, 'Fehler beim Start');
+    return h('span', { class: 'lsz-chip' }, 'aus');
+  }
+
+  function renderModules(body) {
+    if (pendingReload()) body.append(reloadBanner());
+    if (MODULES.some((m) => STATUS[m.id].state === 'double')) {
+      body.append(h('div', { class: 'lsz-banner' }, h('span', null,
+        'Mindestens ein Modul ist zusätzlich als Einzelskript in Tampermonkey aktiv. Schalte die Einzelskripte dort aus, sonst laufen sie doppelt bzw. die Skriptzentrale überspringt sie.')));
+    }
+    for (const m of MODULES) {
+      const on = isOn(m);
+      const running = STATUS[m.id].state === 'running' && on === startedWith[m.id];
+      const cb = h('input', { type: 'checkbox', checked: on, 'aria-label': m.name + ' einschalten', onchange: () => {
+        CFG.enabled[m.id] = cb.checked; saveCfg(); render();
+      } });
+      let resetArmed = null;
+      const resetBtn = h('button', { class: 'lsz-btn danger', disabled: !m.storeKeys.some((k) => readRaw(k) != null), onclick: () => {
+        if (!resetArmed) {
+          resetBtn.textContent = 'Wirklich zurücksetzen?';
+          resetArmed = setTimeout(() => { resetArmed = null; resetBtn.textContent = 'Zurücksetzen'; }, 4000);
+          return;
+        }
+        clearTimeout(resetArmed);
+        m.storeKeys.forEach((k) => localStorage.removeItem(k));
+        render();
+        const b = document.getElementById('lsz-body');
+        if (b) b.prepend(reloadBanner(m.name + ' ist zurückgesetzt. Seite neu laden, damit das Modul die Grundeinstellungen nutzt.'));
+      } }, 'Zurücksetzen');
+      const setBtn = m.launchIds.length
+        ? h('button', { class: 'lsz-btn', disabled: !running, title: running ? '' : 'Nur verfügbar, wenn das Modul läuft', onclick: (e) => openModule(m, e.currentTarget) }, m.menuVisible ? 'Öffnen' : 'Einstellungen')
+        : h('span', { class: 'muted' }, 'Einstellungen direkt auf der Seite, auf der das Modul arbeitet.');
+      body.append(h('div', { class: 'lsz-card' + (on ? '' : ' off') },
+        h('label', { class: 'lsz-sw', title: on ? 'Ausschalten' : 'Einschalten' }, cb, h('span')),
+        h('div', { class: 'lsz-main' },
+          h('h4', null, m.name, h('span', { class: 'muted', style: { fontWeight: 'normal', fontSize: '12px' } }, 'v' + m.version), statusChip(m)),
+          h('p', { class: 'muted' }, m.description),
+          h('div', { class: 'lsz-actions' }, setBtn, resetBtn,
+            h('span', { class: 'muted', style: { fontSize: '11px', marginLeft: 'auto' } }, 'Gespeichert: ' + fmtBytes(sizeOf(m)))))));
+    }
+    body.append(h('p', { class: 'muted', style: { fontSize: '12px' } },
+      'Ausgeschaltete Module werden beim nächsten Laden gar nicht gestartet. Ihre Einstellungen bleiben erhalten.'));
+  }
+
+  /* ---------- Sicherung ---------- */
+  function buildExport() {
+    const data = {};
+    for (const k of allKeys()) { const v = readJson(k); if (v !== undefined) data[k] = v; }
+    return { format: 'lss-skriptzentrale', version: VERSION, exportedAt: new Date().toISOString(),
+      modules: MODULES.map((m) => ({ id: m.id, version: m.version })), data };
+  }
+  function download(name, text) {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = h('a', { href: url, download: name, style: { display: 'none' } });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  function applyImport(text) {
+    let obj;
+    try { obj = JSON.parse(text); } catch (e) { throw new Error('Das ist kein gültiges JSON.'); }
+    if (!obj || obj.format !== 'lss-skriptzentrale' || !obj.data || typeof obj.data !== 'object') throw new Error('Das ist keine Sicherung der Skriptzentrale.');
+    const known = new Set(allKeys());
+    const done = [], skipped = [];
+    for (const [k, v] of Object.entries(obj.data)) {
+      if (!known.has(k)) { skipped.push(k); continue; }   // nur Schlüssel der eigenen Module
+      localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+      done.push(k);
+    }
+    CFG = loadCfg();
+    return { done, skipped };
+  }
+
+  function renderBackup(body) {
+    const io = h('textarea', { placeholder: 'Hier eine Sicherung einfügen, oder unten eine Datei wählen …', spellcheck: 'false' });
+    const msg = h('div', { class: 'row' });
+    const doImport = (text) => {
+      msg.innerHTML = '';
+      try {
+        const r = applyImport(text);
+        render();
+        const b = document.getElementById('lsz-body');
+        if (b) b.prepend(reloadBanner(r.done.length + ' Einträge übernommen' + (r.skipped.length ? ', ' + r.skipped.length + ' unbekannte übersprungen' : '') + '. Seite neu laden, damit alle Module sie nutzen.'));
+      } catch (e) { msg.append(h('span', { class: 'err' }, e.message)); }
+    };
+    const file = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onchange: () => {
+      const f = file.files && file.files[0];
+      if (!f) return;
+      f.text().then((t) => { io.value = t; doImport(t); });
+    } });
+    const stamp = new Date().toISOString().slice(0, 10);
+    body.append(
+      h('fieldset', null, h('legend', null, 'Exportieren'),
+        h('p', { class: 'muted' }, 'Sichert die Einstellungen aller Module und der Skriptzentrale (welche Module an sind) in einer Datei. Damit kannst du sie auf einen anderen Rechner oder Browser mitnehmen.'),
+        h('div', { class: 'row' },
+          h('button', { class: 'lsz-btn primary', onclick: () => download('lss-skriptzentrale-' + stamp + '.json', JSON.stringify(buildExport(), null, 2)) }, 'Als Datei speichern'),
+          h('button', { class: 'lsz-btn', onclick: (e) => {
+            const t = JSON.stringify(buildExport());
+            const btn = e.currentTarget;
+            const ok = () => { btn.textContent = 'Kopiert ✓'; setTimeout(() => { btn.textContent = 'In Zwischenablage kopieren'; }, 2000); };
+            if (navigator.clipboard) navigator.clipboard.writeText(t).then(ok, () => { io.value = t; io.select(); });
+            else { io.value = t; io.select(); }
+          } }, 'In Zwischenablage kopieren')),
+        h('table', null, h('tbody', null, MODULES.map((m) => h('tr', null,
+          h('td', null, m.name), h('td', { class: 'muted' }, m.storeKeys.map((k) => h('code', null, k)).reduce((a, c) => a.concat(a.length ? [' '] : [], c), [])),
+          h('td', { class: 'muted' }, fmtBytes(sizeOf(m)))))))),
+      h('fieldset', null, h('legend', null, 'Importieren'),
+        h('p', { class: 'muted' }, 'Überschreibt die Einstellungen, die in der Sicherung stehen. Andere Daten im Browser werden nicht angefasst.'),
+        io,
+        h('div', { class: 'row', style: { marginTop: '6px' } },
+          h('button', { class: 'lsz-btn primary', onclick: () => doImport(io.value) }, 'Eingefügten Text importieren'),
+          h('button', { class: 'lsz-btn', onclick: () => file.click() }, 'Datei wählen …'), file),
+        msg));
+  }
+
+  /* ---------- Daten (gemeinsamer Zwischenspeicher) ---------- */
+  function renderData(body) {
+    const fmtAge = (ms) => ms == null ? 'noch nicht geladen' : ms < 60000 ? 'vor ' + Math.max(1, Math.round(ms / 1000)) + ' s' : 'vor ' + Math.round(ms / 60000) + ' min';
+    const rows = DATA.sources().map((s) => h('tr', null,
+      h('td', null, s.name), h('td', { class: 'muted' }, h('code', null, s.url)),
+      h('td', null, s.count == null ? '–' : s.count.toLocaleString('de-DE')),
+      h('td', { class: 'muted' }, fmtAge(s.age)),
+      h('td', { class: 'muted' }, 'frisch für ' + Math.round(s.maxAge / 60000) + ' min')));
+    const st = DATA.stats;
+    body.append(
+      h('fieldset', null, h('legend', null, 'Gemeinsame Daten'),
+        h('p', { class: 'muted' }, 'Wachen, Fahrzeuge, Verbandsgebäude und AAO werden nur einmal vom Spiel geladen und von allen Modulen gemeinsam genutzt. Der Zwischenspeicher übersteht das Neuladen der Seite. Ist er älter als angegeben, wird beim nächsten Bedarf neu geladen.'),
+        h('table', null, h('thead', null, h('tr', null, h('th', null, 'Daten'), h('th', null, 'Quelle'), h('th', null, 'Einträge'), h('th', null, 'Stand'), h('th', null, ''))), h('tbody', null, rows)),
+        h('p', { class: 'muted', style: { marginTop: '8px' } }, 'Seit dem Laden der Seite: ' + st.net + ' Abrufe vom Spiel, ' + (st.mem + st.db) + ' aus dem Zwischenspeicher.'),
+        h('div', { class: 'row' },
+          h('button', { class: 'lsz-btn', onclick: (e) => {
+            const b = e.currentTarget; b.disabled = true; b.textContent = 'Lädt …';
+            Promise.all(DATA.sources().map((s) => DATA.get(s.url, { force: true }).catch(() => null))).then(render);
+          } }, 'Jetzt alles neu laden'),
+          h('button', { class: 'lsz-btn danger', onclick: () => DATA.invalidate().then(render) }, 'Zwischenspeicher leeren'))));
+  }
+
+  /* ---------- Darstellung ---------- */
+  function renderLook(body) {
+    const sel = h('select', { onchange: () => { CFG.theme = sel.value; saveCfg(); render(); } },
+      [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: CFG.theme === v }, l)));
+    const res = h('span', { class: 'muted' });
+    body.append(
+      h('fieldset', null, h('legend', null, 'Farbschema'),
+        h('div', { class: 'row' }, h('label', null, 'Skriptzentrale: '), sel),
+        h('div', { class: 'row' },
+          h('button', { class: 'lsz-btn', onclick: () => {
+            let n = 0;
+            for (const m of MODULES) {
+              if (!m.themeKey) continue;
+              let s = readJson(m.themeKey);
+              if (!s || typeof s !== 'object') s = {};
+              s.theme = CFG.theme;
+              localStorage.setItem(m.themeKey, JSON.stringify(s));
+              n++;
+            }
+            res.textContent = '';
+            const b = document.getElementById('lsz-body');
+            if (b) b.prepend(reloadBanner('Farbschema „' + (CFG.theme === 'light' ? 'Hell' : 'Dunkel') + '“ für ' + n + ' Module gesetzt. Seite neu laden, damit sie es übernehmen.'));
+          } }, 'Für alle Module übernehmen'), res),
+        h('p', { class: 'muted' }, 'Jedes Modul hat zusätzlich ein eigenes Farbschema in seinen Einstellungen. Der Knopf setzt es bei allen auf einmal.')));
+  }
+
+  /* ---------- Eintrag im Profil-Menü ---------- */
+  function addProfileEntry(tries) {
+    tries = tries || 0;
+    if (document.getElementById('lsz-nav')) return;
+    const item = () => h('li', { id: 'lsz-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
+        h('span', { class: 'glyphicon glyphicon-th-list', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        'Skriptzentrale'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const ext = links.find((a) => /Erweiterungs-Manager/i.test(a.textContent));
+    if (ext && ext.closest('li')) { ext.closest('li').after(item()); return; }
+    if (tries < 6) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
+    if (!document.getElementById('lsz-float')) {
+      document.body.append(h('button', { id: 'lsz-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '8px', zIndex: 9999 }, onclick: () => openUI() }, 'Skriptzentrale'));
+    }
+  }
+  addProfileEntry();
+  window.__lssSkriptzentrale.open = openUI;
+  console.log('[Skriptzentrale] v' + VERSION + ': ' + MODULES.map((m) => m.name + ' ' + STATUS[m.id].state).join(', '));
+})();

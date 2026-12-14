@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+/*
+ * Baut LSS-Skriptzentrale.user.js aus src/kern.js und allen Einzelskripten.
+ *
+ * Aufruf (im Ordner lss-skriptzentrale):   node build.js
+ *
+ * Gesucht werden alle ../lss-*\/*.user.js (außer diesem Ordner). Jedes Einzelskript
+ * wird unverändert als Modul eingepackt; Name, Version und Beschreibung kommen
+ * aus seinem ==UserScript==-Kopf, die Speicher-Schlüssel aus `const …KEY = '…'`
+ * und die Menüeinträge aus `id: 'xyz-nav'` / `id: 'xyz-float'`.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const MANAGER_VERSION = '1.0.0';
+// Reihenfolge im Menü (und beim Start). Unbekannte Module kommen alphabetisch danach.
+const ORDER = ['lss-namensgenerator', 'lss-alarm-assistent', 'lss-sprechwunsch-assistent', 'lss-ausbildungs-filter', 'lss-personal-uebersicht'];
+
+const here = __dirname;
+const root = path.resolve(here, '..');
+const self = path.basename(here);
+
+function meta(src, key) {
+  const m = src.match(new RegExp('^//\\s*@' + key + '\\s+(.+)$', 'm'));
+  return m ? m[1].trim() : '';
+}
+
+const found = [];
+for (const dir of fs.readdirSync(root).sort()) {
+  if (!dir.startsWith('lss-') || dir === self) continue;
+  const full = path.join(root, dir);
+  if (!fs.statSync(full).isDirectory()) continue;
+  for (const f of fs.readdirSync(full).sort()) {
+    if (f.endsWith('.user.js')) found.push({ dir, file: path.join(full, f) });
+  }
+}
+found.sort((a, b) => {
+  const ia = ORDER.indexOf(a.dir), ib = ORDER.indexOf(b.dir);
+  return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.dir.localeCompare(b.dir);
+});
+
+const mods = [];
+for (const { dir, file } of found) {
+  const src = fs.readFileSync(file, 'utf8');
+  const head = src.match(/\/\/\s*==UserScript==[\s\S]*?\/\/\s*==\/UserScript==\s*/);
+  if (!head) { console.warn('übersprungen (kein Tampermonkey-Kopf): ' + file); continue; }
+  const grants = [...head[0].matchAll(/@grant\s+(\S+)/g)].map((m) => m[1]);
+  if (grants.some((g) => g !== 'none')) {
+    console.warn('Achtung: ' + file + ' nutzt @grant ' + grants.join(', ') + '. Die Skriptzentrale läuft mit @grant none, GM_*-Funktionen fehlen dann.');
+  }
+  const body = src.slice(head.index + head[0].length).trim();
+  const keys = [...body.matchAll(/const\s+[A-Z_]*KEY[A-Z_]*\s*=\s*'([^']+)'/g)].map((m) => m[1]);
+  const storeKey = (body.match(/const\s+STORE_KEY\s*=\s*'([^']+)'/) || [])[1] || keys[0] || null;
+  const launchIds = [...new Set([...body.matchAll(/id:\s*'([a-z0-9]+-(?:nav|float))'/g)].map((m) => m[1]))]
+    .sort((a, b) => (a.endsWith('-nav') ? 0 : 1) - (b.endsWith('-nav') ? 0 : 1));
+  const hook = (body.match(/window\.(__lss[A-Za-z0-9_]+)\s*=/) || [])[1] || null;
+  const usesTheme = storeKey && /\btheme:\s*'(dark|light)'/.test(body);
+  // Module mit `const LSZ_MENU_VISIBLE = true` behalten ihren Menüeintrag (z. B. Übersichten)
+  const menuVisible = /\bLSZ_MENU_VISIBLE\s*=\s*true\b/.test(body);
+  const info = {
+    id: dir.replace(/^lss-/, ''),
+    name: meta(src, 'name').replace(/^LSS\s+/, ''),
+    version: meta(src, 'version'),
+    description: meta(src, 'description'),
+    storeKeys: [...new Set(keys)],
+    themeKey: usesTheme ? storeKey : null,
+    launchIds,
+    hook,
+    menuVisible,
+    source: path.relative(root, file),
+  };
+  mods.push({ info, body });
+}
+
+const list = '[\n' + mods.map(({ info, body }) =>
+  '    /* ===== Modul: ' + info.name + ' ' + info.version + ' (' + info.source + ') ===== */\n' +
+  '    Object.assign(' + JSON.stringify(info) + ', { run: function () {\n' + body + '\n    } })').join(',\n') + '\n  ]';
+
+const d = new Date();
+const pad = (n) => String(n).padStart(2, '0');
+const stamp = d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + pad(d.getUTCHours()) + pad(d.getUTCMinutes());
+const version = MANAGER_VERSION + '.' + stamp;
+
+const kern = fs.readFileSync(path.join(here, 'src', 'kern.js'), 'utf8')
+  .replace(/^\/\*[\s\S]*?\*\/\s*/, '')          // Kommentar über dem Kern weglassen
+  .split('__MANAGER_VERSION__').join(version);
+const idx = kern.indexOf('__MODULE_LIST__');
+if (idx < 0) throw new Error('Platzhalter __MODULE_LIST__ fehlt in src/kern.js');
+const code = kern.slice(0, idx) + list + kern.slice(idx + '__MODULE_LIST__'.length);
+
+const header = `// ==UserScript==
+// @name         LSS Skriptzentrale
+// @namespace    lss-skriptzentrale
+// @version      ${version}
+// @description  Alle eigenen LSS-Skripte in einem: ${mods.map((m) => m.info.name).join(', ')}. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
+// @include      https://www.leitstellenspiel.de/*
+// @include      https://leitstellenspiel.de/*
+// @run-at       document-idle
+// @grant        none
+// @updateURL    https://raw.githubusercontent.com/Nilia119/LSS/main/lss-skriptzentrale/LSS-Skriptzentrale.user.js
+// @downloadURL  https://raw.githubusercontent.com/Nilia119/LSS/main/lss-skriptzentrale/LSS-Skriptzentrale.user.js
+// @supportURL   https://github.com/Nilia119/LSS
+// ==/UserScript==
+
+// Automatisch gebaut von build.js am ${d.toISOString()} – nicht von Hand ändern,
+// sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
+`;
+
+const out = path.join(here, 'LSS-Skriptzentrale.user.js');
+fs.writeFileSync(out, header + code);
+console.log('gebaut: ' + out + ' (v' + version + ')');
+for (const { info } of mods) {
+  console.log('  ' + info.name.padEnd(26) + info.version.padEnd(8) + ' Schlüssel: ' + info.storeKeys.join(', ') + '  Menü: ' + (info.launchIds.join(', ') || '–'));
+}

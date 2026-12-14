@@ -1,0 +1,986 @@
+// ==UserScript==
+// @name         LSS Alarm-Assistent
+// @namespace    lss-alarm-assistent
+// @version      1.4.1
+// @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
+// @include      https://www.leitstellenspiel.de/*
+// @include      https://leitstellenspiel.de/*
+// @run-at       document-idle
+// @grant        none
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  const VERSION = '1.4.1';
+
+  /*
+   * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
+   * Fahrzeuge aus). Den Alarm-Knopf fasst es niemals an.
+   */
+
+  const STORE_KEY = 'lssAlarmAssistent.v1';
+  const REQ_KEY = 'lssAlarmAssistent.req.v1';   // kleine Ablage: Anforderungen je gesehener Einsatzart
+  const REQ_MAX = 400;
+  const REQ_TTL = 14 * 24 * 3600 * 1000;
+
+  /* ------------------------------------------------------------------ *
+   * Anforderungen, wie sie auf den Einsatz-Hilfeseiten stehen (Stand 12/2026)
+   * plus Muster, an denen eine AAO mit passendem Namen erkannt wird.
+   * ------------------------------------------------------------------ */
+  const GUESS = [
+    ['Löschfahrzeuge', /^(H?LF|LF[ -]?\d.*|HLF[ -]?\d.*|Löschfahrzeug.*|TSF.*|MLF|KLF)$/i],
+    ['Löschfahrzeuge oder Rüstwagen', /^(H?LF|Löschfahrzeug.*)$/i],
+    ['Löschfahrzeuge, Rüstwagen oder Gerätewagen Öl', /^(H?LF|Löschfahrzeug.*)$/i],
+    ['Feuerlöschpumpen (z. B. LF)', /^(H?LF|Löschfahrzeug.*|Pumpe.*)$/i],
+    ['ELW 1', /^ELW[ -]?1$/i],
+    ['ELW 2', /^ELW[ -]?2$/i],
+    ['Drehleitern', /^(DLK.*|DL|DLA.*|Drehleiter.*)$/i],
+    ['Rüstwagen', /^(RW|Rüstwagen)$/i],
+    ['GW-A', /^(GW[ -]?A|AB[ -]?A.*|Atemschutz.*)$/i],
+    ['GW-Öl', /^(GW[ -]?Öl|AB[ -]?Öl|Öl.*)$/i],
+    ['GW-Mess', /^GW[ -]?Mess.*$/i],
+    ['GW-Gefahrgut', /^(GW[ -]?G(efahrgut)?|AB[ -]?Gefahrgut|Gefahrgut)$/i],
+    ['Dekon-P', /^(Dekon[ -]?P|AB[ -]?Dekon.*)$/i],
+    ['Schlauchwagen (GW-L2 Wasser, SW 1000, SW 2000 oder Ähnliches)', /^(SW.*|Schlauch.*|GW[ -]?L2.*|AB[ -]?Schlauch)$/i],
+    ['GW-Höhenrettung', /^(GW[ -]?H(öhenrettung)?|Höhenrettung)$/i],
+    ['Feuerwehrkräne (FwK)', /^(FwK|Kran)$/i],
+    ['Lüfter', /^(GW[ -]?Lüfter|Lüfter|AB[ -]?Lüfter)$/i],
+    ['Teleskopmasten', /^(TM[ -]?50|Teleskop.*)$/i],
+    ['Turbolöscher', /^Turbolöscher$/i],
+    ['ULF mit Löscharm', /^ULF.*$/i],
+    ['GW-Werkfeuerwehr', /^GW[ -]?(Werkfeuerwehr|WF)$/i],
+    ['Flugfeldlöschfahrzeuge', /^(FLF|Flugfeld.*)$/i],
+    ['Rettungstreppen', /^Rettungstreppe.*$/i],
+    ['GW-Taucher', /^(GW[ -]?Taucher|Taucher)$/i],
+    ['Boote', /^(Boot.*|MZB|GW[ -]?Wasserrettung)$/i],
+    ['GW-Waldbrand', /^GW[ -]?Waldbrand$/i],
+    ['TLF-W', /^TLF.*W$/i],
+    ['Drohneneinheiten', /^(Drohne.*|ELW Drohne|GW[ -]?UAS)$/i],
+    ['Bahnrettungsfahrzeuge', /^(Bahn.*|RW[ -]?Schiene|HLF[ -]?Schiene)$/i],
+    ['GW-Tierrettung', /^(GW[ -]?Tierrettung|Tierrettung)$/i],
+    ['RTW', /^RTW$/i],
+    ['GW-San', /^GW[ -]?San$/i],
+    ['NEA50', /^NEA[ -]?50.*$/i],
+    ['NEA200', /^NEA[ -]?200.*$/i],
+    ['Rettungshundestaffeln', /^(Rettungshund.*|RHS)$/i],
+    ['Funkstreifenwagen', /^(FuStW|Funkstreifenwagen|Streife)$/i],
+    ['Funkstreifenwagen oder Polizeimotorräder', /^(FuStW|Funkstreifenwagen|Streife)$/i],
+    ['Funkstreifenwagen oder Zivilstreifenwagen', /^(FuStW|Funkstreifenwagen|Streife)$/i],
+    ['Funkstreifenwagen oder Zivilstreifenwagen oder Polizeimotorrad', /^(FuStW|Funkstreifenwagen|Streife)$/i],
+    ['Funkstreifenwagen (Dienstgruppenleitung)', /^(FuStW[ -]?\(?DGL\)?|DGL)$/i],
+    ['FuStW (AP)', /^FuStW[ -]?\(?AP\)?$/i],
+    ['Zivilstreifenwagen', /^(Zivil.*|ZivSt.*)$/i],
+    ['Polizeimotorräder', /^(Krad|Motorrad|Polizeimotorrad)$/i],
+    ['Polizeihubschrauber', /^(Polizeihubschrauber|PolHub|Pol[ -]?RTH)$/i],
+    ['DHuFüKW', /^(DHuFüKW|Hund.*)$/i],
+    ['GruKw', /^GruKw$/i],
+    ['leBefKw', /^leBefKw$/i],
+    ['FüKW (Polizei)', /^FüKW( \(?Pol(izei)?\)?)?$/i],
+    ['GefKw', /^GefKw$/i],
+    ['Wasserwerfer', /^(WaWe.*|Wasserwerfer)$/i],
+    ['LauKw', /^LauKw$/i],
+    ['Polizeipferde', /^(Pferd.*|Reiter.*)$/i],
+    ['SEK-Fahrzeuge', /^SEK.*$/i],
+    ['MEK-Fahrzeuge', /^MEK.*$/i],
+    ['GKW', /^GKW$/i],
+    ['MTW-TZ', /^MTW[ -]?TZ$/i],
+    ['MzGW (FGr N)', /^MzGW( \(?FGr N\)?)?$/i],
+    ['MzGW SB', /^MzGW[ -]?SB$/i],
+    ['LKW K 9', /^LKW[ -]?K[ -]?9$/i],
+    ['BRmG R', /^BRmG[ -]?R$/i],
+    ['Anhänger Drucklufterzeugung', /^(Anh[ -]?DLE|DLE)$/i],
+    ['Schmutzwasserpumpen', /^(Anh[ -]?SwPu|Pumpe.*|Schmutzwasser.*)$/i],
+    ['FüKW (THW)', /^FüKW[ -]?\(?THW\)?$/i],
+    ['FüKomKW', /^FüKomKW$/i],
+    ['FmKW', /^FmKW$/i],
+    ['Anh FüLa', /^Anh[ -]?FüLa$/i],
+    ['MTW FGr K', /^MTW[ -]?FGr[ -]?K$/i],
+    ['Mobilkräne', /^Mobilkran$/i],
+    ['MzGW (FGr BrB)', /^MzGW[ -]?\(?FGr[ -]?BrB\)?$/i],
+    ['Anh Plattform (FGr BrB)', /^Anh[ -]?Plattform.*$/i],
+    ['GW-TeSi', /^GW[ -]?TeSi$/i],
+    ['MTW-TeSi', /^MTW[ -]?TeSi$/i],
+    ['Anh TeSi', /^Anh[ -]?TeSi$/i],
+    ['Bergrettungsfahrzeuge', /^(GW[ -]?Bergrettung.*|Bergrettung)$/i],
+    ['GW-Bergrettung', /^GW[ -]?Bergrettung.*$/i],
+    ['ELW Bergrettung', /^ELW[ -]?Bergrettung$/i],
+    ['Höhenrettung (Bergrettung)', /^GW[ -]?Höhenrettung[ -]?\(?Bergrettung\)?$/i],
+    ['Hubschrauber mit Winde', /^(RTH[ -]?Winde|.*Winde)$/i],
+    ['ATV', /^ATV$/i],
+    ['Seenotrettungsboote oder Seenotrettungskreuzer', /^(Seenot.*|SRB|SRK)$/i],
+    ['Seenotrettungskreuzer', /^(Seenotrettungskreuzer|SRK)$/i],
+    ['Hubschrauber (Seenotrettung)', /^(SAR.*|Hubschrauber[ -]?\(?Seenot.*)$/i],
+    ['Außenlastbehälter (allgemein)', /^(Außenlast.*|ALB|Bambi.*)$/i],
+  ];
+  const KNOWN_LABELS = GUESS.map((g) => g[0]);
+  // Zeilen der Hilfeseite, die keine Fahrzeuge sind
+  const NOT_VEHICLE = /^(Credits|Voraussetzung|POI|Einsatzart|Minimum|Min\.|Wasserbedarf|Sonderlöschmittel|Maximale|Mindest|Dauer|Patienten|Gefangene|Wahrscheinlichkeit)|nur wenn vorhanden|nur angefordert/i;
+
+  // LSS-Fahrzeugtypen (ID -> Name), Stand Dezember 2026
+  const LSS_TYPES = {"0":"LF 20","1":"LF 10","2":"DLK 23","3":"ELW 1","4":"RW","5":"GW-A","6":"LF 8/6","7":"LF 20/16","8":"LF 10/6","9":"LF 16-TS","10":"GW-Öl","11":"GW-L2-Wasser","12":"GW-Messtechnik","13":"SW 1000","14":"SW 2000","15":"SW 2000-Tr","16":"SW-Kats","17":"TLF 2000","18":"TLF 3000","19":"TLF 8/8","20":"TLF 8/18","21":"TLF 16/24-Tr","22":"TLF 16/25","23":"TLF 16/45","24":"TLF 20/40","25":"TLF 20/40-SL","26":"TLF 16","27":"GW-Gefahrgut","28":"RTW","29":"NEF","30":"HLF 20","31":"RTH","32":"FuStW","33":"GW-Höhenrettung","34":"ELW 2","35":"leBefKw","36":"MTW","37":"TSF-W","38":"KTW","39":"GKW","40":"MTW-TZ","41":"MzGW (FGr N)","42":"LKW K 9","43":"BRmG R","44":"Anh DLE","45":"MLW 5","46":"WLF","47":"AB-Rüst","48":"AB-Atemschutz","49":"AB-Öl","50":"GruKw","51":"FüKW (Polizei)","52":"GefKw","53":"Dekon-P","54":"AB-Dekon-P","55":"KdoW-LNA","56":"KdoW-OrgL","57":"FwK","58":"KTW Typ B","59":"ELW 1 (SEG)","60":"GW-San","61":"Polizeihubschrauber","62":"AB-Schlauch","63":"GW-Taucher","64":"GW-Wasserrettung","65":"LKW 7 Lkr 19 tm","66":"Anh MzB","67":"Anh SchlB","68":"Anh MzAB","69":"Tauchkraftwagen","70":"MZB","71":"AB-MZB","72":"WaWe 10","73":"GRTW","74":"NAW","75":"FLF","76":"Rettungstreppe","77":"AB-Gefahrgut","78":"AB-Einsatzleitung","79":"SEK - ZF","80":"SEK - MTF","81":"MEK - ZF","82":"MEK - MTF","83":"GW-Werkfeuerwehr","84":"ULF mit Löscharm","85":"TM 50","86":"Turbolöscher","87":"TLF 4000","88":"KLF","89":"MLF","90":"HLF 10","91":"Rettungshundefahrzeug","92":"Anh Hund","93":"MTW-O","94":"DHuFüKW","95":"Polizeimotorrad","96":"Außenlastbehälter (allgemein)","97":"ITW","98":"Zivilstreifenwagen","100":"MLW 4","101":"Anh SwPu","102":"Anh 7","103":"FuStW (DGL)","104":"GW-L1","105":"GW-L2","106":"MTF-L","107":"LF-L","108":"AB-L","109":"MzGW SB","110":"NEA50 (THW)","111":"NEA50 (FW)","112":"NEA200 (THW)","113":"NEA200 (FW)","114":"GW-Lüfter","115":"Anh Lüfter","116":"AB-Lüfter","117":"AB-Tank","118":"Kleintankwagen","119":"AB-Lösch","120":"Tankwagen","121":"GTLF","122":"LKW 7 Lbw (FGr E)","123":"LKW 7 Lbw (FGr WP)","124":"MTW-OV","125":"MTW-Tr UL","126":"MTF Drohne","127":"GW-UAS","128":"ELW Drohne","129":"ELW 2 Drohne","130":"GW-Bt","131":"Bt-Kombi","132":"FKH (SEG)","133":"Bt LKW","134":"Pferdetransporter klein","135":"Pferdetransporter groß","136":"Anh Pferdetransport","137":"Zugfahrzeug Pferdetransport","138":"GW-Verpflegung","139":"GW-Küche","140":"MTW-Verpflegung","141":"FKH (FW)","142":"AB-Küche","143":"Anh Schlauch","144":"FüKW (THW)","145":"FüKomKW","146":"Anh FüLa","147":"FmKW","148":"MTW-FGr K","149":"GW-Bergrettung (NEF)","150":"GW-Bergrettung","151":"ELW Bergrettung","152":"ATV","153":"Hundestaffel (Bergrettung)","154":"Schneefahrzeug","155":"Anh Höhenrettung (Bergrettung)","156":"Polizeihubschrauber mit verbauter Winde","157":"RTH Winde","158":"GW-Höhenrettung (Bergrettung)","159":"Seenotrettungskreuzer","160":"Seenotrettungsboot","161":"Hubschrauber (Seenotrettung)","162":"RW-Schiene","163":"HLF Schiene","164":"AB-Schiene","165":"LauKw","166":"PTLF 4000","167":"SLF","168":"Anh Sonderlöschmittel","169":"AB-Sonderlöschmittel","170":"AB-Wasser/Schaum","171":"GW-TeSi","172":"LKW Technik (Notstrom)","173":"MTW-TeSi","174":"Anh TeSi","175":"Anh NEA 50","176":"LKW 7 Lbw (FGr Log-V)","177":"MTW-FGr Log-V","178":"Anh 12 Lbw (FGr Log-V)","179":"AB-NEA50","180":"AB-NEA200","181":"MzGW (FGr BrB)","182":"Mobilkran","183":"Anh Plattform (FGr BrB)","184":"FuStW (AP)","185":"GW-Tierrettung","186":"Anh Tierrettung","187":"TLF 3000 W","188":"TLF 5000 W","189":"GTLF 10000 W","190":"GW-Waldbrand","191":"Anh Waldbrand","192":"AB-Waldbrand","193":"ITH"};
+
+  // Vorgaben: Anforderung -> Gruppen-Knopf (nach AAO-Name). In „Zuordnung“ änderbar.
+  const DEFAULT_GROUPS = {
+    'Boote': 'ZBoot',
+    'BRmG R': 'THW BrR Zg',
+    'Anhänger Drucklufterzeugung': 'THW BrR Zg',
+    'GKW': 'G+Tz+N+OV',
+    'MTW-TZ': 'G+Tz+N+OV',
+    'MzGW (FGr N)': 'G+Tz+N+OV',
+  };
+  // Vorgabe: „schnellstes Fahrzeug“-Regeln. Typ (AAO) = wenn dieser Typ am schnellsten ist, stattdessen diese AAO klicken
+  const DEFAULT_FASTEST = 'Rüstwagen: RW, HLF 20, HLF 10, GKW (G+Tz+N+OV)';
+
+  /* ------------------------------------------------------------------ *
+   * Einstellungen
+   * ------------------------------------------------------------------ */
+  const DEFAULTS = {
+    theme: 'dark',
+    autoSelect: true,        // beim Öffnen des Einsatzes direkt vorauswählen
+    onlyIfEmpty: true,       // nur wenn noch kein Fahrzeug angehakt ist
+    useMissing: true,        // bei laufenden Einsätzen „Fehlende Fahrzeuge“ auswerten
+    chanceMin: 101,          // Wahrscheinliche Anforderungen ab X % mitnehmen (101 = nie)
+    onlyLearned: true,       // nur gemerkte Einsatzarten vorwählen, keine eigenen Vorschläge
+    useNameAao: true,        // AAO mit genau dem Einsatznamen hat Vorrang
+    loadAll: true,           // nachladen, wenn die geladenen Fahrzeuge nicht reichen
+    learnHint: true,         // Knopf „Für diese Einsatzart merken“ anzeigen
+    noRd: true,              // Rettungsdienst (RTW, NEF, KTW …) nie automatisch vorwählen
+    fastest: DEFAULT_FASTEST, // Regeln „schnellstes Fahrzeug aus mehreren Typen“
+    map: {},                 // Anforderung -> { aao: '' (automatisch) | 'none' | AAO-ID, per: 0 (automatisch) | Zahl }
+    learned: {},             // Einsatzart-Schlüssel -> { name, picks: { aaoId: Anzahl } }
+  };
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+    return Object.assign(clone(DEFAULTS), s || {});
+  }
+  let S = loadSettings();
+  function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+
+  const norm = (s) => String(s || '').toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+  /* ------------------------------------------------------------------ *
+   * AAO-Einträge des Spielers (über die Spiel-Schnittstelle, sonst aus dem Fenster)
+   * ------------------------------------------------------------------ */
+  // Schlüssel in einer AAO, die keine Fahrzeuge sind
+  const NON_VEHICLE_KEYS = /^(equipment_mode|wasser_amount|water_amount.*|police_horse_count|foam.*|reset)$/;
+  // Gemeinsame Datenbasis der Skriptzentrale nutzen (lädt Wachen/Fahrzeuge nur einmal für alle Module), sonst selbst laden
+  const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
+  let AAOS = null;
+  let aaosLoaded = false;     // erneutes Laden (AAOS = null) holt frisch vom Spiel
+  async function loadAaos() {
+    if (AAOS) return AAOS;
+    const force = aaosLoaded;
+    aaosLoaded = true;
+    let list = [];
+    try {
+      const data = await lssJson('/api/v1/aaos', { force });
+      {
+        list = (Array.isArray(data) ? data : []).map((a) => {
+          const entries = {};
+          Object.entries(a.vehicle_classes || {}).forEach(([k, v]) => { entries[k] = Number(v); });
+          // Fahrzeugtypen: "28" oder "[160, 159]" -> t:28 / t:160,159
+          Object.entries(a.vehicle_types || {}).forEach(([k, v]) => { entries['t:' + String(k).replace(/[\[\]\s]/g, '')] = Number(v); });
+          Object.entries(a.vehicle_type_captions || {}).forEach(([k, v]) => { entries['c:' + k] = Number(v); });
+          const veh = Object.entries(entries).filter(([k, v]) => v > 0 && !NON_VEHICLE_KEYS.test(k));
+          return {
+            id: String(a.id), caption: String(a.caption || '').trim(), entries,
+            single: veh.length === 1 ? veh[0][0] : null,
+            per: veh.length === 1 ? veh[0][1] : 1,
+            water: veh.length === 0 ? Number(entries.wasser_amount || 0) : 0,
+            empty: Object.keys(entries).filter((k) => entries[k] > 0).length === 0,
+          };
+        }).filter((a) => !a.empty);
+      }
+    } catch (e) { /* Fallback unten */ }
+    if (!list.length) list = aaosFromDom();
+    list.sort((a, b) => a.caption.localeCompare(b.caption, 'de'));
+    AAOS = list;
+    return list;
+  }
+  function aaoButtons() {
+    return Array.from(document.querySelectorAll('a[id^="aao_"]')).filter((a) => /^aao_\d+$/.test(a.id));
+  }
+  function captionOf(btn) {
+    const c = btn.cloneNode(true);
+    c.querySelectorAll('.label,.badge,[id^="aao_timer_"]').forEach((x) => x.remove());
+    return c.textContent.replace(/\s+/g, ' ').trim();
+  }
+  function aaosFromDom() {
+    return aaoButtons().map((b) => ({ id: b.id.slice(4), caption: captionOf(b), per: 1, single: null, entries: {}, water: 0 }));
+  }
+
+  // Anforderung -> Schlüssel im AAO-Editor (Reihenfolge = Vorrang). t:NN = Fahrzeugtyp-ID
+  const CLASS_MAP = {
+    'Löschfahrzeuge': ['fire', 'lf_only'],
+    'Löschfahrzeuge oder Rüstwagen': ['fire', 'lf_only'],
+    'Löschfahrzeuge, Rüstwagen oder Gerätewagen Öl': ['fire', 'lf_only'],
+    'Feuerlöschpumpen (z. B. LF)': ['fire', 'lf_only'],
+    'ELW 1': ['elw1_or_elw_drone', 'elw', 'elw1_or_elw2'],
+    'ELW 2': ['elw2_or_elw2_drone', 'elw2', 'elw2_or_ab_elw'],
+    'Drehleitern': ['dlk', 'dlk_or_tm50'],
+    'Rüstwagen': ['rw_only', 'rw', 'ab_ruest_rw'],
+    'GW-A': ['gwa'],
+    'GW-Öl': ['gwoel'],
+    'GW-Mess': ['gwmesstechnik'],
+    'GW-Gefahrgut': ['gwgefahrgut', 'gw_gefahrgut_only'],
+    'Dekon-P': ['dekon_p', 'only_dekon_p'],
+    'Schlauchwagen (GW-L2 Wasser, SW 1000, SW 2000 oder Ähnliches)': ['gwl2wasser'],
+    'GW-Höhenrettung': ['gwhoehenrettung'],
+    'Feuerwehrkräne (FwK)': ['fwk'],
+    'Lüfter': ['ventilation'],
+    'Teleskopmasten': ['tm50'],
+    'Turbolöscher': ['turboloescher'],
+    'ULF mit Löscharm': ['ulf'],
+    'GW-Werkfeuerwehr': ['gw_werkfeuerwehr'],
+    'Flugfeldlöschfahrzeuge': ['arff'],
+    'Rettungstreppen': ['rettungstreppe'],
+    'GW-Taucher': ['gw_taucher', 'thw_tauchkraftwagen_or_gw_taucher'],
+    'Boote': ['boot', 'boote'],
+    'GW-Waldbrand': ['wildfire_equipment', 't:190'],
+    'TLF-W': ['t:187,188', 't:187', 't:188'],
+    'Drohneneinheiten': ['drone'],
+    'Bahnrettungsfahrzeuge': ['railway_fire'],
+    'GW-Tierrettung': ['animal_rescue'],
+    'RTW': ['rtw'],
+    'GW-San': ['gw_san'],
+    'NEA50': ['energy_supply'],
+    'NEA200': ['energy_supply_2'],
+    'Rettungshundestaffeln': ['rescue_dogs', 'rescue_dogs_thw'],
+    'Funkstreifenwagen': ['fustw', 't:32,184', 't:32'],
+    'Funkstreifenwagen oder Polizeimotorräder': ['fustw_or_police_motorcycle', 'fustw', 't:32,184', 't:32'],
+    'Funkstreifenwagen oder Zivilstreifenwagen': ['fustw', 't:32,184', 't:32'],
+    'Funkstreifenwagen oder Zivilstreifenwagen oder Polizeimotorrad': ['fustw_or_police_motorcycle', 'fustw', 't:32,184', 't:32'],
+    'Funkstreifenwagen (Dienstgruppenleitung)': ['t:103'],
+    'FuStW (AP)': ['t:184'],
+    'Zivilstreifenwagen': ['t:98', 'civil_patrolcar'],
+    'Polizeimotorräder': ['police_motorcycle', 't:95'],
+    'Polizeihubschrauber': ['polizeihubschrauber', 't:61,156', 't:61'],
+    'DHuFüKW': ['k9', 't:94'],
+    'GruKw': ['grukw'],
+    'leBefKw': ['lebefkw'],
+    'FüKW (Polizei)': ['fukw'],
+    'GefKw': ['gefkw'],
+    'Wasserwerfer': ['wasserwerfer'],
+    'LauKw': ['t:165'],
+    'SEK-Fahrzeuge': ['sek_zf', 'sek_mtf'],
+    'MEK-Fahrzeuge': ['mek_zf', 'mek_mtf'],
+    'GKW': ['gkw'],
+    'MTW-TZ': ['thw_mtw'],
+    'MzGW (FGr N)': ['thw_mzkw'],
+    'MzGW SB': ['t:109'],
+    'LKW K 9': ['thw_lkw'],
+    'BRmG R': ['thw_brmg_r'],
+    'Anhänger Drucklufterzeugung': ['thw_dle'],
+    'Schmutzwasserpumpen': ['water_damage_pump', 't:101'],
+    'FüKW (THW)': ['t:144'],
+    'FüKomKW': ['t:145'],
+    'Anh FüLa': ['t:146'],
+    'FmKW': ['t:147'],
+    'MTW FGr K': ['t:148'],
+    'Mobilkräne': ['t:182'],
+    'MzGW (FGr BrB)': ['t:181'],
+    'Anh Plattform (FGr BrB)': ['t:183'],
+    'GW-TeSi': ['t:171'],
+    'MTW-TeSi': ['t:173'],
+    'Anh TeSi': ['t:174'],
+    'ATV': ['t:152'],
+    'Seenotrettungsboote oder Seenotrettungskreuzer': ['t:160,159', 't:160', 't:159'],
+    'Seenotrettungskreuzer': ['t:159'],
+    'Hubschrauber (Seenotrettung)': ['t:161'],
+    'Außenlastbehälter (allgemein)': ['t:96'],
+  };
+
+  // Anforderung -> { aao, per, how } (how = 'manuell' | 'erkannt')
+  function resolveMapping(label, aaos, need) {
+    need = need || 1;
+    const m = S.map[label] || {};
+    if (m.aao === 'none') return null;
+    let aao = null; let how = 'manuell';
+    if (m.aao) aao = aaos.find((a) => a.id === String(m.aao)) || null;
+    if (!aao && !m.aao && DEFAULT_GROUPS[label]) {
+      aao = aaos.find((a) => nameKey(a.caption) === nameKey(DEFAULT_GROUPS[label])) || null;
+      if (aao) { how = 'Gruppen-Knopf'; if (!(Number(m.per) > 0)) return { aao, per: groupPer(aao, label), how }; }
+    }
+    if (!aao) {
+      how = 'erkannt';
+      // 1) AAO mit genau einem Fahrzeugtyp der passenden Klasse.
+      //    Bevorzugt: kein Überschuss, dann wenige Klicks, dann Reihenfolge in CLASS_MAP.
+      //    Eine AAO, die nach dem Fahrzeug heißt („LF“, „FuStW“), schlägt Einsatz-AAO wie „Küchenbrand“.
+      const keys = CLASS_MAP[label] || [];
+      const g0 = GUESS.find((x) => x[0] === label);
+      const c = [];
+      keys.forEach((key, ki) => aaos.filter((a) => a.single === key).forEach((a) => {
+        const clicks = Math.ceil(need / a.per);
+        const named = g0 && g0[1].test(a.caption.replace(/\s*\[[^\]]*\]\s*/g, '')) ? 0 : 1;
+        c.push({ a, named, over: clicks * a.per - need, clicks, ki });
+      }));
+      c.sort((x, y) => (x.named - y.named) || (x.over - y.over) || (x.clicks - y.clicks) || (x.ki - y.ki) || (x.a.caption.length - y.a.caption.length));
+      if (c.length) aao = c[0].a;
+      if (aao && S.noRd && aaoHasRd(aao)) aao = null;
+      // 1b) kleine Gruppen-AAO, die das Fahrzeug enthält (z. B. „Tesi“ = GW-TeSi + MTW-TeSi + Anh TeSi)
+      if (!aao && keys.length) {
+        const size = (a) => Object.entries(a.entries || {}).filter(([k, v]) => v > 0 && !NON_VEHICLE_KEYS.test(k)).reduce((n, [, v]) => n + v, 0);
+        const g = aaos.filter((a) => !a.single && keys.some((k) => (a.entries || {})[k] > 0) && size(a) <= 5 && !(S.noRd && aaoHasRd(a)))
+          .sort((x, y) => size(x) - size(y) || x.caption.length - y.caption.length);
+        if (g.length) aao = Object.assign({}, g[0], { per: keys.reduce((n, k) => Math.max(n, Number((g[0].entries || {})[k]) || 0), 0) || 1 });
+      }
+      // 2) passender Name
+      if (!aao) {
+        const g = GUESS.find((x) => x[0] === label);
+        const nl = norm(label);
+        const cands = aaos.filter((a) => (g && g[1].test(a.caption.replace(/\s*\[[^\]]*\]\s*/g, ''))) || norm(a.caption) === nl);
+        cands.sort((a, b) => (!!b.single - !!a.single) || (a.per - b.per) || (a.caption.length - b.caption.length));
+        aao = cands[0] || null;
+      }
+    }
+    if (!aao) return null;
+    return { aao, per: Number(m.per) > 0 ? Number(m.per) : (aao.per || 1), how };
+  }
+
+  // Rettungsdienst (wird auf Wunsch nie automatisch vorgewählt)
+  const RD_LABELS = /^(RTW|NEF|NAW|KTW.*|RTH|GW-San|ELW 1 \(SEG\)|KdoW.*|GRTW|ITW|Hubschrauber mit Winde)$/i;
+  const RD_TYPES = new Set(['28', '29', '31', '38', '55', '56', '58', '59', '60', '73', '74', '97', '149', '157', '193']);
+  function isRdKey(k) {
+    if (k.startsWith('t:')) return k.slice(2).split(',').some((t) => RD_TYPES.has(t));
+    if (k.startsWith('c:')) return /RTW|NEF|NAW|KTW|RTH|ITW/i.test(k);
+    return /(^|_)(rtw|nef|naw|ktw|ktw_b|rth|rth_only|grtw|gw_san|seg_elw|kdow_lna|kdow_orgl|itw)(_|$)/.test(k);
+  }
+  const aaoHasRd = (a) => Object.entries(a.entries || {}).some(([k, v]) => v > 0 && isRdKey(k));
+
+  // Wie viele Fahrzeuge der gesuchten Art bringt eine Gruppen-AAO je Klick?
+  function groupPer(aao, label) {
+    const keys = CLASS_MAP[label] || [];
+    return keys.reduce((n, k) => Math.max(n, Number((aao.entries || {})[k]) || 0), 0) || 1;
+  }
+
+  // „Rüstwagen: RW, HLF 20, HLF 10, GKW (G+Tz+N+OV)“ -> { Rüstwagen: [{ types:[4], aao:null }, …] }
+  const TYPE_BY_NAME = Object.fromEntries(Object.entries(LSS_TYPES).map(([id, n]) => [norm(n), id]));
+  function parseFastest(text) {
+    const out = {};
+    String(text || '').split(/\n/).forEach((line) => {
+      line = line.replace(/#.*/, '').trim();
+      const m = line.match(/^(.+?)\s*:\s*(.+)$/);
+      if (!m) return;
+      const opts = [];
+      m[2].split(',').forEach((part) => {
+        const pm = part.trim().match(/^(.+?)(?:\s*\((.+)\))?$/);
+        if (!pm) return;
+        const id = TYPE_BY_NAME[norm(pm[1])];
+        if (id != null) opts.push({ type: id, aaoName: pm[2] ? pm[2].trim() : '' });
+      });
+      if (opts.length) out[m[1].trim()] = opts;
+    });
+    return out;
+  }
+
+  // Wasser in Litern -> passende Wasser-AAO(s): kleinste, die reicht; sonst die größte mehrfach
+  function resolveWater(liters, aaos) {
+    const w = aaos.filter((a) => a.water > 0).sort((a, b) => a.water - b.water);
+    if (!w.length || !(liters > 0)) return null;
+    const fit = w.find((a) => a.water >= liters);
+    if (fit) return { aao: fit, clicks: 1 };
+    const big = w[w.length - 1];
+    return { aao: big, clicks: Math.ceil(liters / big.water) };
+  }
+
+  // Name für den Vergleich Einsatz <-> AAO: ohne [..], Groß/Klein, Sonderzeichen
+  const nameKey = (s) => norm(String(s || '').replace(/\[[^\]]*\]/g, ''));
+
+  /* ------------------------------------------------------------------ *
+   * Einsatzart und Anforderungen
+   * ------------------------------------------------------------------ */
+  function missionTypeInfo() {
+    const help = document.querySelector('#mission_help');
+    if (!help) return null;
+    const url = new URL(help.getAttribute('href') || '', location.origin);
+    const id = (url.pathname.match(/\/einsaetze\/(\d+)/) || [])[1];
+    if (!id) return null;
+    const gi = document.querySelector('#mission_general_info');
+    let oi = url.searchParams.get('overlay_index');
+    if ((oi == null || oi === '') && gi) oi = gi.getAttribute('data-overlay-index');
+    if (oi === 'null') oi = '';
+    const ao = url.searchParams.get('additive_overlays') || (gi && gi.getAttribute('data-additive-overlays')) || '';
+    const key = id + (oi ? '-' + oi : '') + (ao && ao !== 'null' ? '+' + ao : '');
+    const nameEl = document.querySelector('#missionH1');
+    const name = nameEl ? nameEl.textContent.replace(/\s+/g, ' ').trim() : '';
+    return { id, key, helpUrl: url.pathname + url.search, name };
+  }
+
+  function readReqCache() { try { return JSON.parse(localStorage.getItem(REQ_KEY)) || {}; } catch (e) { return {}; } }
+  function writeReqCache(c) {
+    const keys = Object.keys(c);
+    if (keys.length > REQ_MAX) keys.sort((a, b) => c[a].t - c[b].t).slice(0, keys.length - REQ_MAX).forEach((k) => delete c[k]);
+    try { localStorage.setItem(REQ_KEY, JSON.stringify(c)); } catch (e) { /* Speicher voll: egal */ }
+  }
+
+  function parseHelpPage(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const h1 = doc.querySelector('h1');
+    const name = h1 ? h1.textContent.replace(/\s+/g, ' ').trim() : '';
+    const table = Array.from(doc.querySelectorAll('table')).find((t) => /Benötigte Fahrzeuge/i.test(t.querySelector('thead') ? t.querySelector('thead').textContent : ''));
+    const req = []; const chances = []; let water = 0;
+    if (table) {
+      table.querySelectorAll('tbody tr').forEach((tr) => {
+        const td = tr.querySelectorAll('td');
+        if (td.length < 2) return;
+        const a = td[0].textContent.replace(/\s+/g, ' ').trim();
+        const v = td[1].textContent.replace(/\s+/g, ' ').trim();
+        if (!/^\d[\d.]*$/.test(v)) return; // z. B. „Zwischen 20 und 60“
+        const n = Number(v.replace(/\./g, ''));
+        if (!n) return;
+        const ch = a.match(/^(.*?)\s*Anforderungswahrscheinlichkeit$/i);
+        if (ch) { chances.push([ch[1], n]); return; }
+        if (/^Wasserbedarf/i.test(a)) { water = n; return; }
+        if (NOT_VEHICLE.test(a.replace(/^Benötigte\s+/i, ''))) return;
+        req.push({ label: a.replace(/^Benötigte\s+/i, ''), n });
+      });
+    }
+    // Wahrscheinlichkeit der passenden Anforderung zuordnen (Namen sind dort leicht anders, z. B. „Drehleiter“)
+    chances.forEach(([lab, p]) => {
+      const nl = norm(lab);
+      const hit = req.find((r) => norm(r.label) === nl) || req.filter((r) => norm(r.label).startsWith(nl) || nl.startsWith(norm(r.label))).sort((x, y) => x.label.length - y.label.length)[0];
+      if (hit) hit.chance = p;
+    });
+    return { name, req, water };
+  }
+
+  async function loadRequirements(info) {
+    const cache = readReqCache();
+    const hit = cache[info.key];
+    if (hit && Date.now() - hit.t < REQ_TTL) return hit;
+    const res = await fetch(info.helpUrl, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('Einsatz-Hilfeseite: HTTP ' + res.status);
+    const parsed = parseHelpPage(await res.text());
+    const entry = { t: Date.now(), name: parsed.name || info.name, req: parsed.req, water: parsed.water };
+    cache[info.key] = entry;
+    writeReqCache(cache);
+    return entry;
+  }
+
+  // „Zusätzlich benötigte Fahrzeuge: 2 Löschfahrzeuge, 1 ELW 1“ -> [{label, n}]
+  function parseMissing(labels) {
+    const el = document.querySelector('#missing_text');
+    if (!el || el.classList.contains('hidden') || el.style.display === 'none') return null;
+    const txt = el.textContent.replace(/\s+/g, ' ').trim();
+    if (!txt) return null;
+    const body = txt.includes(':') ? txt.slice(txt.indexOf(':') + 1) : txt;
+    const known = labels.concat(KNOWN_LABELS);
+    const out = []; const unknown = []; let water = 0;
+    body.split(/,|;|\s+und\s+/).map((s) => s.trim().replace(/\.$/, '')).filter(Boolean).forEach((part) => {
+      const w = part.match(/^([\d.]+)\s*l\.?\s+Wasser/i);
+      if (w) { water += Number(w[1].replace(/\./g, '')); return; }
+      const m = part.match(/^(\d+)\s*x?\s+(.+)$/i);
+      if (!m) { unknown.push(part); return; }
+      const nl = norm(m[2]);
+      const lab = known.find((l) => norm(l) === nl) ||
+        known.filter((l) => { const k = norm(l); return k.startsWith(nl) || nl.startsWith(k); }).sort((a, b) => a.length - b.length)[0];
+      if (lab) out.push({ label: lab, n: Number(m[1]) }); else unknown.push(part);
+    });
+    return { list: out, unknown, raw: txt, water };
+  }
+
+  function vehiclesAlreadyAssigned() {
+    return document.querySelectorAll('#mission_vehicle_driving tbody tr, #mission_vehicle_at_mission tbody tr').length;
+  }
+  function checkedCount() {
+    return document.querySelectorAll('.vehicle_checkbox:checked').length;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Plan erstellen: welche AAO wie oft
+   * ------------------------------------------------------------------ */
+  async function buildPlan(info) {
+    const aaos = await loadAaos();
+    const plan = { source: '', steps: [], unmapped: [], skipped: [], note: '' };
+    const byId = (id) => aaos.find((a) => a.id === String(id)) || { id: String(id), caption: 'AAO ' + id, per: 1 };
+
+    // 1) Gemerkte Zuordnung für diese Einsatzart
+    const learned = S.learned[info.key] || S.learned[info.id];
+    if (learned && learned.picks && Object.keys(learned.picks).length) {
+      plan.source = 'gemerkte Zuordnung';
+      Object.entries(learned.picks).forEach(([id, n]) => {
+        const aao = byId(id);
+        if (S.noRd && aaoHasRd(aao)) plan.skipped.push(aao.caption + ' (enthält Rettungsdienst)');
+        else plan.steps.push({ aao, clicks: n, label: 'gemerkt' });
+      });
+      return plan;
+    }
+    if (S.onlyLearned) {
+      plan.source = 'nur gemerkte Einsatzarten';
+      plan.note = 'Für diese Einsatzart ist noch nichts gemerkt. Klick die passenden AAO-Knöpfe selbst und dann „Für diese Einsatzart merken“.';
+      return plan;
+    }
+    const reqs = await loadRequirements(info);
+    const name = reqs.name || info.name;
+
+    // 2) AAO, die genau so heißt wie der Einsatz
+    if (S.useNameAao && name) {
+      const same = aaos.find((a) => !a.single && nameKey(a.caption) === nameKey(name)) || aaos.find((a) => nameKey(a.caption) === nameKey(name));
+      if (same && S.noRd && aaoHasRd(same)) plan.note = 'AAO „' + same.caption + '“ enthält Rettungsdienst und wird deshalb nicht benutzt.';
+      else if (same) { plan.source = 'AAO „' + same.caption + '“ (gleicher Name wie der Einsatz)'; plan.steps.push({ aao: same, clicks: 1, label: name }); return plan; }
+    }
+
+    // 3) Aus den Anforderungen (bei laufendem Einsatz: aus „Fehlende Fahrzeuge“)
+    let need = null; let water = 0;
+    if (vehiclesAlreadyAssigned() > 0) {
+      const miss = S.useMissing ? parseMissing(reqs.req.map((r) => r.label)) : null;
+      if (!miss) { plan.note = 'Es sind schon Fahrzeuge unterwegs oder vor Ort, und das Spiel meldet keine fehlenden Fahrzeuge. Nichts vorgewählt.'; return plan; }
+      plan.source = 'fehlende Fahrzeuge laut Einsatz';
+      need = miss.list; water = miss.water;
+      if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
+    } else {
+      plan.source = 'Anforderungen der Einsatzart';
+      need = []; water = reqs.water || 0;
+      reqs.req.forEach((r) => {
+        if (r.chance != null && r.chance < 100 && r.chance < S.chanceMin) plan.skipped.push(r.label + ' (nur ' + r.chance + ' % wahrscheinlich)');
+        else need.push(r);
+      });
+    }
+    const fast = parseFastest(S.fastest);
+    need.forEach((r) => {
+      if (S.noRd && RD_LABELS.test(r.label)) { plan.skipped.push(r.n + '× ' + r.label + ' (Rettungsdienst)'); return; }
+      const rule = fast[r.label] || Object.entries(fast).find(([k]) => norm(k) === norm(r.label));
+      if (rule) {
+        const opts = (Array.isArray(rule) ? rule : rule[1]).map((o) => Object.assign({}, o, { aao: o.aaoName ? aaos.find((a) => nameKey(a.caption) === nameKey(o.aaoName)) || null : null }));
+        plan.steps.push({ kind: 'fastest', n: r.n, opts, clicks: r.n, aao: { id: 'fast:' + r.label, caption: 'schnellstes ' + opts.map((o) => LSS_TYPES[o.type]).join('/') }, label: r.n + '× ' + r.label, how: 'Regel' });
+        return;
+      }
+      const m = resolveMapping(r.label, aaos, r.n);
+      if (!m) { plan.unmapped.push(r.n + '× ' + r.label); return; }
+      const clicks = Math.ceil(r.n / m.per);
+      const ex = plan.steps.find((s) => s.aao.id === m.aao.id);
+      if (ex) { ex.clicks = Math.max(ex.clicks, clicks); ex.label += ', ' + r.label; } // gleiche AAO für mehrere Anforderungen: nicht doppelt
+      else plan.steps.push({ aao: m.aao, clicks, label: r.n + '× ' + r.label, how: m.how });
+    });
+    if (water > 0) {
+      const w = resolveWater(water, aaos);
+      if (w) plan.steps.push({ aao: w.aao, clicks: w.clicks, label: water.toLocaleString('de-DE') + ' l Wasser', how: 'erkannt' });
+      else plan.unmapped.push(water.toLocaleString('de-DE') + ' l Wasser');
+    }
+    return plan;
+  }
+
+  const loadMoreBtn = () => Array.from(document.querySelectorAll('.missing_vehicles_load, #mission_vehicle_load_more, a[href*="load_all"]')).find((b) => b.offsetParent !== null || b.getClientRects().length);
+  const hasLoadMore = () => !!loadMoreBtn();
+  async function loadFullVehicleList() {
+    for (let i = 0; i < 3; i++) {
+      const btn = loadMoreBtn();
+      if (!btn) return;
+      const before = document.querySelectorAll('.vehicle_checkbox').length;
+      btn.click();
+      for (let t = 0; t < 30; t++) { await sleep(200); if (document.querySelectorAll('.vehicle_checkbox').length !== before) break; }
+    }
+  }
+
+  const vehCount = (aao) => {
+    const veh = Object.entries(aao.entries || {}).filter(([k, v]) => v > 0 && !NON_VEHICLE_KEYS.test(k));
+    if (!veh.length || veh.some(([k]) => /_and_/.test(k))) return null;
+    return veh.reduce((n, [, v]) => n + v, 0);
+  };
+  const checkedIds = () => new Set(Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).map((c) => c.value || c.id));
+  const clickAao = async (id) => {
+    const btn = document.getElementById('aao_' + id);
+    if (!btn) return false;
+    btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await sleep(120);
+    return true;
+  };
+  // Freie Fahrzeuge der Typen, schnellstes zuerst (Liste im Spiel ist nach Zeit sortiert; sortvalue falls vorhanden)
+  function fastestFree(types) {
+    const set = new Set(types.map(String));
+    return Array.from(document.querySelectorAll('.vehicle_checkbox')).map((c, i) => {
+      const sv = Number((document.getElementById('vehicle_sort_' + c.value) || { getAttribute: () => null }).getAttribute('sortvalue'));
+      return { c, t: Number.isFinite(sv) && sv > 0 ? sv : 1e9 + i };
+    }).filter((x) => !x.c.checked && !x.c.disabled && set.has(String(x.c.getAttribute('vehicle_type_id'))))
+      .sort((a, b) => a.t - b.t).map((x) => x.c);
+  }
+
+  // Wartet, bis sich die Fahrzeugliste und die Haken nicht mehr ändern (max. ca. 4 s)
+  async function settle() {
+    let last = ''; let stable = 0;
+    for (let i = 0; i < 20 && stable < 3; i++) {
+      await sleep(200);
+      const now = document.querySelectorAll('.vehicle_checkbox').length + '/' + document.querySelectorAll('.vehicle_checkbox:checked').length;
+      stable = now === last ? stable + 1 : 0; last = now;
+    }
+  }
+
+  // Klickt den Plan ab. Rückgabe: erwartete Anzahl Fahrzeuge (null = nicht abschätzbar)
+  async function clickPlan(plan) {
+    let want = 0;
+    const planAaoIds = new Set(plan.steps.filter((s) => s.kind !== 'fastest').map((s) => s.aao.id));
+    const usedGroup = new Set();
+    for (const step of plan.steps) {
+      if (step.kind === 'fastest') {
+        step.picked = [];
+        for (let i = 0; i < step.n; i++) {
+          const free = fastestFree(step.opts.map((o) => o.type));
+          if (!free.length) { want = want == null ? null : want + 1; step.short = true; continue; }
+          const c = free[0];
+          const opt = step.opts.find((o) => String(o.type) === String(c.getAttribute('vehicle_type_id')));
+          if (opt && opt.aao) {
+            step.picked.push(LSS_TYPES[opt.type] + ' → ' + opt.aao.caption);
+            // Gruppe ist ohnehin im Plan oder schon geklickt: nicht noch einmal
+            if (planAaoIds.has(opt.aao.id) || usedGroup.has(opt.aao.id)) continue;
+            usedGroup.add(opt.aao.id);
+            const n = vehCount(opt.aao);
+            want = want == null || n == null ? null : want + n;
+            if (!(await clickAao(opt.aao.id))) step.missing = true;
+          } else {
+            step.picked.push(LSS_TYPES[opt ? opt.type : ''] || 'Fahrzeug');
+            c.click();
+            await sleep(60);
+            want = want == null ? null : want + 1;
+          }
+        }
+        continue;
+      }
+      const n = vehCount(step.aao);
+      want = want == null || n == null ? null : want + n * step.clicks;
+      for (let i = 0; i < step.clicks; i++) if (!(await clickAao(step.aao.id))) { step.missing = true; break; }
+    }
+    return want;
+  }
+
+  let applying = false;
+  async function applyPlan(plan, panel) {
+    if (applying) return;
+    applying = true;
+    try {
+      const before = checkedIds();
+      let want = await clickPlan(plan);
+      let got = checkedIds().size - before.size;
+      let reloaded = false;
+      // Nur nachladen, wenn die geladenen Fahrzeuge nicht gereicht haben
+      if (S.loadAll && want != null && got < want && hasLoadMore()) {
+        panel.status('Nicht genug Fahrzeuge geladen (' + got + ' von ' + want + '). Lade weitere …');
+        // Eigene Auswahl zurücknehmen, dann nachladen. Das Spiel wiederholt nach dem Nachladen
+        // die zuvor geklickten AAO selbst; nur wenn danach nichts angehakt ist, wählt das Script neu.
+        Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => !before.has(c.value || c.id)).forEach((c) => c.click());
+        await sleep(200);
+        await loadFullVehicleList();
+        await settle();
+        got = checkedIds().size - before.size;
+        if (got === 0) {
+          want = await clickPlan(plan);
+        } else {
+          // Direkt angehakte Fahrzeuge („schnellstes Fahrzeug“) wiederholt das Spiel nicht: die neu wählen
+          const direct = plan.steps.filter((st) => st.kind === 'fastest' && (st.picked || []).some((x) => !x.includes('→')));
+          if (direct.length) await clickPlan({ steps: direct });
+        }
+        got = checkedIds().size - before.size;
+        reloaded = true;
+      }
+      const short = want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
+      const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => s.label.replace(/^\d+× /, '') + ': ' + s.picked.join(', '));
+      panel.status((picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
+        (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), short ? 'warn' : 'muted');
+    } finally { applying = false; }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Oberfläche
+   * ------------------------------------------------------------------ */
+  const VARS = '--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--hover:#3a3322;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f';
+  const VARS_LIGHT = '--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--hover:#fff4d6;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0';
+  const CSS = `
+  .laa-theme{${VARS}}
+  .laa-theme.light{${VARS_LIGHT}}
+  #laa-panel{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:6px 10px;margin:6px 0;font:12px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #laa-panel *{box-sizing:border-box}
+  #laa-panel .laa-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #laa-panel .laa-title{font-weight:600;margin-right:auto}
+  #laa-panel ul{margin:4px 0 2px 16px;padding:0}
+  #laa-panel li{margin:0}
+  #laa-panel .muted{color:var(--fg2)}
+  #laa-panel .warn{color:var(--warn)}
+  #laa-panel .ok{color:var(--ok)}
+  .laa-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:2px 8px;cursor:pointer;color:var(--fg);font:inherit}
+  .laa-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .laa-btn:disabled{opacity:.5;cursor:default}
+  #laa-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #laa-box{background:var(--bg);color:var(--fg);width:min(1000px,96vw);height:min(860px,92vh);border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #laa-box *{box-sizing:border-box}
+  #laa-box,#laa-box p,#laa-box label,#laa-box span,#laa-box legend,#laa-box h3{color:var(--fg)}
+  #laa-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #laa-box header h3{margin:0;font-size:16px;flex:1}
+  #laa-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  #laa-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
+  #laa-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
+  #laa-body{flex:1;overflow:auto;padding:12px 14px}
+  #laa-foot{padding:8px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #laa-box table{border-collapse:collapse;width:100%}
+  #laa-box th,#laa-box td{border-bottom:1px solid var(--line) !important;padding:4px 6px !important;text-align:left;vertical-align:middle;background:var(--bg) !important;color:var(--fg) !important}
+  #laa-box tbody tr:nth-child(even) td{background:var(--bg3) !important}
+  #laa-box tbody tr:hover td{background:var(--hover) !important}
+  #laa-box th{position:sticky;top:-12px;background:var(--bg2) !important;z-index:1;font-weight:600}
+  #laa-box .muted,#laa-box td.muted{color:var(--fg2) !important}
+  #laa-box input[type=text],#laa-box input[type=number],#laa-box select,#laa-box textarea{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #laa-box option{color:var(--in-fg);background:var(--in-bg)}
+  #laa-box .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  #laa-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
+  #laa-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  #laa-box .w-full{width:100%}
+  `;
+  function ensureStyle() { if (!document.getElementById('laa-style')) document.head.append(h('style', { id: 'laa-style' }, CSS)); }
+  function themeClass() { return 'laa-theme' + (S.theme === 'light' ? ' light' : ''); }
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    if (attrs) Object.entries(attrs).forEach(([k, v]) => {
+      if (v == null) return;
+      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
+      else if (k === 'value') el.value = v;
+      else el.setAttribute(k, v);
+    });
+    kids.flat().forEach((c) => { if (c != null) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    return el;
+  }
+
+  /* ---------- Einsatzfenster ---------- */
+  let clickLog = {};      // AAO-Klicks des Spielers in diesem Fenster (für „merken“)
+  async function initMission() {
+    // Sperre: nur einmal pro Einsatzfenster, auch wenn das Script doppelt geladen wurde
+    const root = document.documentElement;
+    if (root.hasAttribute('data-laa-init') || document.getElementById('laa-panel')) return;
+    root.setAttribute('data-laa-init', '1');
+    if (document.querySelector('.mission-success')) return; // Einsatz beendet
+    const info = missionTypeInfo();
+    if (!info) return;
+    // AAO-Knöpfe kommen evtl. etwas später
+    for (let i = 0; i < 25 && !aaoButtons().length; i++) await sleep(200);
+    if (!aaoButtons().length) return;
+    ensureStyle();
+
+    const listEl = h('div');
+    const statusEl = h('div', { class: 'muted' }, 'Lade Anforderungen …');
+    const runBtn = h('button', { type: 'button', class: 'laa-btn primary', disabled: true }, 'Vorauswählen');
+    const learnBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Merkt sich die AAO-Knöpfe, die du in diesem Fenster selbst geklickt hast, für alle Einsätze dieser Art.' }, 'Für diese Einsatzart merken');
+    const forgetBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' } }, 'Gemerktes löschen');
+    const panel = h('div', { id: 'laa-panel', class: themeClass(), 'data-version': VERSION },
+      h('div', { class: 'laa-head' },
+        h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key)),
+        runBtn, S.learnHint ? learnBtn : null, forgetBtn,
+        h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
+      listEl, statusEl);
+    panel.status = (t, cls) => { statusEl.className = cls || 'muted'; statusEl.textContent = t; };
+
+    const first = aaoButtons()[0];
+    const anchor = document.querySelector('#mission-aao-group') || first.closest('.tab-content') || first.closest('#mission-form > div') || first.parentElement;
+    const tabs = anchor.previousElementSibling && anchor.previousElementSibling.matches('ul.nav-tabs, #aao-tabs') ? anchor.previousElementSibling : anchor;
+    if (document.getElementById('laa-panel')) return;
+    tabs.before(panel);
+    // Falls eine zweite (ältere) Installation noch ein Feld einfügt: wieder entfernen und Hinweis zeigen
+    let warned = false;
+    new MutationObserver(() => {
+      document.querySelectorAll('#laa-panel').forEach((p) => {
+        if (p === panel) return;
+        p.remove();
+        if (!warned) { warned = true; panel.status('Hinweis: Der Alarm-Assistent ist in Tampermonkey doppelt installiert (zweites Feld entfernt). Bitte eine Installation löschen, sonst wird evtl. doppelt vorgewählt.', 'warn'); }
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+
+    // Klicks des Spielers mitschreiben (nur echte Klicks, nicht die eigenen)
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[id^="aao_"]');
+      if (!a || !e.isTrusted || !/^aao_\d+$/.test(a.id)) return;
+      const id = a.id.slice(4);
+      clickLog[id] = (clickLog[id] || 0) + 1;
+    }, true);
+
+    let plan = null;
+    const refresh = async () => {
+      AAOS = null;
+      plan = await buildPlan(info);
+      listEl.innerHTML = '';
+      const learned = S.learned[info.key];
+      forgetBtn.style.display = learned ? '' : 'none';
+      listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
+      if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
+      if (plan.unmapped.length) listEl.append(h('div', { class: 'warn' }, 'Ohne AAO-Zuordnung: ' + plan.unmapped.join(', ') + ' (⚙ → Zuordnung)'));
+      if (plan.skipped.length) listEl.append(h('div', { class: 'muted' }, 'Nicht vorgewählt: ' + plan.skipped.join(', ')));
+      if (plan.note) listEl.append(h('div', { class: 'muted' }, plan.note));
+      runBtn.disabled = !plan.steps.length;
+      panel.status(plan.steps.length ? 'Bereit. Der Alarm wird nie automatisch ausgelöst.' : 'Nichts vorzuwählen.');
+    };
+
+    runBtn.onclick = () => plan && applyPlan(plan, panel);
+    learnBtn.onclick = () => {
+      const picks = Object.assign({}, clickLog);
+      if (!Object.keys(picks).length) { panel.status('Klicke zuerst die gewünschten AAO-Knöpfe selbst an, dann „merken“.', 'warn'); return; }
+      S.learned[info.key] = { name: info.name, picks, t: Date.now() };
+      saveSettings();
+      panel.status('Gemerkt für Einsatzart ' + info.key + (info.name ? ' (' + info.name + ')' : '') + '.', 'ok');
+      refresh();
+    };
+    forgetBtn.onclick = () => { delete S.learned[info.key]; saveSettings(); refresh(); };
+
+    try {
+      await refresh();
+      if (S.autoSelect && plan.steps.length && (!S.onlyIfEmpty || checkedCount() === 0)) await applyPlan(plan, panel);
+    } catch (e) {
+      panel.status('Fehler: ' + e.message, 'warn');
+    }
+  }
+
+  /* ---------- Einstellungen ---------- */
+  let UI = { tab: 'map' };
+  function openUI(tab) {
+    if (document.getElementById('laa-overlay')) return;
+    ensureStyle();
+    UI.tab = tab || 'map';
+    document.body.append(h('div', { id: 'laa-overlay', onclick: (e) => { if (e.target.id === 'laa-overlay') closeUI(); } },
+      h('div', { id: 'laa-box', class: themeClass() },
+        h('header', null, h('h3', null, 'Alarm-Assistent'), h('button', { class: 'laa-btn', onclick: closeUI }, 'Schließen')),
+        h('div', { id: 'laa-tabs' }), h('div', { id: 'laa-body' }), h('div', { id: 'laa-foot' }))));
+    render();
+  }
+  function closeUI() { const o = document.getElementById('laa-overlay'); if (o) o.remove(); }
+  function setFoot(...kids) { const f = document.getElementById('laa-foot'); if (f) { f.innerHTML = ''; f.append(...kids.flat().filter((x) => x != null)); } }
+  function render() {
+    const tabs = document.getElementById('laa-tabs'); if (!tabs) return;
+    tabs.innerHTML = '';
+    [['map', 'Zuordnung Anforderung → AAO'], ['learned', 'Gemerkte Einsatzarten'], ['settings', 'Einstellungen']].forEach(([id, l]) =>
+      tabs.append(h('button', { class: UI.tab === id ? 'on' : '', onclick: () => { UI.tab = id; render(); } }, l)));
+    const body = document.getElementById('laa-body'); body.innerHTML = ''; setFoot('');
+    Promise.resolve({ map: renderMap, learned: renderLearned, settings: renderSettings }[UI.tab](body))
+      .catch((e) => body.append(h('p', { style: { color: '#ff7b72' } }, 'Fehler: ' + e.message)));
+  }
+
+  async function renderMap(body) {
+    body.append(h('p', { class: 'muted' }, 'Lade deine AAO …'));
+    AAOS = null;
+    const aaos = await loadAaos();
+    body.innerHTML = '';
+    if (!aaos.length) { body.append(h('p', null, 'Keine AAO gefunden. Bist du eingeloggt?')); return; }
+    const t = clone(S.map);
+    const cache = readReqCache();
+    const seen = new Set(KNOWN_LABELS);
+    Object.values(cache).forEach((e) => (e.req || []).forEach((r) => seen.add(r.label)));
+    Object.keys(t).forEach((l) => seen.add(l));
+    const filter = h('input', { type: 'text', placeholder: 'Filter …', oninput: () => draw() });
+    const onlyOpen = h('input', { type: 'checkbox', onchange: () => draw() });
+    body.append(h('p', { class: 'muted' }, 'Für jede Anforderung der Einsatz-Hilfeseiten: welcher deiner AAO-Knöpfe deckt sie ab, und wie viele Fahrzeuge bringt ein Klick? „automatisch“ sucht eine AAO mit passendem Namen (z. B. „LF“, „ELW 1“, „DLK“). Wird mehr gebraucht als ein Klick bringt, klickt das Script die AAO mehrmals.'),
+      h('div', { class: 'row' }, filter, h('label', null, onlyOpen, ' nur Anforderungen ohne Treffer')));
+    const tbody = h('tbody');
+    body.append(h('table', null, h('thead', null, h('tr', null, h('th', null, 'Anforderung'), h('th', null, 'AAO-Knopf'), h('th', null, 'Fahrzeuge pro Klick'), h('th', null, 'Ergebnis'))), tbody));
+    const labels = Array.from(seen).sort((a, b) => a.localeCompare(b, 'de'));
+    function draw() {
+      tbody.innerHTML = '';
+      const f = norm(filter.value);
+      const saved = S.map; S.map = t; // Vorschau mit ungespeicherten Werten
+      const fastRules = parseFastest(S.fastest);
+      labels.forEach((label) => {
+        if (f && !norm(label).includes(f)) return;
+        const m = t[label] || (t[label] = { aao: '', per: 0 });
+        const res = resolveMapping(label, aaos);
+        if (onlyOpen.checked && res) return;
+        const sel = h('select', { onchange: (e) => { m.aao = e.target.value; draw(); } },
+          h('option', { value: '', selected: !m.aao }, 'automatisch'),
+          h('option', { value: 'none', selected: m.aao === 'none' }, '– nie vorwählen –'),
+          aaos.map((a) => h('option', { value: a.id, selected: String(m.aao) === a.id }, a.caption)));
+        const per = h('input', { type: 'number', min: 0, step: 1, style: { width: '70px' }, value: m.per || '', placeholder: 'auto', oninput: (e) => { m.per = Number(e.target.value) || 0; } });
+        tbody.append(h('tr', null, h('td', null, label), h('td', null, sel), h('td', null, per),
+          h('td', { class: res || fastRules[label] ? '' : 'muted' }, fastRules[label] ? 'Regel „schnellstes Fahrzeug“ (Einstellungen): ' + fastRules[label].map((o) => LSS_TYPES[o.type] + (o.aaoName ? ' (' + o.aaoName + ')' : '')).join(', ') : res ? res.aao.caption + ' (' + res.per + ' je Klick, ' + res.how + ')' : 'kein Treffer')));
+      });
+      S.map = saved;
+    }
+    draw();
+    setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
+      Object.keys(t).forEach((k) => { if (!t[k].aao && !t[k].per) delete t[k]; });
+      S.map = t; saveSettings(); setFoot(h('span', null, 'Gespeichert.'));
+    } }, 'Speichern'));
+  }
+
+  function renderLearned(body) {
+    const entries = Object.entries(S.learned);
+    body.append(h('p', { class: 'muted' }, 'Im Einsatzfenster klickst du die passenden AAO-Knöpfe selbst und dann „Für diese Einsatzart merken“. Ab dann wählt das Script bei dieser Einsatzart genau diese Knöpfe vor (hat Vorrang vor der Zuordnung).'));
+    if (!entries.length) { body.append(h('p', null, 'Noch nichts gemerkt.')); return; }
+    loadAaos().then((aaos) => {
+      const cap = (id) => (aaos.find((a) => a.id === id) || { caption: 'AAO ' + id }).caption;
+      const tbody = h('tbody');
+      entries.sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true })).forEach(([key, v]) => {
+        tbody.append(h('tr', null, h('td', null, key), h('td', null, v.name || ''),
+          h('td', null, Object.entries(v.picks || {}).map(([id, n]) => n + '× ' + cap(id)).join(', ')),
+          h('td', null, h('button', { class: 'laa-btn', onclick: () => { delete S.learned[key]; saveSettings(); render(); } }, 'Löschen'))));
+      });
+      body.append(h('table', null, h('thead', null, h('tr', null, h('th', null, 'Einsatzart'), h('th', null, 'Name'), h('th', null, 'AAO'), h('th', null, ''))), tbody));
+    });
+  }
+
+  function renderSettings(body) {
+    const t = clone(S);
+    const field = (label, input) => h('div', { class: 'row' }, h('label', { style: { minWidth: '230px' } }, label), input);
+    const chk = (k, text) => h('label', null, h('input', { type: 'checkbox', checked: t[k], onchange: (e) => { t[k] = e.target.checked; } }), ' ' + text);
+    body.append(h('fieldset', null, h('legend', null, 'Verhalten'),
+      field('Beim Öffnen eines Einsatzes', chk('autoSelect', 'automatisch vorauswählen (sonst nur per Knopf „Vorauswählen“)')),
+      field('', chk('onlyIfEmpty', 'nur wenn noch kein Fahrzeug angehakt ist')),
+      field('Laufende Einsätze', chk('useMissing', '„Fehlende Fahrzeuge“ des Spiels nachalarmieren lassen (Vorauswahl)')),
+      field('Vorschläge', chk('onlyLearned', 'nur gemerkte Einsatzarten vorwählen (keine eigenen Vorschläge aus Einsatz-AAO oder Anforderungen)')),
+      field('Einsatz-AAO', chk('useNameAao', 'AAO mit genau dem Einsatznamen hat Vorrang')),
+      field('Rettungsdienst', chk('noRd', 'nie automatisch vorwählen (RTW, NEF, KTW, NAW, RTH …), auch nicht über Einsatz-AAO')),
+      field('Fahrzeugliste', chk('loadAll', 'weitere Fahrzeuge nachladen, wenn die geladenen nicht reichen')),
+      field('Wahrscheinliche Fahrzeuge', h('span', null, 'mitnehmen ab ', h('input', { type: 'number', min: 0, max: 101, style: { width: '70px' }, value: t.chanceMin, oninput: (e) => { t.chanceMin = Number(e.target.value); } }), ' %  ', h('span', { class: 'muted' }, '(101 = nie, 0 = immer)'))),
+      field('Knopf „merken“', chk('learnHint', 'im Einsatzfenster anzeigen'))));
+    body.append(h('fieldset', null, h('legend', null, 'Schnellstes Fahrzeug aus mehreren Typen'),
+      h('p', { class: 'muted' }, 'Eine Zeile pro Anforderung: „Anforderung: Typ, Typ, Typ“. Es wird jeweils das schnellste freie Fahrzeug dieser Typen angehakt. Steht hinter einem Typ eine AAO in Klammern, wird bei diesem Typ stattdessen die AAO geklickt, z. B. damit das GKW mit seinem Zug kommt. Typnamen wie im Spiel (RW, HLF 20, GKW …).'),
+      h('textarea', { rows: 4, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace' }, value: t.fastest, oninput: (e) => { t.fastest = e.target.value; } }),
+      h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.fastest = DEFAULT_FASTEST; e.target.closest('fieldset').querySelector('textarea').value = DEFAULT_FASTEST; } }, 'Vorgabe wiederherstellen'))));
+    body.append(h('fieldset', null, h('legend', null, 'Darstellung'),
+      field('Farbschema', h('select', { onchange: (e) => { t.theme = e.target.value; } },
+        [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: t.theme === v }, l))))));
+    const io = h('textarea', { rows: 6, class: 'w-full', placeholder: 'Export hier einfügen und „Import“ klicken' });
+    body.append(h('fieldset', null, h('legend', null, 'Sichern / Übertragen'),
+      h('p', { class: 'muted' }, 'Zuordnungen und gemerkte Einsatzarten als Text sichern oder auf einen anderen Rechner übertragen.'),
+      io,
+      h('div', { class: 'row', style: { marginTop: '6px' } },
+        h('button', { class: 'laa-btn', onclick: () => { io.value = JSON.stringify(S, null, 1); io.select(); } }, 'Export anzeigen'),
+        h('button', { class: 'laa-btn', onclick: () => {
+          try { const imp = JSON.parse(io.value); if (!imp || typeof imp.map !== 'object') throw new Error('kein gültiger Export'); localStorage.setItem(STORE_KEY, JSON.stringify(imp)); S = loadSettings(); render(); }
+          catch (e) { window.alert('Import fehlgeschlagen: ' + e.message); }
+        } }, 'Import'),
+        h('button', { class: 'laa-btn', onclick: () => { localStorage.removeItem(REQ_KEY); window.alert('Zwischenspeicher der Einsatzanforderungen geleert.'); } }, 'Anforderungs-Speicher leeren'),
+        h('button', { class: 'laa-btn', onclick: () => {
+          if (!window.confirm('Wirklich alle Einstellungen, Zuordnungen und gemerkten Einsatzarten löschen?')) return;
+          localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
+        } }, 'Alles zurücksetzen'))));
+    setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
+      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest'].forEach((k) => { S[k] = t[k]; });
+      saveSettings();
+      const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
+      setFoot(h('span', null, 'Gespeichert.'));
+    } }, 'Speichern'));
+  }
+
+  /* ---------- Menüeintrag auf der Hauptseite ---------- */
+  function addProfileEntry(tries) {
+    tries = tries || 0;
+    if (document.getElementById('laa-nav')) return;
+    const item = () => h('li', { id: 'laa-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
+        h('span', { class: 'glyphicon glyphicon-bell', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        'Alarm-Assistent (Einstellungen)'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const anchor = document.getElementById('lng-nav') || (links.find((a) => /Erweiterungs-Manager/i.test(a.textContent)) || {}).parentElement;
+    if (anchor && anchor.tagName === 'LI') { anchor.after(item()); return; }
+    if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
+    if (!document.getElementById('laa-float')) {
+      ensureStyle();
+      document.body.append(h('button', { id: 'laa-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '34px', zIndex: 9999 }, onclick: () => openUI() }, 'Alarm-Assistent'));
+    }
+  }
+
+  if (/^\/missions\/\d+/.test(location.pathname)) initMission();
+  else if (window.top === window && (location.pathname === '/' || location.pathname === '')) addProfileEntry();
+
+  // Für Tests ohne Spiel
+  window.__lssAlarmAssistent = { parseHelpPage, parseMissing, resolveMapping, buildPlan, loadSettings, setSettings: (s) => { S = s; }, setAaos: (a) => { AAOS = a; } };
+})();
