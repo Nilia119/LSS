@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.5.0
+// @version      1.5.1
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.5.0';
+  const VERSION = '1.5.1';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -594,14 +594,14 @@
 
   const loadMoreBtn = () => Array.from(document.querySelectorAll('.missing_vehicles_load, #mission_vehicle_load_more, a[href*="load_all"]')).find((b) => b.offsetParent !== null || b.getClientRects().length);
   const hasLoadMore = () => !!loadMoreBtn();
-  async function loadFullVehicleList() {
-    for (let i = 0; i < 3; i++) {
-      const btn = loadMoreBtn();
-      if (!btn) return;
-      const before = document.querySelectorAll('.vehicle_checkbox').length;
-      btn.click();
-      for (let t = 0; t < 30; t++) { await sleep(200); if (document.querySelectorAll('.vehicle_checkbox').length !== before) break; }
-    }
+  // Einmal „Fahrzeuge nachladen“ klicken und warten, bis neue Fahrzeuge da sind. false = nichts mehr zum Nachladen
+  async function loadMoreOnce() {
+    const btn = loadMoreBtn();
+    if (!btn) return false;
+    const before = document.querySelectorAll('.vehicle_checkbox').length;
+    btn.click();
+    for (let t = 0; t < 30; t++) { await sleep(200); if (document.querySelectorAll('.vehicle_checkbox').length !== before) break; }
+    return true;
   }
 
   const vehCount = (aao) => {
@@ -683,14 +683,14 @@
       let want = await clickPlan(plan);
       let got = checkedIds().size - before.size;
       let reloaded = false;
-      // Nur nachladen, wenn die geladenen Fahrzeuge nicht gereicht haben
-      if (S.loadAll && want != null && got < want && hasLoadMore()) {
-        panel.status('Nicht genug Fahrzeuge geladen (' + got + ' von ' + want + '). Lade weitere …');
+      // Nur nachladen, wenn die geladenen Fahrzeuge nicht gereicht haben, und nur so oft wie nötig (höchstens 3×)
+      for (let round = 1; round <= 3 && S.loadAll && want != null && got < want && hasLoadMore(); round++) {
+        panel.status('Nicht genug Fahrzeuge geladen (' + got + ' von ' + want + '). Lade weitere (' + round + '. Mal) …');
         // Eigene Auswahl zurücknehmen, dann nachladen. Das Spiel wiederholt nach dem Nachladen
         // die zuvor geklickten AAO selbst; nur wenn danach nichts angehakt ist, wählt das Script neu.
         Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => !before.has(c.value || c.id)).forEach((c) => c.click());
         await sleep(200);
-        await loadFullVehicleList();
+        if (!(await loadMoreOnce())) break;
         await settle();
         got = checkedIds().size - before.size;
         if (got === 0) {

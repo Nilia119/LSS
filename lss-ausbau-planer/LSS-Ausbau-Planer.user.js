@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.1.1
+// @version      0.4.0
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.1.1';
+  const VERSION = '0.4.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -44,13 +44,23 @@
     onlyGaps: true,
     showNoPlan: false,
     sort: 'cost',
+    smallShare: true,         // Kleinwachen nutzen auch die Regeln der normalen Wache
+    limits: '',               // eigene Höchstzahlen: „THW: 2x GKW“ je Zeile
   };
+  function newRuleId() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function loadSettings() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
     s = Object.assign({}, DEFAULTS, s || {});
     if (!Array.isArray(s.rules)) s.rules = [];
     if (!s.st || typeof s.st !== 'object') s.st = {};
+    // Regeln ohne oder mit doppelter ID (Fehler beim Kopieren bis v0.1.1) reparieren
+    const seen = new Set();
+    s.rules = s.rules.filter((r) => r && typeof r === 'object').map((r) => {
+      r = newRule(Object.assign({}, r, { id: r.id && !seen.has(r.id) ? r.id : undefined }));
+      seen.add(r.id);
+      return r;
+    });
     return s;
   }
   let S = loadSettings();
@@ -91,6 +101,49 @@
     }
     EXT[t] = m;
   }
+  /*
+   * Reservierte Stellplätze (Quelle wie oben): Gebäudetyp: { s: [Start-Stellplätze], e: [[Stellplätze je Erweiterung], nur reserviert 1/0] }
+   * Jeder Stellplatz ist eine Liste von Fahrzeugtypen, die dort stehen dürfen. Mehrere Typen = geteilter Platz (z. B. TeSi).
+   */
+  const RES = {"0":{"s":[],"e":[[[],0],[[[47,48,49,54,62,71,77,78,108,116,117,119,142,164,168,169,179,180]],1],[[],0],[[[47,48,49,54,62,71,77,78,108,116,117,119,142,164,168,169,179,180]],1],[[],0],[[],0],[[[47,48,49,54,62,71,77,78,108,116,117,119,142,164,168,169,179,180]],0],[[],0],[[],0],[[[113],[180]],1],[[],0],[[[47,48,49,54,62,71,77,78,108,116,117,119,142,164,168,169,179,180]],1],[[[126,128,129]],0],[[[138,139,140,141],[138,139,140,141]],0],[[[70,111,115,141,143,168,186,191]],1],[[[162,163]],0],[[[47,48,49,54,62,71,77,78,108,116,117,119,142,164,168,169,179,180]],0],[[[11,104,105,106,107,108,185,186]],0],[[[187,188,189,190,191,192,11,104,105,106,107,46]],0]]},"1":{"s":[],"e":[[[],0]]},"2":{"s":[],"e":[[[],0]]},"3":{"s":[],"e":[[[],0]]},"4":{"s":[],"e":[[[],0],[[],0],[[],0],[[],0],[[],0],[[],0],[[],0],[[],0],[[],0],[[],0]]},"5":{"s":[],"e":[[[],0]]},"6":{"s":[],"e":[[[],0],[[],0],[[[94]],0],[[],0],[[[103]],0],[[[95],[95]],0],[[],0],[[[52]],1],[[[184],[184]],0]]},"7":{"s":[],"e":[]},"8":{"s":[],"e":[[[],0]]},"9":{"s":[[39]],"e":[[[[41],[110]],1],[[[40]],1],[[[42],[43],[44],[45]],1],[[[65],[66],[67],[68],[69]],1],[[[39]],1],[[[41],[110]],1],[[[40]],1],[[[92],[92],[93],[93]],1],[[[123],[100],[101],[102]],1],[[[109]],1],[[[122],[112]],1],[[[124],[124]],1],[[[125]],1],[[[144],[145],[146],[147],[148]],1],[[[176],[177],[178]],1],[[[181],[182],[183]],1]]},"10":{"s":[],"e":[[[],0]]},"11":{"s":[[35],[50],[50],[50]],"e":[[[[35],[50],[50],[50]],1],[[[35],[50],[50],[50],[51]],1],[[[52]],1],[[[35],[72],[72],[72]],1],[[[51],[79],[79],[79],[80]],1],[[[51],[79],[79],[79],[80]],1],[[[51],[81],[81],[81],[82]],1],[[[51],[81],[81],[81],[82]],1],[[[94],[94],[94]],1],[[[134,135,136],[134,135,136],[134,135,136],[137],[137],[137]],0],[[[165]],1]]},"12":{"s":[[58]],"e":[[[[59]],1],[[[28],[58],[58],[60]],1],[[[63,64,70],[63,64,70],[63,64,70]],1],[[[91],[91]],1],[[[127]],1],[[[130,131,132,133],[130,131,132,133],[130,131,132,133],[130,131,132,133],[130,131,132,133],[130,131,132,133],[130,131,132,133],[133],[133],[133]],1],[[[171,172,173,174,175],[171,172,173,174,175],[171,172,173,174,175],[171,172,173,174,175],[171,172,173,174,175],[171,172,173,174,175]],1]]},"13":{"s":[],"e":[[[[96]],1],[[],0]]},"14":{"s":[],"e":[]},"15":{"s":[],"e":[]},"16":{"s":[],"e":[[[],0],[[],0],[[],0]]},"17":{"s":[],"e":[[[[51],[79],[79],[79],[80]],1],[[[51],[79],[79],[79],[80]],1],[[[51],[81],[81],[81],[82]],1],[[[51],[81],[81],[81],[82]],1],[[[94],[94],[94]],1]]},"18":{"s":[],"e":[[[],0],[[[47,48,49,54,62,71,77,78,108,116,117,119,142,164]],1],[[],0],[[],0],[[],0],[[],0],[[],0],[[[126,128]],0],[[[138,139,140,141],[138,139,140,141]],0],[[[70,111,115,141,143,168,186,191]],1],[[[162,163]],0],[[[11,104,105,106,107,108,185,186]],0],[[[187,188,189,190,191,192,11,104,105,106,107,46]],0]]},"19":{"s":[],"e":[[[],0],[[],0],[[[94]],0],[[],0],[[[103]],0],[[[95],[95]],0],[[[184],[184]],0]]},"20":{"s":[],"e":[]},"21":{"s":[],"e":[]},"22":{"s":[],"e":[]},"23":{"s":[],"e":[]},"24":{"s":[],"e":[[[[134,135,136],[134,135,136],[134,135,136],[137],[137],[137]],0]]},"25":{"s":[],"e":[[[[155,158],[155,158]],1],[[],0],[[[153],[153]],1],[[],0]]},"26":{"s":[],"e":[]},"27":{"s":[],"e":[[[],0]]},"28":{"s":[],"e":[]},"29":{"s":[],"e":[[[],0],[[],0]]}};
+  const RESTRICT = {};   // Gebäudetyp -> Fahrzeugtypen, die nur auf reservierten Plätzen stehen dürfen
+  for (const [t, b] of Object.entries(BLD)) {
+    const r = RES[t] || { s: [], e: [] };
+    const set = new Set(r.s.flat());
+    b[4].forEach(([name, , , cnt], i) => {
+      const e = EXT[t][norm(name)];
+      const [lots, only] = r.e[i] || [[], 0];
+      if (!e.lots) { e.lots = []; e.only = []; }
+      for (let j = 0; j < cnt; j++) { e.lots.push(lots); e.only.push(!!only); }
+      if (only) lots.flat().forEach((x) => set.add(x));
+    });
+    RESTRICT[t] = set;
+  }
+  // reservierte Stellplätze einer Wache bei so vielen Erweiterungen je Art
+  function lotsFor(btype, counts) {
+    const out = ((RES[btype] || {}).s || []).slice();
+    for (const [k, e] of Object.entries(EXT[btype] || {})) {
+      const n = Math.min(counts[k] || 0, e.lots.length);
+      for (let i = 0; i < n; i++) if (e.only[i]) out.push(...e.lots[i]);
+    }
+    return out;
+  }
+  // Fahrzeuge (Typ-Liste) auf Stellplätze verteilen; Rückgabe: Indizes der Fahrzeuge ohne Platz
+  function unplaced(types, lots) {
+    const owner = new Array(lots.length).fill(-1);
+    const tryV = (vi, seen) => {
+      for (let li = 0; li < lots.length; li++) {
+        if (seen[li] || !lots[li].includes(types[vi])) continue;
+        seen[li] = 1;
+        if (owner[li] < 0 || tryV(owner[li], seen)) { owner[li] = vi; return true; }
+      }
+      return false;
+    };
+    const out = [];
+    types.forEach((t, vi) => { if (!tryV(vi, new Array(lots.length).fill(0))) out.push(vi); });
+    return out;
+  }
+  const lotCount = (lots, t) => lots.filter((l) => l.includes(t)).length;
 
   let ALIAS = null;   // normName -> { name, targets: [Text], group: bool }
   function aliases() {
@@ -178,10 +231,12 @@
     if (BUILDINGS && !force) return Promise.resolve();
     if (loading) return loading;
     // Gemeinsame Datenbasis der Skriptzentrale nutzen, sonst selbst laden
-    const j = (u) => (window.__lssData ? window.__lssData.get(u, { force }) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
+    const j = (u) => (window.__lssData ? window.__lssData.get(u, { force: force === 'hard' }) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
     loadError = '';
     loading = Promise.all([j('/api/buildings'), j('/api/vehicles')]).then(([bl, vl]) => {
-      BUILDINGS = Array.isArray(bl) ? bl : [];
+      // Kopien für Kleinwachen (geteilte Objekte der Datenbasis nicht verändern)
+      BUILDINGS = (Array.isArray(bl) ? bl : []).map((b) => (b.small_building && SMALL_OF[b.building_type] != null
+        ? Object.assign({}, b, { building_type: SMALL_OF[b.building_type] }) : b));
       VBY = {};
       (Array.isArray(vl) ? vl : []).forEach((v) => { (VBY[v.building_id] = VBY[v.building_id] || []).push(v); });
       loadedAt = new Date();
@@ -228,11 +283,19 @@
   //       'name' = Name enthält Text, 'manual' = nur wenn bei der Wache eingeschaltet
   // op:   'add' = ergänzt, 'set' = setzt die genannten Werte, 'replace' = ersetzt alles bisherige
   function newRule(o) {
-    return Object.assign({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'Neue Regel', on: true,
-      types: [0], when: 'all', n: 10, rest: '0', nums: '', text: '', op: 'add', items: '' }, o || {});
+    const r = Object.assign({ name: 'Neue Regel', on: true, types: [0], when: 'all', n: 10, rest: '0', nums: '', text: '', op: 'add', items: '' }, o || {});
+    r.types = Array.isArray(r.types) ? r.types.slice() : [0];   // eigene Liste, nicht die der Vorlage
+    r.id = (o && o.id) || newRuleId();
+    return r;
   }
+  // Kleinwachen: die API meldet sie als Typ 0/2/6 mit small_building. Hier zählen sie als 18/20/19.
+  const SMALL_OF = { 0: 18, 2: 20, 6: 19 };
+  const BASE_OF = { 18: 0, 20: 2, 19: 6 };
+  // Gebäudetypen, deren Regeln für diese Wache gelten
+  const typesOf = (b) => (S.smallShare && BASE_OF[b.building_type] != null ? [b.building_type, BASE_OF[b.building_type]] : [b.building_type]);
+  const ruleFor = (r, b) => r.types.some((t) => typesOf(b).includes(t));
   function ruleMatches(r, b) {
-    if (!r.on || !r.types.includes(b.building_type)) return false;
+    if (!r.on || !ruleFor(r, b)) return false;
     const nr = numbers()[b.id];
     switch (r.when) {
       case 'all': return true;
@@ -274,7 +337,7 @@
     }
     const on = ex.on || [], off = ex.off || [];
     for (const r of S.rules) {
-      if (!r.types.includes(b.building_type) || off.includes(r.id)) continue;
+      if (!ruleFor(r, b) || off.includes(r.id)) continue;
       if (!(ruleMatches(r, b) || (r.on && on.includes(r.id)))) continue;
       const p = parseItems(r.items, types);
       if (r.op === 'replace') { soll.veh = {}; soll.ext = {}; soll.level = null; }
@@ -302,6 +365,30 @@
     const p = parseItems(S.noSurplus || '', PLAN_TYPES);
     for (const k of Object.keys(p.veh)) keyIds(k).forEach((id) => NOSURPLUS.add(id));
     return NOSURPLUS;
+  }
+
+  // eigene Höchstzahlen je Gebäudetyp: „Rettungswache: 1x NEF“, „SEG: 6x TeSi-alle“
+  let LIMITS = null;
+  function ownLimits(b) {
+    if (!LIMITS) {
+      LIMITS = { byType: {}, bad: [] };
+      String(S.limits || '').split('\n').forEach((line) => {
+        const l = line.trim();
+        if (!l || l.startsWith('#')) return;
+        const i = l.indexOf(':');
+        if (i < 1) { LIMITS.bad.push(l); return; }
+        const tn = norm(l.slice(0, i));
+        const t = Object.keys(BLD).map(Number).find((x) => norm(typeName(x)) === tn || norm(typeName(x).replace(/\s*\(.*\)/, '')) === tn && !BASE_OF[x]
+          || (tn === 'seg' && x === 12) || (tn === 'bepol' && x === 11) || (tn === 'rw' && x === 2) || (tn === 'fw' && x === 0));
+        if (t == null) { LIMITS.bad.push(l); return; }
+        const p = parseItems(l.slice(i + 1), [t]);
+        LIMITS.byType[t] = Object.assign(LIMITS.byType[t] || {}, p.veh);
+        p.bad.forEach((x) => LIMITS.bad.push(x));
+      });
+    }
+    const out = {};
+    typesOf(b).slice().reverse().forEach((t) => Object.assign(out, LIMITS.byType[t] || {}));
+    return out;
   }
 
   // Ergebnis je Wache (wird pro Darstellung einmal berechnet)
@@ -351,11 +438,70 @@
         for (let i = hv; i < n; i++) costExt += slots[Math.min(i, slots.length - 1)] || 0;
       }
     }
+    /*
+     * Höchstzahlen: Fahrzeuge mit reservierten Plätzen (GKW beim THW, TeSi/Betreuung bei der SEG, ABs …)
+     * und eigene Höchstzahlen aus den Einstellungen.
+     */
+    const bt = b.building_type, R = RESTRICT[bt] || new Set();
+    const istBy = {};
+    vs.forEach((v) => { istBy[v.vehicle_type] = (istBy[v.vehicle_type] || 0) + 1; });
+    const cntNow = {};
+    for (const k of new Set([...Object.keys(built), ...Object.keys(inBau)])) cntNow[k] = (built[k] || 0) + (inBau[k] || 0);
+    const lotsNow = lotsFor(bt, cntNow);
+    const rIst = vs.map((v) => Number(v.vehicle_type)).filter((t) => R.has(t));
+    const limOver = {}, limNotes = [], autoExt = {};
+    unplaced(rIst, lotsNow).forEach((i) => { limOver[rIst[i]] = (limOver[rIst[i]] || 0) + 1; });
+    if (R.size && hasSoll(soll)) {
+      // geplanter Bestand: je Typ das Größere aus Ist und Soll
+      const planned = [];
+      R.forEach((t) => { const n = Math.max(istBy[t] || 0, soll.veh['v:' + t] || 0); for (let i = 0; i < n; i++) planned.push(t); });
+      const cnt = Object.assign({}, cntNow);
+      for (const [k, n] of Object.entries(soll.ext)) cnt[k] = Math.max(cnt[k] || 0, n);
+      let un = unplaced(planned, lotsFor(bt, cnt));
+      // fehlende Plätze: passende Erweiterungen dazunehmen
+      let guard = 0;
+      while (un.length && guard++ < 60) {
+        const want = planned[un[0]];
+        const k = Object.keys(EXT[bt] || {}).find((x) => { const e = EXT[bt][x], i = cnt[x] || 0; return i < e.lots.length && e.only[i] && e.lots[i].some((l) => l.includes(want)); });
+        if (!k) break;
+        cnt[k] = (cnt[k] || 0) + 1; autoExt[k] = (autoExt[k] || 0) + 1;
+        un = unplaced(planned, lotsFor(bt, cnt));
+      }
+      if (un.length) {
+        const by = {};
+        un.forEach((i) => { by[planned[i]] = (by[planned[i]] || 0) + 1; });
+        const all = {}; Object.entries(EXT[bt] || {}).forEach(([k, e]) => { all[k] = e.lots.length; });
+        const lotsAll = lotsFor(bt, all);
+        Object.entries(by).forEach(([t, n]) => limNotes.push(n + '× ' + vehName(t) + ' zu viel im Soll (höchstens ' + lotCount(lotsAll, Number(t)) + ' Plätze, ggf. geteilt)'));
+      }
+      for (const [k, n] of Object.entries(autoExt)) {
+        const have = (cntNow[k] || 0) + (missExt[k] || 0);
+        missExt[k] = (missExt[k] || 0) + n;
+        const slots = EXT[bt][k].slots;
+        for (let i = have; i < have + n; i++) costExt += slots[Math.min(i, slots.length - 1)] || 0;
+      }
+    }
+    // eigene Höchstzahlen
+    for (const [key, max] of Object.entries(ownLimits(b))) {
+      const ids = keyIds(key);
+      const ist = ids.reduce((s2, id) => s2 + (istBy[id] || 0), 0);
+      const sol = key.startsWith('g:') ? (soll.veh[key] || 0) + ids.reduce((s2, id) => s2 + (soll.veh['v:' + id] || 0), 0) : (soll.veh[key] || 0);
+      if (ist > max) limNotes.push(keyName(key) + ': ' + ist + ' da, höchstens ' + max);
+      else if (sol > max) limNotes.push(keyName(key) + ': Soll ' + sol + ', höchstens ' + max);
+    }
     let costVeh = 0;
     for (const [k, n] of Object.entries(missVeh)) costVeh += n * keyPrice(k);
     // Ausbaustufe und Stellplätze
     const bd = BLD[b.building_type];
     const level = Number(b.level) || 0;
+    // Stellplätze: jetzt (Stufe + gebaute/im Bau befindliche Erweiterungen) und höchstens möglich (max. Stufe + alle Erweiterungen)
+    let capNow = null, capMax = null;
+    if (bd && bd[1] >= 0) {
+      const ex = EXT[b.building_type] || {};
+      const maxLv = bd[2] >= 0 ? bd[2] : bd[3].length;
+      capNow = bd[1] + level + Object.entries(ex).reduce((s, [k, e]) => s + Math.min(e.slots.length, (built[k] || 0) + (inBau[k] || 0)) * (e.parking || 0), 0);
+      capMax = bd[1] + maxLv + Object.values(ex).reduce((s, e) => s + e.slots.length * (e.parking || 0), 0);
+    }
     let wantLevel = soll.level, park = null, parkNeed = null, levelNote = '';
     if (bd && bd[1] >= 0 && hasSoll(soll)) {
       const extPark = (counts) => Object.entries(counts).reduce((s, [k, n]) => s + n * ((EXT[b.building_type][k] || {}).parking || 0), 0);
@@ -375,12 +521,12 @@
     let costLevel = 0;
     if (wantLevel != null && wantLevel > level && bd) for (let i = level; i < wantLevel; i++) costLevel += bd[3][Math.min(i, bd[3].length - 1)] || 0;
     const missLevel = wantLevel != null && wantLevel > level ? wantLevel : null;
-    const gaps = Object.keys(missVeh).length + Object.keys(missExt).length + (missLevel ? 1 : 0);
-    return { b, soll, missVeh, have, surplus, built, inBau, missExt, missLevel, level, park, parkNeed, levelNote,
+    const gaps = Object.keys(missVeh).length + Object.keys(missExt).length + (missLevel ? 1 : 0) + limNotes.length + Object.keys(limOver).length;
+    return { b, soll, missVeh, have, surplus, built, inBau, missExt, missLevel, level, park, parkNeed, levelNote, nVeh: vs.length, capNow, capMax, lotsNow, rIst, limOver, limNotes, autoExt, istBy,
       costVeh, costExt, costLevel, cost: costVeh + costExt + costLevel, gaps,
       nSurplus: Object.values(surplus).reduce((s, l) => s + l.length, 0) };
   }
-  function invalidate() { PLAN = null; NOSURPLUS = null; ALIAS = null; parseCache.clear(); }
+  function invalidate() { LIMITS = null; PLAN = null; NOSURPLUS = null; ALIAS = null; parseCache.clear(); }
 
   /* ------------------------------------------------------------------ *
    * Fahrzeug-Verteiler
@@ -407,7 +553,7 @@
       for (const key of Object.keys(rows)) if (keyIds(key).includes(Number(id))) l.forEach((v) => rows[key].over.push({ p, v }));
     }
     // Vorschläge: nächstgelegenes überzähliges Fahrzeug, das auf die Zielwache passt
-    const used = new Set();
+    const used = new Set(), incoming = {};
     const order = Object.values(rows).sort((a, c) => (a.key[0] === 'g' ? 1 : 0) - (c.key[0] === 'g' ? 1 : 0));
     for (const r of order) {
       for (const m of r.miss) {
@@ -415,11 +561,18 @@
           let best = null, bd = Infinity;
           for (const o of r.over) {
             if (used.has(o.v.id) || o.p === m.p || !fits(o.v.vehicle_type, m.p.b.building_type)) continue;
+            // reservierte Plätze am Ziel: ist dort heute ein Platz frei?
+            const t = Number(o.v.vehicle_type);
+            if ((RESTRICT[m.p.b.building_type] || new Set()).has(t)) {
+              const inc = (incoming[m.p.b.id] = incoming[m.p.b.id] || []);
+              if (unplaced(m.p.rIst.concat(inc, [t]), m.p.lotsNow).length) continue;
+            }
             const d = dist(o.p.b, m.p.b);
             if (d < bd) { bd = d; best = o; }
           }
           if (!best) break;
           used.add(best.v.id);
+          if ((RESTRICT[m.p.b.building_type] || new Set()).has(Number(best.v.vehicle_type))) incoming[m.p.b.id].push(Number(best.v.vehicle_type));
           r.moves.push({ from: best.p, v: best.v, to: m.p, km: bd });
         }
       }
@@ -535,7 +688,7 @@
         h('header', null,
           h('h3', null, 'Ausbau-Planer ', h('span', { class: 'muted', style: { fontSize: '12px', fontWeight: 'normal' } }, 'v' + VERSION)),
           h('span', { id: 'lap-status', class: 'muted' }),
-          h('button', { class: 'lap-btn', onclick: () => reload() }, 'Neu laden'),
+          h('button', { class: 'lap-btn', title: 'Wachen und Fahrzeuge neu vom Spiel holen', onclick: () => reload('hard') }, 'Neu laden'),
           h('button', { class: 'lap-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
         h('div', { id: 'lap-tabs' },
           [['plan', 'Ausbau'], ['dist', 'Verteilung'], ['rules', 'Regeln'], ['st', 'Ausnahmen'], ['settings', 'Einstellungen']].map(([k, l]) =>
@@ -602,7 +755,7 @@
     const q = search.trim().toLowerCase();
     return Object.values(plan()).filter((p) => {
       if (S.typeFilter !== '' && String(p.b.building_type) !== String(S.typeFilter)) return false;
-      if (q && !String(p.b.caption).toLowerCase().includes(q)) return false;
+      if (q && !String(p.b.caption).toLowerCase().includes(q) && String(numbers()[p.b.id]) !== q.replace(/^0+(?=\d)/, '')) return false;
       return true;
     });
   }
@@ -611,10 +764,19 @@
     return [
       p.missLevel != null ? h('span', { class: 'lap-chip ext', title: p.levelNote || ('Stellplätze nach Ausbau: ' + p.park + ', Fahrzeuge laut Soll: ' + p.parkNeed) }, 'Stufe ' + p.level + ' → ' + p.missLevel) : null,
       p.levelNote ? h('span', { class: 'lap-chip miss' }, p.levelNote) : null,
-      Object.entries(p.missExt).map(([k, n]) => h('span', { class: 'lap-chip ext' }, (n > 1 ? n + '× ' : '') + extName(k, bt))),
+      Object.entries(p.missExt).map(([k, n]) => h('span', { class: 'lap-chip ext', title: p.autoExt[k] ? 'Nötig für die reservierten Stellplätze der Soll-Fahrzeuge' : null }, (n > 1 ? n + '× ' : '') + extName(k, bt) + (p.autoExt[k] ? ' (für Stellplätze)' : ''))),
+      p.limNotes.map((t) => h('span', { class: 'lap-chip miss', title: 'Höchstzahl überschritten' }, '⚠ ' + t)),
+      Object.entries(p.limOver).map(([t, n]) => h('span', { class: 'lap-chip miss', title: 'Mehr Fahrzeuge als passende reservierte Stellplätze (z. B. GKW beim THW)' }, '⚠ ' + n + '× ' + vehName(t) + ' ohne passenden Platz')),
       Object.entries(p.soll.ext).filter(([k]) => p.inBau[k]).map(([k]) => h('span', { class: 'lap-chip bau', title: 'Erweiterung wird gerade gebaut' }, extName(k, bt) + ' (im Bau)')),
       Object.entries(p.missVeh).map(([k, n]) => h('span', { class: 'lap-chip miss', title: fmtCr(keyPrice(k)) + ' je Fahrzeug' }, n + '× ' + keyName(k))),
     ];
+  }
+  // „7 / 8 (max. 20)“: Fahrzeuge / Stellplätze jetzt (max. möglich)
+  function capCell(p) {
+    if (p.capNow == null) return h('td', { class: 'r muted' }, p.nVeh);
+    const full = p.nVeh > p.capNow;
+    return h('td', { class: 'r', title: 'Fahrzeuge auf der Wache / Stellplätze mit heutiger Stufe und Erweiterungen (höchstens möglich mit allen Ausbaustufen und Erweiterungen). Ca.-Wert: Abrollbehälter- und Anhänger-Stellplätze zählen mit.' },
+      h('span', { class: full ? 'warn' : '' }, p.nVeh + ' / ' + p.capNow), h('span', { class: 'muted' }, ' (max. ' + p.capMax + ')'));
   }
   function chipsOver(p) {
     return Object.entries(p.surplus).map(([id, l]) => h('span', { class: 'lap-chip over', title: l.map((v) => v.caption).join('\n') }, '+' + l.length + ' ' + vehName(id)));
@@ -636,6 +798,7 @@
       nr: (a, c) => (nr[c.b.id] ?? 1e9) - (nr[a.b.id] ?? 1e9),
       gaps: (a, c) => a.gaps - c.gaps,
       over: (a, c) => a.nSurplus - c.nSurplus,
+      cap: (a, c) => (a.capNow ? a.nVeh / a.capNow : 0) - (c.capNow ? c.nVeh / c.capNow : 0),
     }[S.sort] || ((a, c) => a.cost - c.cost);
     list.sort((a, c) => sortDir * cmp(a, c) || String(a.b.caption).localeCompare(String(c.b.caption), 'de'));
     const tot = list.reduce((s, p) => ({ veh: s.veh + p.costVeh, ext: s.ext + p.costExt, lvl: s.lvl + p.costLevel }), { veh: 0, ext: 0, lvl: 0 });
@@ -653,8 +816,9 @@
         h('td', null, !hasSoll(p.soll) ? h('span', { class: 'muted' }, p.soll.mode === 'skip' ? 'wird nicht geplant' : 'kein Soll') : p.gaps ? chipsMiss(p) : h('span', { class: 'ok' }, '✓ komplett'),
           p.soll.bad.length ? h('span', { class: 'lap-chip bad', title: 'Nicht erkannt: ' + p.soll.bad.join(', ') }, p.soll.bad.length + ' unbekannt') : null),
         h('td', null, chipsOver(p)),
+        capCell(p),
         h('td', { class: 'r' }, p.cost ? fmtCr(p.cost) : '')));
-      if (isOpen) tb.append(h('tr', { class: 'det' }, h('td', { colspan: 6 }, detail(p))));
+      if (isOpen) tb.append(h('tr', { class: 'det' }, h('td', { colspan: 7 }, detail(p))));
     }
     // Kaufliste: fehlende Fahrzeuge und Erweiterungen über alle gezeigten Wachen
     const buyV = {}, buyE = {};
@@ -663,9 +827,9 @@
       for (const [k, n] of Object.entries(p.missExt)) { const name = extName(k, p.b.building_type); buyE[name] = (buyE[name] || 0) + n; }
     });
     body.append(h('table', { class: 'lap-tbl' },
-      h('thead', null, h('tr', null, th('name', 'Wache'), th('nr', 'Nr.', 'r'), h('th', null, 'Typ'), th('gaps', 'Fehlt'), th('over', 'Überzählig'), th('cost', 'Kosten', 'r'))),
+      h('thead', null, h('tr', null, th('name', 'Wache'), th('nr', 'Nr.', 'r'), h('th', null, 'Typ'), th('gaps', 'Fehlt'), th('over', 'Überzählig'), th('cap', 'Fahrzeuge / Plätze', 'r'), th('cost', 'Kosten', 'r'))),
       tb,
-      h('tfoot', null, h('tr', null, h('td', { colspan: 5 }, list.length + ' Wachen · Fahrzeuge ' + fmtCr(tot.veh) + ' · Erweiterungen ' + fmtCr(tot.ext) + ' · Ausbaustufen ' + fmtCr(tot.lvl)),
+      h('tfoot', null, h('tr', null, h('td', { colspan: 6 }, list.length + ' Wachen · Fahrzeuge ' + fmtCr(tot.veh) + ' · Erweiterungen ' + fmtCr(tot.ext) + ' · Ausbaustufen ' + fmtCr(tot.lvl)),
         h('td', { class: 'r' }, fmtCr(tot.veh + tot.ext + tot.lvl))))));
     if (Object.keys(buyV).length || Object.keys(buyE).length) {
       body.append(h('div', { class: 'lap-grid2', style: { marginTop: '12px' } },
@@ -683,23 +847,38 @@
     const vs = VBY[b.id] || [];
     const istBy = {};
     vs.forEach((v) => { istBy[v.vehicle_type] = (istBy[v.vehicle_type] || 0) + 1; });
+    // reservierte Plätze je Typ: heute (höchstens), geteilte Plätze werden mitgezählt
+    const R = RESTRICT[bt] || new Set();
+    const allCnt = {}; Object.entries(EXT[bt] || {}).forEach(([k, e]) => { allCnt[k] = e.lots.length; });
+    const lotsAll = lotsFor(bt, allCnt);
+    const maxCell = (t) => {
+      t = Number(t);
+      if (!R.has(t)) return h('td', { class: 'r muted' }, '');
+      const shared = [...new Set(lotsAll.filter((l) => l.includes(t) && l.length > 1).flat())].filter((x) => x !== t);
+      return h('td', { class: 'r muted', title: shared.length ? 'Plätze geteilt mit: ' + shared.map(vehName).join(', ') : 'eigene reservierte Plätze' },
+        lotCount(p.lotsNow, t) + ' (max. ' + lotCount(lotsAll, t) + ')' + (shared.length ? ' geteilt' : ''));
+    };
     const vehRows = Object.entries(p.soll.veh).map(([k, n]) => h('tr', null, h('td', null, keyName(k)), h('td', { class: 'r' }, n), h('td', { class: 'r' }, p.have[k] || 0),
+      k.startsWith('v:') ? maxCell(k.slice(2)) : h('td', null, ''),
       h('td', { class: 'r ' + (p.missVeh[k] ? 'err' : 'ok') }, p.missVeh[k] ? '−' + p.missVeh[k] : '✓')));
     Object.entries(p.surplus).forEach(([id, l]) => vehRows.push(h('tr', null, h('td', null, vehName(id)), h('td', { class: 'r muted' }, '–'), h('td', { class: 'r' }, istBy[id]),
-      h('td', { class: 'r info' }, '+' + l.length))));
+      maxCell(id), h('td', { class: 'r info' }, '+' + l.length))));
     const extRows = Object.entries(p.soll.ext).map(([k, n]) => h('tr', null, h('td', null, extName(k, bt)), h('td', { class: 'r' }, n), h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] ? ' (+' + p.inBau[k] + ' im Bau)' : '')),
       h('td', { class: 'r ' + (p.missExt[k] ? 'warn' : 'ok') }, p.missExt[k] ? '−' + p.missExt[k] : '✓')));
+    Object.entries(p.autoExt).filter(([k]) => !p.soll.ext[k]).forEach(([k, n]) => extRows.push(h('tr', null, h('td', null, extName(k, bt), h('span', { class: 'muted' }, ' (für Stellplätze)')),
+      h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] || 0) + n), h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] ? ' (+' + p.inBau[k] + ' im Bau)' : '')), h('td', { class: 'r warn' }, '−' + n))));
     return h('div', null,
       h('div', { class: 'lap-grid2' },
         h('div', null,
           h('b', null, 'Fahrzeuge'),
-          h('table', { class: 'lap-mini' }, h('tr', null, h('th', null, ''), h('th', { class: 'r' }, 'Soll'), h('th', { class: 'r' }, 'Ist'), h('th', { class: 'r' }, '')), vehRows),
+          h('table', { class: 'lap-mini' }, h('tr', null, h('th', null, ''), h('th', { class: 'r' }, 'Soll'), h('th', { class: 'r' }, 'Ist'), h('th', { class: 'r', title: 'Reservierte Stellplätze für diesen Typ: heute (höchstens mit allen Erweiterungen)' }, 'Plätze'), h('th', { class: 'r' }, '')), vehRows),
           h('div', { style: { marginTop: '6px' } }, h('a', { href: '/buildings/' + b.id + '/vehicles/new', target: '_blank', rel: 'noopener' }, '→ Fahrzeug kaufen (Seite im Spiel)'))),
         h('div', null,
           h('b', null, 'Erweiterungen und Ausbau'),
           h('table', { class: 'lap-mini' }, h('tr', null, h('th', null, ''), h('th', { class: 'r' }, 'Soll'), h('th', { class: 'r' }, 'Ist'), h('th', { class: 'r' }, '')), extRows,
             p.park != null ? h('tr', null, h('td', null, 'Ausbaustufe'), h('td', { class: 'r' }, p.missLevel != null ? p.missLevel : (p.soll.level ?? '–')), h('td', { class: 'r' }, p.level),
               h('td', { class: 'r ' + (p.missLevel != null ? 'warn' : 'ok') }, p.missLevel != null ? fmtCr(p.costLevel) : '✓')) : null,
+                        p.capNow != null ? h('tr', null, h('td', null, 'Stellplätze heute / höchstens'), h('td', { class: 'r' }, ''), h('td', { class: 'r' }, p.nVeh + ' Fz / ' + p.capNow), h('td', { class: 'r muted' }, 'max. ' + p.capMax)) : null,
             p.park != null ? h('tr', null, h('td', { class: 'muted' }, 'Stellplätze (ca.) nach Ausbau'), h('td', { class: 'r muted' }, p.parkNeed), h('td', { class: 'r muted' }, p.park), h('td', null, '')) : null),
           h('div', { style: { marginTop: '6px' } }, h('a', { href: '/buildings/' + b.id, target: '_blank', rel: 'noopener' }, '→ Wache öffnen (Ausbau und Erweiterungen)')))),
       h('div', { class: 'lap-help muted' }, 'Regeln: ', p.soll.mode === 'own' ? 'eigenes Soll dieser Wache' : p.soll.rules.length ? p.soll.rules.map((r) => h('span', { class: 'lap-chip rule' }, r.name)) : 'keine',
@@ -725,7 +904,7 @@
   }
   function exceptionEditor(b) {
     const ex = Object.assign({ mode: 'auto', on: [], off: [], text: '', note: '' }, S.st[b.id] || {});
-    const rules = S.rules.filter((r) => r.types.includes(b.building_type));
+    const rules = S.rules.filter((r) => ruleFor(r, b));
     const mode = h('select', { onchange: (e) => { setEx(b.id, { mode: e.target.value }); rerender(); } },
       [['auto', 'Regeln anwenden'], ['own', 'Eigenes Soll (Regeln ignorieren)'], ['skip', 'Nicht planen (Wache passt nicht ins Schema)']]
         .map(([v, l]) => h('option', { value: v, selected: ex.mode === v }, l)));
@@ -753,32 +932,91 @@
       ex.mode !== 'skip' ? ta : null,
       p ? feedback(p, [b.building_type]) : null);
   }
+  // Ausnahmen: Wachen suchen, mehrere anhaken und auf einmal einstellen
+  const SEL = new Set();
+  let stFilter = 'all', lastSel = null;
   function renderStations(body, bar) {
-    bar.append(typeSelect(), searchBox());
     const nr = numbers();
-    const list = filtered();
-    const withEx = list.filter((p) => S.st[p.b.id]);
-    const noNum = list.filter((p) => nr[p.b.id] == null && !S.st[p.b.id] && S.rules.some((r) => r.types.includes(p.b.building_type) && (r.when === 'mod' || r.when === 'nums')));
-    body.append(h('p', { class: 'lap-help muted' }, 'Hier stehen alle Wachen mit Ausnahme. Neue Ausnahme: Wache im Reiter „Ausbau“ aufklappen (Häkchen „Wachen ohne Soll zeigen“ für Wachen ohne Regel). ',
-      'Wachen, die nicht nach Schema gebaut sind, bekommen „Nicht planen“ oder „Eigenes Soll“; mit „Ist als Soll übernehmen“ gilt ihr heutiger Stand als Soll.'));
-    const section = (title, arr, empty) => {
-      body.append(h('h4', { style: { margin: '14px 0 4px' } }, title + ' (' + arr.length + ')'));
-      if (!arr.length) { body.append(h('p', { class: 'muted' }, empty)); return; }
-      const tb = h('tbody');
-      arr.sort((a, c) => String(a.b.caption).localeCompare(String(c.b.caption), 'de')).forEach((p) => {
-        const ex = S.st[p.b.id] || {};
-        const isOpen = openRow === p.b.id;
-        tb.append(h('tr', { class: 'row' + (isOpen ? ' open' : ''), onclick: () => { openRow = isOpen ? null : p.b.id; render(true); } },
-          h('td', null, link(p.b)), h('td', { class: 'muted' }, typeName(p.b.building_type)),
-          h('td', null, { skip: 'nicht planen', own: 'eigenes Soll', auto: 'Regeln' }[ex.mode || 'auto'] || ''),
-          h('td', { class: 'muted' }, [ex.text, ex.note].filter(Boolean).join(' · ').slice(0, 120)),
-          h('td', null, S.st[p.b.id] ? h('button', { class: 'lap-btn sm danger', onclick: (e) => { e.stopPropagation(); delete S.st[p.b.id]; save(); rerender(); } }, 'Ausnahme löschen') : null)));
-        if (isOpen) tb.append(h('tr', { class: 'det' }, h('td', { colspan: 5 }, detail(p))));
+    const fsel = h('select', { onchange: (e) => { stFilter = e.target.value; render(); } },
+      [['all', 'alle Wachen'], ['ex', 'nur mit Ausnahme'], ['noex', 'nur ohne Ausnahme'], ['nonum', 'ohne Nummer im Namen'], ['nosoll', 'ohne Soll'], ['gaps', 'mit Lücken']]
+        .map(([v, l]) => h('option', { value: v, selected: stFilter === v }, l)));
+    bar.append(typeSelect(), searchBox(), fsel);
+    const list = filtered().filter((p) => {
+      switch (stFilter) {
+        case 'ex': return !!S.st[p.b.id];
+        case 'noex': return !S.st[p.b.id];
+        case 'nonum': return nr[p.b.id] == null;
+        case 'nosoll': return !hasSoll(p.soll);
+        case 'gaps': return p.gaps > 0;
+        default: return true;
+      }
+    }).sort((a, c) => (nr[a.b.id] ?? 1e9) - (nr[c.b.id] ?? 1e9) || String(a.b.caption).localeCompare(String(c.b.caption), 'de'));
+    // Auswahl auf sichtbare Wachen begrenzen
+    const visible = new Set(list.map((p) => p.b.id));
+    [...SEL].forEach((id) => { if (!visible.has(id)) SEL.delete(id); });
+    const selected = () => list.filter((p) => SEL.has(p.b.id));
+    const bulk = (fn) => { selected().forEach((p) => fn(p.b)); save(); rerender(); };
+    // Regeln, die zu mindestens einer ausgewählten Wache passen
+    const selRules = S.rules.filter((r) => selected().some((p) => ruleFor(r, p.b)));
+    const ruleSel = h('select', null, h('option', { value: '' }, 'Regel wählen …'),
+      selRules.map((r) => h('option', { value: r.id }, r.name + (r.when === 'manual' ? ' (von Hand)' : ''))));
+    const setRule = (on) => {
+      const id = ruleSel.value; if (!id) return;
+      const r = S.rules.find((x) => x.id === id);
+      bulk((b) => {
+        if (!ruleFor(r, b)) return;
+        const ex = Object.assign({ mode: 'auto', on: [], off: [], text: '' }, S.st[b.id] || {});
+        const auto = ruleMatches(r, b);
+        const onL = ex.on.filter((x) => x !== id), offL = ex.off.filter((x) => x !== id);
+        if (on && !auto) onL.push(id);
+        if (!on && auto) offL.push(id);
+        setEx(b.id, { on: onL, off: offL, mode: ex.mode === 'skip' && on ? 'auto' : ex.mode });
       });
-      body.append(h('table', { class: 'lap-tbl' }, h('thead', null, h('tr', null, h('th', null, 'Wache'), h('th', null, 'Typ'), h('th', null, 'Modus'), h('th', null, 'Soll / Notiz'), h('th', null, ''))), tb));
     };
-    section('Wachen mit Ausnahme', withEx, 'Noch keine Ausnahmen.');
-    section('Ohne Nummer im Namen (Regeln „jede N. Wache“ greifen hier nicht)', noNum, 'Alle Wachen haben eine Nummer.');
+    const n = SEL.size;
+    body.append(h('div', { class: 'lap-card', style: { position: 'sticky', top: '0', zIndex: 3 } },
+      h('div', { class: 'row' },
+        h('b', null, n ? n + ' ausgewählt' : 'Wachen anhaken, dann hier einstellen'),
+        h('button', { class: 'lap-btn sm', disabled: !n, onclick: () => bulk((b) => setEx(b.id, { mode: 'skip' })) }, 'Nicht planen'),
+        h('button', { class: 'lap-btn sm', disabled: !n, title: 'Heutige Fahrzeuge und Erweiterungen als eigenes Soll', onclick: () => bulk((b) => setEx(b.id, { mode: 'own', text: currentText(b) })) }, 'Ist als Soll übernehmen'),
+        h('button', { class: 'lap-btn sm', disabled: !n, onclick: () => bulk((b) => setEx(b.id, { mode: 'auto' })) }, 'Regeln anwenden'),
+        h('button', { class: 'lap-btn sm danger', disabled: !n, onclick: () => bulk((b) => { delete S.st[b.id]; }) }, 'Ausnahme löschen')),
+      h('div', { class: 'row' },
+        h('span', { class: 'muted' }, 'Regel für die Auswahl:'), ruleSel,
+        h('button', { class: 'lap-btn sm', disabled: !n, onclick: () => setRule(true) }, 'einschalten'),
+        h('button', { class: 'lap-btn sm', disabled: !n, onclick: () => setRule(false) }, 'ausschalten'),
+        h('span', { class: 'muted' }, 'z. B. eine Regel „nur von Hand“ wie Moorwache allen ausgewählten Wachen geben'))));
+    const all = h('input', { type: 'checkbox', title: 'alle gezeigten auswählen', checked: list.length > 0 && list.every((p) => SEL.has(p.b.id)),
+      onchange: (e) => { list.forEach((p) => (e.target.checked ? SEL.add(p.b.id) : SEL.delete(p.b.id))); render(true); } });
+    const tb = h('tbody');
+    list.slice(0, 1500).forEach((p, idx) => {
+      const ex = S.st[p.b.id] || {};
+      const isOpen = openRow === p.b.id;
+      const cb = h('input', { type: 'checkbox', checked: SEL.has(p.b.id), onclick: (e) => {
+        e.stopPropagation();
+        // Umschalt-Klick: Bereich auswählen
+        if (e.shiftKey && lastSel != null && lastSel < list.length) { const [a, c] = [Math.min(lastSel, idx), Math.max(lastSel, idx)]; for (let i = a; i <= c; i++) { if (e.target.checked) SEL.add(list[i].b.id); else SEL.delete(list[i].b.id); } }
+        else if (e.target.checked) SEL.add(p.b.id); else SEL.delete(p.b.id);
+        lastSel = idx; render(true);
+      } });
+      const quick = (mode, label, title) => h('button', { class: 'lap-btn sm' + ((ex.mode || (S.st[p.b.id] ? 'auto' : '')) === mode ? ' primary' : ''), title,
+        onclick: (e) => { e.stopPropagation(); setEx(p.b.id, mode === 'own' ? { mode, text: ex.mode === 'own' && ex.text ? ex.text : currentText(p.b) } : { mode }); rerender(); } }, label);
+      tb.append(h('tr', { class: 'row' + (isOpen ? ' open' : ''), onclick: () => { openRow = isOpen ? null : p.b.id; render(true); } },
+        h('td', { onclick: (e) => e.stopPropagation() }, cb),
+        h('td', null, link(p.b)),
+        h('td', { class: 'r muted' }, nr[p.b.id] ?? '–'),
+        h('td', { class: 'muted' }, typeName(p.b.building_type)),
+        capCell(p),
+        h('td', null, p.soll.mode === 'own' ? h('span', { class: 'lap-chip rule' }, 'eigenes Soll') : p.soll.mode === 'skip' ? h('span', { class: 'lap-chip rule' }, 'nicht planen')
+          : p.soll.rules.length ? p.soll.rules.map((r) => h('span', { class: 'lap-chip rule' }, r.name)) : h('span', { class: 'muted' }, 'keine Regel')),
+        h('td', { class: 'muted' }, [ex.text && ex.mode !== 'own' ? 'Ergänzung: ' + ex.text : '', ex.note].filter(Boolean).join(' · ').slice(0, 80)),
+        h('td', { style: { whiteSpace: 'nowrap' } }, quick('skip', 'Nicht planen', 'Wache passt nicht ins Schema'), ' ', quick('own', 'Ist als Soll', 'Heutigen Stand als Soll übernehmen'), ' ',
+          S.st[p.b.id] ? h('button', { class: 'lap-btn sm danger', title: 'Ausnahme löschen', onclick: (e) => { e.stopPropagation(); delete S.st[p.b.id]; save(); rerender(); } }, '×') : null)));
+      if (isOpen) tb.append(h('tr', { class: 'det' }, h('td', { colspan: 8 }, detail(p))));
+    });
+    body.append(h('p', { class: 'lap-help muted' }, list.length + ' Wachen. Zeile anklicken = Details und Regeln einzeln an/aus. Umschalt-Klick auf ein Häkchen wählt einen Bereich.',
+      list.length > 1500 ? ' Es werden nur die ersten 1500 gezeigt, bitte filtern.' : ''));
+    body.append(h('table', { class: 'lap-tbl' }, h('thead', null, h('tr', null, h('th', null, all), h('th', null, 'Wache'), h('th', { class: 'r' }, 'Nr.'), h('th', null, 'Typ'), h('th', { class: 'r' }, 'Fahrzeuge / Plätze'), h('th', null, 'Regeln'), h('th', null, 'Ergänzung / Notiz'), h('th', null, 'Schnell'))), tb));
   }
 
   /* ---------- Reiter: Verteilung ---------- */
@@ -836,6 +1074,7 @@
     p.bad.forEach((x) => chips.push(h('span', { class: 'lap-chip bad', title: 'Nicht erkannt. Tippfehler? Sonst unter Einstellungen einen Kurznamen anlegen.' }, x)));
     return h('div', { class: 'lap-help' }, chips.length ? chips : h('span', { class: 'muted' }, 'leer'));
   }
+  const OPEN_TYPES = new Set();   // Regeln, deren Typ-Auswahl aufgeklappt bleibt
   function ruleCard(r, i) {
     const upd = (patch, redraw) => { Object.assign(r, patch); save(); invalidate(); if (redraw) render(true); else { const c = document.getElementById('lap-rc-' + r.id); if (c) c.replaceWith(ruleCard(r, i)); } };
     const name = h('input', { type: 'text', class: 'name', value: r.name });
@@ -866,7 +1105,7 @@
       const b = (BUILDINGS || []).find((x) => String(x.id) === e.target.value);
       if (b) { items.value = currentText(b); upd({ items: items.value }); }
     } }, h('option', { value: '' }, 'Inhalt aus Wache übernehmen …'),
-    (BUILDINGS || []).filter((b) => r.types.includes(b.building_type)).sort((a, c) => String(a.caption).localeCompare(String(c.caption), 'de')).slice(0, 800)
+    (BUILDINGS || []).filter((b) => ruleFor(r, b)).sort((a, c) => String(a.caption).localeCompare(String(c.caption), 'de')).slice(0, 800)
       .map((b) => h('option', { value: String(b.id) }, b.caption)));
     const count = BUILDINGS ? BUILDINGS.filter((b) => ruleMatches(r, b) && (!S.st[b.id] || (S.st[b.id].mode || 'auto') === 'auto')).length : null;
     return h('div', { class: 'lap-card' + (r.on ? '' : ' off'), id: 'lap-rc-' + r.id },
@@ -878,7 +1117,7 @@
         h('button', { class: 'lap-btn sm', onclick: () => { S.rules.splice(i + 1, 0, newRule(Object.assign({}, r, { id: undefined, name: r.name + ' (Kopie)' }))); save(); rerender(); } }, 'Kopieren'),
         h('button', { class: 'lap-btn sm danger', onclick: () => { if (confirm('Regel „' + r.name + '“ löschen?')) { S.rules.splice(i, 1); save(); rerender(); } } }, 'Löschen')),
       h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Gilt für:'),
-        h('details', null, h('summary', null, shown), h('div', { class: 'lap-types', style: { maxHeight: '140px', marginTop: '4px' } }, typeBoxes))),
+        h('details', { open: OPEN_TYPES.has(r.id), ontoggle: (e) => { if (e.target.open) OPEN_TYPES.add(r.id); else OPEN_TYPES.delete(r.id); } }, h('summary', null, shown), h('div', { class: 'lap-types', style: { maxHeight: '140px', marginTop: '4px' } }, typeBoxes))),
       h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Wann:'), when,
         r.when === 'mod' ? [h('span', null, 'N ='), n, h('span', { class: 'muted' }, 'Rest'), rest, h('span', { class: 'muted' }, '(Nummer ÷ N lässt diesen Rest)')] : null,
         r.when === 'nums' ? nums : null, r.when === 'name' ? txt : null,
@@ -947,9 +1186,12 @@
     re.addEventListener('change', () => { S.numRe = re.value; save(); NUM = null; invalidate(); });
     test();
     const autoLevel = h('input', { type: 'checkbox', checked: S.autoLevel, onchange: (e) => { S.autoLevel = e.target.checked; save(); invalidate(); } });
+    const smallShare = h('input', { type: 'checkbox', checked: S.smallShare, onchange: (e) => { S.smallShare = e.target.checked; save(); invalidate(); } });
     const al = h('textarea', { style: { minHeight: '180px' } }, S.aliases);
     al.addEventListener('change', () => { S.aliases = al.value; save(); invalidate(); });
     const ns = h('textarea', { placeholder: 'z. B. MTW, 1x KdoW' }, S.noSurplus);
+    const lim = h('textarea', { placeholder: 'THW: 2x GKW\nSEG: 6x TeSi-alle\nRettungswache: 1x NEF' }, S.limits);
+    lim.addEventListener('change', () => { S.limits = lim.value; save(); invalidate(); });
     ns.addEventListener('change', () => { S.noSurplus = ns.value; save(); invalidate(); });
     body.append(
       h('fieldset', null, h('legend', null, 'Wachennummer'),
@@ -960,8 +1202,10 @@
         h('div', { class: 'lap-help muted' }, 'Eine Zeile je Name: „Kurzname = Fahrzeugname“. Mit „|“ entsteht eine Gruppe: jedes der Fahrzeuge zählt (z. B. LF-alle = LF 20 | LF 10 | HLF 20). Zeilen mit # sind Kommentare.'),
         al),
       h('fieldset', null, h('legend', null, 'Planung'),
+        h('div', { class: 'lap-help' }, h('label', null, smallShare, 'Kleinwachen nutzen auch die Regeln der normalen Wache (Feuerwache, Rettungswache, Polizeiwache). Aus: Kleinwachen brauchen eigene Regeln.')),
         h('div', { class: 'lap-help' }, h('label', null, autoLevel, 'Fehlende Ausbaustufen aus den Stellplätzen ableiten (ca.: Start-Stellplätze + Stufe + Erweiterungen)')),
-        h('div', { class: 'lap-help muted' }, 'Diese Fahrzeuge nie als überzählig zeigen:'), ns),
+        h('div', { class: 'lap-help muted' }, 'Diese Fahrzeuge nie als überzählig zeigen:'), ns,
+        h('div', { class: 'lap-help muted' }, 'Eigene Höchstzahlen je Wachentyp (zusätzlich zu den reservierten Stellplätzen des Spiels). Eine Zeile je Typ, z. B. „THW: 2x GKW“. Gruppen aus den Kurznamen zählen zusammen, z. B. „SEG: 6x TeSi-alle“ mit „TeSi-alle = GW-TeSi | MTW-TeSi | LKW Technik (Notstrom) | Anh TeSi | Anh NEA 50“.'), lim),
       h('fieldset', null, h('legend', null, 'Darstellung'), h('label', null, 'Farbschema ', theme)),
       h('fieldset', null, h('legend', null, 'Regeln sichern'),
         h('div', { class: 'lap-help muted' }, 'Regeln, Ausnahmen und Kurznamen als Text kopieren oder einfügen (die Sicherung der Skriptzentrale enthält sie ebenfalls).'),
@@ -986,14 +1230,14 @@
 
   function exportCsv() {
     const q = (s) => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
-    const lines = [['Wache', 'ID', 'Nr', 'Typ', 'Fehlende Fahrzeuge', 'Fehlende Erweiterungen', 'Stufe Ist', 'Stufe Soll', 'Überzählig', 'Kosten Fahrzeuge', 'Kosten Erweiterungen', 'Kosten Stufen', 'Kosten gesamt'].map(q).join(';')];
+    const lines = [['Wache', 'ID', 'Nr', 'Typ', 'Fehlende Fahrzeuge', 'Fehlende Erweiterungen', 'Stufe Ist', 'Stufe Soll', 'Überzählig', 'Fahrzeuge', 'Stellplätze jetzt', 'Stellplätze max.', 'Kosten Fahrzeuge', 'Kosten Erweiterungen', 'Kosten Stufen', 'Kosten gesamt'].map(q).join(';')];
     const nr = numbers();
     filtered().filter((p) => hasSoll(p.soll)).forEach((p) => {
       lines.push([p.b.caption, p.b.id, nr[p.b.id] ?? '', typeName(p.b.building_type),
         Object.entries(p.missVeh).map(([k, n]) => n + 'x ' + keyName(k)).join(', '),
         Object.entries(p.missExt).map(([k, n]) => n + 'x ' + extName(k, p.b.building_type)).join(', '),
         p.level, p.missLevel ?? '', Object.entries(p.surplus).map(([id, l]) => l.length + 'x ' + vehName(id)).join(', '),
-        p.costVeh, p.costExt, p.costLevel, p.cost].map(q).join(';'));
+        p.nVeh, p.capNow ?? '', p.capMax ?? '', p.costVeh, p.costExt, p.costLevel, p.cost].map(q).join(';'));
     });
     const url = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const a = h('a', { href: url, download: 'lss-ausbau-' + new Date().toISOString().slice(0, 10) + '.csv', style: { display: 'none' } });

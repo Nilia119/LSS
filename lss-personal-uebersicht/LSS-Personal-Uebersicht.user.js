@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Personal-Übersicht
 // @namespace    lss-personal-uebersicht
-// @version      0.12.0
+// @version      0.12.1
 // @description  Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.12.0';
+  const VERSION = '0.12.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -179,6 +179,7 @@
   const typeName = (t) => BTYPES[t] || ('Gebäudetyp ' + t);
   // Kleinwache -> normale Wache (für gemeinsame Sollwerte)
   const SMALL = { 18: 0, 19: 6, 20: 2 };
+  const SMALL_OF = { 0: 18, 2: 20, 6: 19 };
   const tKey = (t) => (S.smallShare && SMALL[t] != null ? SMALL[t] : t);
   const tKeyName = (k) => typeName(k) + (S.smallShare && Object.values(SMALL).includes(Number(k)) ? ' (inkl. Kleinwachen)' : '');
 
@@ -203,7 +204,8 @@
       })
       .catch((e) => { vehiclesOk = false; console.warn('[Personal-Übersicht] /api/vehicles:', e); });
     buildingsLoading = lssJson('/api/buildings', { force })
-      .then((list) => vehicles.then(() => { BUILDINGS = Array.isArray(list) ? list.slice() : []; BUILDINGS.at = Date.now(); return BUILDINGS; }))
+      .then((list) => vehicles.then(() => { // Kleinwachen meldet die API als Typ 0/2/6 mit small_building: hier als 18/20/19 führen (Kopien, Datenbasis nicht verändern)
+        BUILDINGS = (Array.isArray(list) ? list : []).map((b) => (b.small_building && SMALL_OF[b.building_type] != null ? Object.assign({}, b, { building_type: SMALL_OF[b.building_type] }) : b)); BUILDINGS.at = Date.now(); return BUILDINGS; }))
       .finally(() => { buildingsLoading = null; });
     return buildingsLoading;
   }
@@ -1015,14 +1017,16 @@
         num('parallel', 1, 10, 'Abfragen gleichzeitig', 'Mehr ist schneller, belastet das Spiel aber stärker. 2 bis 4 sind gute Werte.'),
         (() => { const cb = h('input', { type: 'checkbox', checked: S.autoAdapt, onchange: () => { S.autoAdapt = cb.checked; saveSettings(); render(); } });
           return h('div', { class: 'row' }, h('label', null, cb, 'Takt an die Wachenzahl anpassen'),
-            h('span', { class: 'muted' }, 'Jede Wache wird einmal innerhalb der unten eingestellten Stunden (veraltet ab) aktualisiert, gleichmäßig verteilt. Neue Wachen erhöhen den Takt von selbst.')); })(),
+            h('span', { class: 'muted' }, 'Jede Wache wird einmal innerhalb der unten eingestellten Stunden (veraltet ab) aktualisiert, gleichmäßig verteilt. Neue Wachen erhöhen den Takt von selbst. Sind Wachen veraltet (z. B. nach einer Nacht ohne Spiel), läuft es schneller, bis sie aufgeholt sind, höchstens dreifach.')); })(),
         S.autoAdapt ? null : num('autoPerHour', 0, 3600, 'Wachen pro Stunde automatisch aktualisieren', '0 = aus, 60 = jede Minute eine Wache. Läuft, solange das Spiel offen ist; vorgemerkte zuerst, dann die am längsten nicht geprüfte.'),
         (() => {
           const n = staffBuildings().length, a = autoRate();
           if (!a || !n) return null;
           const hrs = n / a;
           return h('p', { class: 'muted' }, 'Ein kompletter Durchlauf über ' + n + ' Wachen dauert bei ' + a + '/h etwa ' + (hrs < 1 ? Math.round(hrs * 60) + ' Minuten' : hrs.toFixed(1).replace('.', ',') + ' Stunden') + '. ' +
-            'Ist das Spiel aus (z. B. nachts), passiert nichts; beim nächsten Öffnen geht es ohne Nachholen im selben Takt weiter, die ältesten Wachen zuerst. ' +
+            (S.autoAdapt
+              ? 'Ist das Spiel aus (z. B. nachts), passiert nichts; beim nächsten Öffnen werden veraltete Wachen schneller aufgeholt (höchstens dreifacher Takt), die ältesten zuerst. '
+              : 'Ist das Spiel aus (z. B. nachts), passiert nichts; beim nächsten Öffnen geht es ohne Nachholen im selben Takt weiter, die ältesten Wachen zuerst. ') +
             (hrs > 24 ? 'Tipp: Bei so vielen Wachen lohnt „Fehlende/veraltete laden“ von Hand oder ein höherer Wert.' : ''));
         })(),
         num('pauseMs', 0, 5000, 'ms Pause nach jeder Abfrage'),
@@ -1125,8 +1129,15 @@
   // Wachen pro Stunde: fest eingestellt, oder an die Wachenzahl angepasst (jede Wache einmal in maxAgeH Stunden)
   function autoRate() {
     if (!S.autoAdapt) return Math.max(0, Math.min(3600, S.autoPerHour || 0));
-    const n = staffBuildings().length;
-    return n ? Math.max(1, Math.min(3600, Math.ceil(n / Math.max(1, S.maxAgeH)))) : 0;
+    const list = staffBuildings(), n = list.length;
+    if (!n) return 0;
+    const hrs = Math.max(1, S.maxAgeH);
+    const base = Math.max(1, Math.ceil(n / hrs));
+    // Nachholen: Wachen, die älter als „veraltet ab“ sind (z. B. weil das Spiel nachts zu war),
+    // werden in etwa 2 Stunden aufgeholt, aber höchstens mit dem dreifachen Grundtakt.
+    const limit = Date.now() - hrs * 3600e3;
+    const overdue = list.filter((b) => ((DATA[b.id] || {}).t || 0) < limit).length;
+    return Math.min(3600, base * 3, Math.max(base, Math.ceil(overdue / 2)));
   }
   let autoLast = 0;
   // Reihenfolge: erst vorgemerkte Wachen, dann die am längsten nicht geprüften
