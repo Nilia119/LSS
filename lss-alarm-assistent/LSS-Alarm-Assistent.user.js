@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.5.2
+// @version      1.5.3
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.5.2';
+  const VERSION = '1.5.3';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -175,8 +175,13 @@
     const force = aaosLoaded;
     aaosLoaded = true;
     let list = [];
+    // AAO-Knöpfe im Einsatzfenster sind der aktuelle Stand des Spiels
+    const domIds = aaoButtons().map((b) => b.id.slice(4));
     try {
-      const data = await lssJson('/api/v1/aaos', { force });
+      let data = await lssJson('/api/v1/aaos', { force });
+      // Neuer AAO-Eintrag, den der Zwischenspeicher noch nicht kennt: sofort neu vom Spiel holen
+      const known = new Set((Array.isArray(data) ? data : []).map((a) => String(a.id)));
+      if (!force && domIds.some((id) => !known.has(id))) data = await lssJson('/api/v1/aaos', { force: true });
       {
         list = (Array.isArray(data) ? data : []).map((a) => {
           const entries = {};
@@ -195,6 +200,8 @@
         }).filter((a) => !a.empty);
       }
     } catch (e) { /* Fallback unten */ }
+    // Gelöschte AAO-Einträge: im Einsatzfenster nur nehmen, was es dort als Knopf gibt
+    if (list.length && domIds.length) { const dom = new Set(domIds); list = list.filter((a) => dom.has(a.id)); }
     if (!list.length) list = aaosFromDom();
     list.sort((a, b) => a.caption.localeCompare(b.caption, 'de'));
     AAOS = list;
@@ -556,7 +563,17 @@
   // Benötigte Fahrzeuge -> Schritte (Regeln „schnellstes Fahrzeug“, Gruppen-Knöpfe, Einzel-AAO, Wasser)
   function addNeedSteps(plan, need, water, aaos) {
     const fast = parseFastest(S.fastest);
-    need.forEach((r) => {
+    // Fahrzeugklassen, die die gewählten AAO schon mitbringen (z. B. „ZBoot“ = Boot + TKW/GW-Taucher)
+    const supply = {};
+    const addSupply = (aao, clicks) => Object.entries(aao.entries || {}).forEach(([k, v]) => {
+      if (Number(v) > 0 && !NON_VEHICLE_KEYS.test(k)) supply[k] = (supply[k] || 0) + Number(v) * clicks;
+    });
+    const covered = (label) => (CLASS_MAP[label] || []).reduce((n, k) => Math.max(n, supply[k] || 0), 0);
+    // Gruppen-AAO zuerst einplanen, damit ihre Mitfahrer bei den übrigen Anforderungen angerechnet werden
+    const mapped = need.map((r, i) => ({ r, i, m: fast[r.label] || Object.entries(fast).find(([k]) => norm(k) === norm(r.label)) ? null : resolveMapping(r.label, aaos, r.n) }));
+    const isGroup = (x) => x.m && !x.m.aao.single && Object.keys(x.m.aao.entries || {}).length > 1;
+    mapped.sort((a, b) => (isGroup(b) - isGroup(a)) || (a.i - b.i));
+    mapped.forEach(({ r, m: pre }) => {
       if (S.noRd && RD_LABELS.test(r.label)) { plan.skipped.push(r.n + '× ' + r.label + ' (Rettungsdienst)'); return; }
       const rule = fast[r.label] || Object.entries(fast).find(([k]) => norm(k) === norm(r.label));
       if (rule) {
@@ -564,12 +581,20 @@
         plan.steps.push({ kind: 'fastest', n: r.n, opts, clicks: r.n, aao: { id: 'fast:' + r.label, caption: 'schnellstes ' + opts.map((o) => LSS_TYPES[o.type]).join('/') }, label: r.n + '× ' + r.label, how: 'Regel' });
         return;
       }
-      const m = resolveMapping(r.label, aaos, r.n);
+      const m = pre;
       if (!m) { plan.unmapped.push(r.n + '× ' + r.label); return; }
-      const clicks = Math.ceil(r.n / m.per);
       const ex = plan.steps.find((s) => s.aao.id === m.aao.id);
-      if (ex) { ex.clicks = Math.max(ex.clicks, clicks); ex.label += ', ' + r.label; } // gleiche AAO für mehrere Anforderungen: nicht doppelt
-      else plan.steps.push({ aao: m.aao, clicks, label: r.n + '× ' + r.label, how: m.how });
+      if (ex) { // gleiche AAO für mehrere Anforderungen: nicht doppelt
+        const more = Math.ceil(r.n / m.per) - ex.clicks;
+        if (more > 0) { ex.clicks += more; addSupply(m.aao, more); }
+        ex.label += ', ' + r.label;
+        return;
+      }
+      const have = covered(r.label);
+      if (have >= r.n) { plan.skipped.push(r.n + '× ' + r.label + ' (kommt schon mit einer anderen AAO mit)'); return; }
+      const clicks = Math.ceil((r.n - have) / m.per);
+      plan.steps.push({ aao: m.aao, clicks, label: (r.n - have) + '× ' + r.label + (have ? ' (' + have + ' kommen schon mit)' : ''), how: m.how });
+      addSupply(m.aao, clicks);
     });
     if (water > 0) {
       const w = resolveWater(water, aaos);
@@ -920,6 +945,7 @@
   async function renderMap(body) {
     body.append(h('p', { class: 'muted' }, 'Lade deine AAO …'));
     AAOS = null;
+    aaosLoaded = true;   // Zuordnungs-Seite: immer frisch vom Spiel
     const aaos = await loadAaos();
     body.innerHTML = '';
     if (!aaos.length) { body.append(h('p', null, 'Keine AAO gefunden. Bist du eingeloggt?')); return; }
