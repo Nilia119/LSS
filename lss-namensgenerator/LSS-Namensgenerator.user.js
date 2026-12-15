@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Namensgenerator
 // @namespace    lss-namensgenerator
-// @version      1.6.0
+// @version      1.6.1
 // @description  Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -1351,7 +1351,8 @@ DLK 23/12 = DLK
       if (div) div.before(item()); else menu.prepend(item());
       return;
     }
-    if (!document.getElementById('lng-float')) {
+    // Schwebender Ersatzknopf nur auf der Hauptseite, nie über Spielseiten (z. B. Ausbilden)
+    if (!document.getElementById('lng-float') && window.top === window && (location.pathname === '/' || location.pathname === '')) {
       document.body.append(h('button', { id: 'lng-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '8px', zIndex: 9999 },
         onclick: () => openUI() }, 'Namensgenerator'));
     }

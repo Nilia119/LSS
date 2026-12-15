@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612141227
+// @version      1.0.0.202612150815
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-14T12:27:31.148Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-15T08:15:13.200Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612141227';
+  const VERSION = '1.0.0.202612150815';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -26,8 +26,8 @@
    */
 
   const MODULES = [
-    /* ===== Modul: Namensgenerator 1.6.0 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.6.0","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
+    /* ===== Modul: Namensgenerator 1.6.1 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.6.1","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -1370,7 +1370,8 @@ DLK 23/12 = DLK
       if (div) div.before(item()); else menu.prepend(item());
       return;
     }
-    if (!document.getElementById('lng-float')) {
+    // Schwebender Ersatzknopf nur auf der Hauptseite, nie über Spielseiten (z. B. Ausbilden)
+    if (!document.getElementById('lng-float') && window.top === window && (location.pathname === '/' || location.pathname === '')) {
       document.body.append(h('button', { id: 'lng-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '8px', zIndex: 9999 },
         onclick: () => openUI() }, 'Namensgenerator'));
     }
@@ -1381,8 +1382,8 @@ DLK 23/12 = DLK
   window.__lssNamensgenerator = { computeVorschlag, computeNames, parseOrte, parseCaption, getSettings: () => S, loadSettings, DEFAULT_ROWS, LSS_TYPES, setSettings: (s) => { S = s; } };
 })();
     } }),
-    /* ===== Modul: Wachen-Namensgenerator 1.1.0 (lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.1.0","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
+    /* ===== Modul: Wachen-Namensgenerator 1.1.1 (lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.1.1","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -1899,7 +1900,8 @@ DLK 23/12 = DLK
     const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
     const menu = logout && logout.closest('.dropdown-menu');
     if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
-    if (!document.getElementById('lwn-float')) {
+    // Schwebender Ersatzknopf nur auf der Hauptseite, nie über Spielseiten (z. B. Ausbilden)
+    if (!document.getElementById('lwn-float') && window.top === window && (location.pathname === '/' || location.pathname === '')) {
       document.body.append(h('button', { id: 'lwn-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '34px', zIndex: 9999 }, onclick: () => openUI() }, 'Wachen-Namen'));
     }
   }
@@ -1925,11 +1927,11 @@ DLK 23/12 = DLK
   window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
 })();
     } }),
-    /* ===== Modul: Alarm-Assistent 1.5.1 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
-    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.5.1","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
+    /* ===== Modul: Alarm-Assistent 1.5.2 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
+    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.5.2","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '1.5.1';
+  const VERSION = '1.5.2';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -2415,6 +2417,22 @@ DLK 23/12 = DLK
     const plan = { source: '', steps: [], unmapped: [], skipped: [], note: '' };
     const byId = (id) => aaos.find((a) => a.id === String(id)) || { id: String(id), caption: 'AAO ' + id, per: 1 };
 
+    // 0) Laufender Einsatz (Fahrzeuge schon unterwegs oder vor Ort): nur nachalarmieren, was laut Spiel noch fehlt.
+    //    Gemerkte Zuordnung und AAO mit Einsatznamen würden sonst die ganze Vorlage noch einmal auswählen.
+    if (vehiclesAlreadyAssigned() > 0) {
+      let reqs = null;
+      try { reqs = await loadRequirements(info); } catch (e) { reqs = { req: [], water: 0 }; }
+      const miss = S.useMissing ? parseMissing(reqs.req.map((r) => r.label)) : null;
+      if (!miss || (!miss.list.length && !miss.water)) {
+        plan.note = 'Es sind schon Fahrzeuge unterwegs oder vor Ort, und das Spiel meldet keine fehlenden Fahrzeuge. Nichts vorgewählt.';
+        return plan;
+      }
+      plan.source = 'nachalarmieren: fehlende Fahrzeuge laut Einsatz';
+      if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
+      addNeedSteps(plan, miss.list, miss.water, aaos);
+      return plan;
+    }
+
     // 1) Gemerkte Zuordnung für diese Einsatzart
     const learned = S.learned[info.key] || S.learned[info.id];
     if (learned && learned.picks && Object.keys(learned.picks).length) {
@@ -2441,15 +2459,9 @@ DLK 23/12 = DLK
       else if (same) { plan.source = 'AAO „' + same.caption + '“ (gleicher Name wie der Einsatz)'; plan.steps.push({ aao: same, clicks: 1, label: name }); return plan; }
     }
 
-    // 3) Aus den Anforderungen (bei laufendem Einsatz: aus „Fehlende Fahrzeuge“)
+    // 3) Aus den Anforderungen der Einsatzart (neuer Einsatz, noch kein Fahrzeug unterwegs)
     let need = null; let water = 0;
-    if (vehiclesAlreadyAssigned() > 0) {
-      const miss = S.useMissing ? parseMissing(reqs.req.map((r) => r.label)) : null;
-      if (!miss) { plan.note = 'Es sind schon Fahrzeuge unterwegs oder vor Ort, und das Spiel meldet keine fehlenden Fahrzeuge. Nichts vorgewählt.'; return plan; }
-      plan.source = 'fehlende Fahrzeuge laut Einsatz';
-      need = miss.list; water = miss.water;
-      if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
-    } else {
+    {
       plan.source = 'Anforderungen der Einsatzart';
       need = []; water = reqs.water || 0;
       reqs.req.forEach((r) => {
@@ -2498,6 +2510,11 @@ DLK 23/12 = DLK
       plan.source = 'fehlende Fahrzeuge laut Einsatzfenster';
       need = miss.list; water = miss.water;
       if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
+    } else if (vehiclesAlreadyAssigned() > 0) {
+      // Laufender Einsatz ohne Fehl-Meldung: nichts doppelt schicken
+      plan.source = 'fehlende Fahrzeuge laut Einsatzfenster';
+      plan.note = 'Es sind schon Fahrzeuge unterwegs oder vor Ort, und das Spiel meldet keine fehlenden Fahrzeuge. Nichts vorgewählt.';
+      return plan;
     } else {
       plan.source = 'Anforderungen der Einsatzart (das Spiel meldet keine fehlenden Fahrzeuge)';
       need = []; water = reqs.water || 0;
@@ -3772,11 +3789,11 @@ DLK 23/12 = DLK
   }
 })();
     } }),
-    /* ===== Modul: Personal-Übersicht 0.12.1 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
-    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.12.1","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
+    /* ===== Modul: Personal-Übersicht 0.12.2 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
+    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.12.2","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.12.1';
+  const VERSION = '0.12.2';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -4852,7 +4869,8 @@ DLK 23/12 = DLK
     const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
     const menu = logout && logout.closest('.dropdown-menu');
     if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
-    if (!document.getElementById('lpu-float')) {
+    // Schwebender Ersatzknopf nur auf der Hauptseite, nie über Spielseiten (z. B. Ausbilden)
+    if (!document.getElementById('lpu-float') && window.top === window && (location.pathname === '/' || location.pathname === '')) {
       document.body.append(h('button', { id: 'lpu-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '33px', zIndex: 9999 }, onclick: () => openUI() }, 'Personal-Übersicht'));
     }
   }
@@ -4952,11 +4970,11 @@ DLK 23/12 = DLK
   window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
 })();
     } }),
-    /* ===== Modul: Ausbau-Planer 0.5.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
-    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.5.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
+    /* ===== Modul: Ausbau-Planer 0.5.1 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.5.1","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.5.0';
+  const VERSION = '0.5.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -6207,7 +6225,7 @@ DLK 23/12 = DLK
     if (document.getElementById('lap-nav')) return;
     const item = () => h('li', { id: 'lap-nav', role: 'presentation' },
       h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
-        h('span', { class: 'glyphicon glyphicon-wrench', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        h('span', { class: 'glyphicon glyphicon-stats', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
         'Ausbau-Planer'));
     const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
     const anchor = document.getElementById('lpu-nav') || document.getElementById('lsz-nav') || (links.find((a) => /Erweiterungs-Manager/i.test(a.textContent)) || {}).parentElement;
@@ -6216,7 +6234,8 @@ DLK 23/12 = DLK
     const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
     const menu = logout && logout.closest('.dropdown-menu');
     if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
-    if (!document.getElementById('lap-float')) {
+    // Schwebender Ersatzknopf nur auf der Hauptseite, nie über Spielseiten (z. B. Ausbilden)
+    if (!document.getElementById('lap-float') && window.top === window && (location.pathname === '/' || location.pathname === '')) {
       document.body.append(h('button', { id: 'lap-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '58px', zIndex: 9999 }, onclick: () => openUI() }, 'Ausbau-Planer'));
     }
   }

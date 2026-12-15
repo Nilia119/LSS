@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.5.0
+// @version      0.5.1
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.5.0';
+  const VERSION = '0.5.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -1262,7 +1262,7 @@
     if (document.getElementById('lap-nav')) return;
     const item = () => h('li', { id: 'lap-nav', role: 'presentation' },
       h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
-        h('span', { class: 'glyphicon glyphicon-wrench', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        h('span', { class: 'glyphicon glyphicon-stats', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
         'Ausbau-Planer'));
     const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
     const anchor = document.getElementById('lpu-nav') || document.getElementById('lsz-nav') || (links.find((a) => /Erweiterungs-Manager/i.test(a.textContent)) || {}).parentElement;
@@ -1271,7 +1271,8 @@
     const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
     const menu = logout && logout.closest('.dropdown-menu');
     if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
-    if (!document.getElementById('lap-float')) {
+    // Schwebender Ersatzknopf nur auf der Hauptseite, nie über Spielseiten (z. B. Ausbilden)
+    if (!document.getElementById('lap-float') && window.top === window && (location.pathname === '/' || location.pathname === '')) {
       document.body.append(h('button', { id: 'lap-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '58px', zIndex: 9999 }, onclick: () => openUI() }, 'Ausbau-Planer'));
     }
   }

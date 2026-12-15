@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Wachen-Namensgenerator
 // @namespace    lss-wachen-namensgenerator
-// @version      1.1.0
+// @version      1.1.1
 // @description  Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -525,7 +525,8 @@
     const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
     const menu = logout && logout.closest('.dropdown-menu');
     if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
-    if (!document.getElementById('lwn-float')) {
+    // Schwebender Ersatzknopf nur auf der Hauptseite, nie über Spielseiten (z. B. Ausbilden)
+    if (!document.getElementById('lwn-float') && window.top === window && (location.pathname === '/' || location.pathname === '')) {
       document.body.append(h('button', { id: 'lwn-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '34px', zIndex: 9999 }, onclick: () => openUI() }, 'Wachen-Namen'));
     }
   }

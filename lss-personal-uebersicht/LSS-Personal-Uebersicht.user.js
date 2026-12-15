@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Personal-Übersicht
 // @namespace    lss-personal-uebersicht
-// @version      0.12.1
+// @version      0.12.2
 // @description  Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.12.1';
+  const VERSION = '0.12.2';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -1087,7 +1087,8 @@
     const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
     const menu = logout && logout.closest('.dropdown-menu');
     if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
-    if (!document.getElementById('lpu-float')) {
+    // Schwebender Ersatzknopf nur auf der Hauptseite, nie über Spielseiten (z. B. Ausbilden)
+    if (!document.getElementById('lpu-float') && window.top === window && (location.pathname === '/' || location.pathname === '')) {
       document.body.append(h('button', { id: 'lpu-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '33px', zIndex: 9999 }, onclick: () => openUI() }, 'Personal-Übersicht'));
     }
   }

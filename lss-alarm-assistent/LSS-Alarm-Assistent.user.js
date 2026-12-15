@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.5.1
+// @version      1.5.2
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.5.1';
+  const VERSION = '1.5.2';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -497,6 +497,22 @@
     const plan = { source: '', steps: [], unmapped: [], skipped: [], note: '' };
     const byId = (id) => aaos.find((a) => a.id === String(id)) || { id: String(id), caption: 'AAO ' + id, per: 1 };
 
+    // 0) Laufender Einsatz (Fahrzeuge schon unterwegs oder vor Ort): nur nachalarmieren, was laut Spiel noch fehlt.
+    //    Gemerkte Zuordnung und AAO mit Einsatznamen würden sonst die ganze Vorlage noch einmal auswählen.
+    if (vehiclesAlreadyAssigned() > 0) {
+      let reqs = null;
+      try { reqs = await loadRequirements(info); } catch (e) { reqs = { req: [], water: 0 }; }
+      const miss = S.useMissing ? parseMissing(reqs.req.map((r) => r.label)) : null;
+      if (!miss || (!miss.list.length && !miss.water)) {
+        plan.note = 'Es sind schon Fahrzeuge unterwegs oder vor Ort, und das Spiel meldet keine fehlenden Fahrzeuge. Nichts vorgewählt.';
+        return plan;
+      }
+      plan.source = 'nachalarmieren: fehlende Fahrzeuge laut Einsatz';
+      if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
+      addNeedSteps(plan, miss.list, miss.water, aaos);
+      return plan;
+    }
+
     // 1) Gemerkte Zuordnung für diese Einsatzart
     const learned = S.learned[info.key] || S.learned[info.id];
     if (learned && learned.picks && Object.keys(learned.picks).length) {
@@ -523,15 +539,9 @@
       else if (same) { plan.source = 'AAO „' + same.caption + '“ (gleicher Name wie der Einsatz)'; plan.steps.push({ aao: same, clicks: 1, label: name }); return plan; }
     }
 
-    // 3) Aus den Anforderungen (bei laufendem Einsatz: aus „Fehlende Fahrzeuge“)
+    // 3) Aus den Anforderungen der Einsatzart (neuer Einsatz, noch kein Fahrzeug unterwegs)
     let need = null; let water = 0;
-    if (vehiclesAlreadyAssigned() > 0) {
-      const miss = S.useMissing ? parseMissing(reqs.req.map((r) => r.label)) : null;
-      if (!miss) { plan.note = 'Es sind schon Fahrzeuge unterwegs oder vor Ort, und das Spiel meldet keine fehlenden Fahrzeuge. Nichts vorgewählt.'; return plan; }
-      plan.source = 'fehlende Fahrzeuge laut Einsatz';
-      need = miss.list; water = miss.water;
-      if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
-    } else {
+    {
       plan.source = 'Anforderungen der Einsatzart';
       need = []; water = reqs.water || 0;
       reqs.req.forEach((r) => {
@@ -580,6 +590,11 @@
       plan.source = 'fehlende Fahrzeuge laut Einsatzfenster';
       need = miss.list; water = miss.water;
       if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
+    } else if (vehiclesAlreadyAssigned() > 0) {
+      // Laufender Einsatz ohne Fehl-Meldung: nichts doppelt schicken
+      plan.source = 'fehlende Fahrzeuge laut Einsatzfenster';
+      plan.note = 'Es sind schon Fahrzeuge unterwegs oder vor Ort, und das Spiel meldet keine fehlenden Fahrzeuge. Nichts vorgewählt.';
+      return plan;
     } else {
       plan.source = 'Anforderungen der Einsatzart (das Spiel meldet keine fehlenden Fahrzeuge)';
       need = []; water = reqs.water || 0;
