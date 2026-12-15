@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.5.5
+// @version      1.6.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.5.5';
+  const VERSION = '1.6.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -130,6 +130,10 @@
   };
   // Vorgabe: „schnellstes Fahrzeug“-Regeln. Typ (AAO) = wenn dieser Typ am schnellsten ist, stattdessen diese AAO klicken
   const DEFAULT_FASTEST = 'Rüstwagen: RW, HLF 20, HLF 10, GKW (G+Tz+N+OV)';
+  // Vorgabe: welche Fahrzeugtypen eine Anforderung erfüllen (nach der Liste von jxn_30 im LSS-Forum,
+  // „Welche Fahrzeuge ersetzen welche Fahrzeuge?“, plus FuStW (AP) als FuStW). Damit wird z. B. bei
+  // 4 FuStW + 1 FuStW (DGL) der DGL auf die FuStW angerechnet: 3 FuStW + 1 DGL.
+  const DEFAULT_REPLACE = "Löschfahrzeuge: LF 20, LF 10, TLF 2000, TLF 3000, TLF 8/8, TLF 8/18, TLF 16/24-Tr, TLF 16/25, TLF 16/45, TLF 20/40, TLF 20/40-SL, TLF 16, HLF 20, TSF-W, LF 8/6, LF 20/16, LF 10/6, TLF 4000, KLF, MLF, LF 16-TS, HLF 10, LF-L, AB-Lösch, GTLF, HLF Schiene, TLF 3000 W, TLF 5000 W, GTLF 10000 W, PTLF 4000, SLF\nFeuerlöschpumpen (z. B. LF): LF 20, LF 10, TLF 2000, TLF 3000, TLF 8/8, TLF 8/18, TLF 16/24-Tr, TLF 16/25, TLF 16/45, TLF 20/40, TLF 20/40-SL, TLF 16, HLF 20, TSF-W, LF 8/6, LF 20/16, LF 10/6, TLF 4000, KLF, MLF, LF 16-TS, HLF 10, LF-L, AB-Lösch, GTLF, HLF Schiene, TLF 3000 W, TLF 5000 W, GTLF 10000 W, Anh SwPu, Anh 7\nLöschfahrzeuge oder Rüstwagen: LF 20, LF 10, TLF 2000, TLF 3000, TLF 8/8, TLF 8/18, TLF 16/24-Tr, TLF 16/25, TLF 16/45, TLF 20/40, TLF 20/40-SL, TLF 16, HLF 20, TSF-W, LF 8/6, LF 20/16, LF 10/6, TLF 4000, KLF, MLF, LF 16-TS, HLF 10, LF-L, AB-Lösch, GTLF, HLF Schiene, TLF 3000 W, TLF 5000 W, GTLF 10000 W, RW, AB-Rüst, RW-Schiene\nLöschfahrzeuge, Rüstwagen oder Gerätewagen Öl: LF 20, LF 10, TLF 2000, TLF 3000, TLF 8/8, TLF 8/18, TLF 16/24-Tr, TLF 16/25, TLF 16/45, TLF 20/40, TLF 20/40-SL, TLF 16, HLF 20, TSF-W, LF 8/6, LF 20/16, LF 10/6, TLF 4000, KLF, MLF, LF 16-TS, HLF 10, LF-L, AB-Lösch, GTLF, HLF Schiene, TLF 3000 W, TLF 5000 W, GTLF 10000 W, RW, AB-Rüst, RW-Schiene, GW-Öl, AB-Öl\nRüstwagen: RW, HLF 20, HLF 10, GKW, AB-Rüst, RW-Schiene, HLF Schiene\nELW 1: ELW 1, ELW 2, AB-Einsatzleitung, ELW Drohne, ELW 2 Drohne\nELW 2: ELW 2, AB-Einsatzleitung, ELW 2 Drohne\nDrehleitern: DLK 23, TM 50\nTeleskopmasten: TM 50\nFunkstreifenwagen: FuStW, FuStW (DGL), FuStW (AP)\nFunkstreifenwagen (Dienstgruppenleitung): FuStW (DGL)\nFuStW (AP): FuStW (AP)\nFunkstreifenwagen oder Polizeimotorräder: FuStW, FuStW (DGL), FuStW (AP), Polizeimotorrad\nFunkstreifenwagen oder Zivilstreifenwagen: FuStW, FuStW (DGL), FuStW (AP), Zivilstreifenwagen\nFunkstreifenwagen oder Zivilstreifenwagen oder Polizeimotorrad: FuStW, FuStW (DGL), FuStW (AP), Zivilstreifenwagen, Polizeimotorrad\nPolizeimotorräder: Polizeimotorrad\nZivilstreifenwagen: Zivilstreifenwagen\nPolizeihubschrauber: Polizeihubschrauber, Polizeihubschrauber mit verbauter Winde\nGW-A: GW-A, AB-Atemschutz\nGW-Öl: GW-Öl, AB-Öl\nGW-Mess: GW-Messtechnik\nGW-Gefahrgut: GW-Gefahrgut, AB-Gefahrgut\nDekon-P: Dekon-P, AB-Dekon-P\nGW-Höhenrettung: GW-Höhenrettung, Anh Höhenrettung (Bergrettung), GW-Höhenrettung (Bergrettung)\nHöhenrettung (Bergrettung): Anh Höhenrettung (Bergrettung), GW-Höhenrettung (Bergrettung)\nFeuerwehrkräne (FwK): FwK, Mobilkran\nMobilkräne: FwK, Mobilkran\nSchlauchwagen (GW-L2 Wasser, SW 1000, SW 2000 oder Ähnliches): GW-L2-Wasser, SW 1000, SW 2000, SW 2000-Tr, SW-Kats, AB-Schlauch, Anh SwPu, Anh 7, Anh Schlauch, GW-Waldbrand, Anh Waldbrand, AB-Waldbrand\nSchmutzwasserpumpen: Anh SwPu, Anh 7\nGW-Waldbrand: GW-Waldbrand, Anh Waldbrand, AB-Waldbrand\nTLF-W: TLF 3000 W, TLF 5000 W, GTLF 10000 W\nGW-Taucher: GW-Taucher, Tauchkraftwagen\nBoote: Anh MzB, Anh SchlB, Anh MzAB, MZB, AB-MZB\nLüfter: GW-Lüfter, Anh Lüfter, AB-Lüfter\nDrohneneinheiten: MTW-Tr UL, MTF Drohne, GW-UAS, ELW Drohne, ELW 2 Drohne\nNEA50: NEA50 (THW), NEA50 (FW), NEA200 (THW), NEA200 (FW), Anh NEA 50, AB-NEA50\nNEA200: NEA200 (THW), NEA200 (FW), AB-NEA200\nBahnrettungsfahrzeuge: RW-Schiene, HLF Schiene, AB-Schiene\nRettungshundestaffeln: Rettungshundefahrzeug, Anh Hund\nGW-Tierrettung: GW-Tierrettung, Anh Tierrettung\nHubschrauber mit Winde: Polizeihubschrauber mit verbauter Winde, RTH Winde\nBergrettungsfahrzeuge: GW-Bergrettung (NEF), GW-Bergrettung, ELW Bergrettung, ATV, GW-Höhenrettung (Bergrettung), RTH Winde\nGW-Bergrettung: GW-Bergrettung (NEF), GW-Bergrettung\nSeenotrettungsboote oder Seenotrettungskreuzer: Seenotrettungskreuzer, Seenotrettungsboot\nSeenotrettungskreuzer: Seenotrettungskreuzer";
 
   /* ------------------------------------------------------------------ *
    * Einstellungen
@@ -146,6 +150,7 @@
     learnHint: true,         // Knopf „Für diese Einsatzart merken“ anzeigen
     noRd: true,              // Rettungsdienst (RTW, NEF, KTW …) nie automatisch vorwählen
     fastest: DEFAULT_FASTEST, // Regeln „schnellstes Fahrzeug aus mehreren Typen“
+    replace: DEFAULT_REPLACE, // welche Fahrzeugtypen welche Anforderung erfüllen (Ersatzfahrzeuge)
     map: {},                 // Anforderung -> { aao: '' (automatisch) | 'none' | AAO-ID, per: 0 (automatisch) | Zahl }
     learned: {},             // Einsatzart-Schlüssel -> { name, picks: { aaoId: Anzahl } }
   };
@@ -421,6 +426,56 @@
     const k = Object.keys(fast).find((x) => norm(x) === norm(label)) || Object.keys(fast).find((x) => similarLabel(x, label));
     return k ? fast[k] : null;
   }
+  /* ---------- Ersatzfahrzeuge: welche Typen erfüllen welche Anforderung ---------- */
+  function parseReplaceLine(line) {
+    line = line.replace(/#.*/, '').trim();
+    if (!line) return null;
+    const m = line.match(/^(.+?)\s*:\s*(.+)$/);
+    if (!m) return { label: '', types: [], problems: ['Kein „:“ gefunden. Format: „Anforderung: Typ, Typ, Typ“'] };
+    const types = []; const problems = [];
+    m[2].split(',').map((x) => x.trim()).filter(Boolean).forEach((name) => {
+      const id = TYPE_BY_NAME[norm(name)];
+      if (id == null) problems.push('Fahrzeugtyp „' + name + '“ unbekannt');
+      else if (!types.includes(id)) types.push(id);
+    });
+    return { label: m[1].trim(), types, problems };
+  }
+  function parseReplace(text) {
+    const out = {};
+    String(text || '').split(/\n/).forEach((line) => { const r = parseReplaceLine(line); if (r && r.label && r.types.length) out[r.label] = r.types; });
+    return out;
+  }
+  function findReplace(rep, label) {
+    if (rep[label]) return rep[label];
+    const k = Object.keys(rep).find((x) => norm(x) === norm(label)) || Object.keys(rep).find((x) => similarLabel(x, label));
+    return k ? rep[k] : null;
+  }
+  // Anforderungen gegeneinander anrechnen: ein Fahrzeug für eine engere Anforderung (z. B. FuStW (DGL))
+  // zählt auch für jede weitere Anforderung, die es ebenfalls erfüllt (z. B. Funkstreifenwagen).
+  // Reihenfolge: engste Anforderung zuerst; jedes eingeplante Fahrzeug wird bei den weiteren mitgezählt.
+  function applyReplacements(need, plan) {
+    const rep = parseReplace(S.replace);
+    const items = need.map((r, i) => ({ r, i, types: findReplace(rep, r.label) }));
+    const withT = items.filter((x) => x.types).sort((a, b) => (a.types.length - b.types.length) || (a.i - b.i));
+    const planned = []; // { types:Set, n, label }
+    const result = new Map();
+    withT.forEach((x) => {
+      const set = new Set(x.types);
+      let have = 0; const from = [];
+      planned.forEach((p) => {
+        if ([...p.types].every((t) => set.has(t))) { have += p.n; from.push(p.n + '× ' + p.label); }
+      });
+      const n = Math.max(0, x.r.n - have);
+      if (have > 0) {
+        if (n === 0) plan.skipped.push(x.r.n + '× ' + x.r.label + ' (abgedeckt durch ' + from.join(', ') + ')');
+        else plan.replaced = (plan.replaced || []).concat(x.r.label + ': ' + x.r.n + ' → ' + n + ' (' + from.join(', ') + ' zählt mit)');
+      }
+      if (n > 0) planned.push({ types: set, n, label: x.r.label });
+      result.set(x.i, n);
+    });
+    return items.map((x) => (result.has(x.i) ? Object.assign({}, x.r, { n: result.get(x.i) }) : x.r)).filter((r) => r.n > 0);
+  }
+
   // Für die Einstellungen: jede Zeile mit Ergebnis oder Problem
   function checkFastest(text, aaos) {
     const labels = KNOWN_LABELS.concat(Object.keys(CLASS_MAP));
@@ -626,6 +681,7 @@
   // Ohne eigene Zuordnung wird hier direkt das schnellste freie Fahrzeug genau dieses Typs angehakt.
   const EXACT_TYPES = { 'Funkstreifenwagen': ['32'] };
   function addNeedSteps(plan, need, water, aaos) {
+    need = applyReplacements(need, plan);
     const fast = Object.assign({}, parseFastest(S.fastest, aaos));
     Object.entries(EXACT_TYPES).forEach(([label, types]) => {
       if (!findRule(fast, label) && !(S.map[label] && S.map[label].aao)) fast[label] = types.map((type) => ({ type, aaoName: '' }));
@@ -639,14 +695,16 @@
     // je Ersatztyp der Fahrzeugtyp selbst und die Klasse einer gleichnamigen Einzel-AAO („GKW“ -> gkw)
     const substKeys = (label) => {
       const rule = findRule(fast, label);
-      if (!rule) return [];
+      const repTypes = findReplace(parseReplace(S.replace), label) || [];
+      if (!rule && !repTypes.length) return [];
       const keys = new Set();
-      rule.forEach((o) => {
-        if (o.type == null) return;
-        keys.add('t:' + o.type);
-        const single = aaos.find((a) => a.single && !/^t:/.test(a.single) && nameKey(a.caption) === norm(LSS_TYPES[o.type]));
+      const addType = (type) => {
+        keys.add('t:' + type);
+        const single = aaos.find((a) => a.single && !/^t:/.test(a.single) && nameKey(a.caption) === norm(LSS_TYPES[type]));
         if (single) keys.add(single.single);
-      });
+      };
+      (rule || []).forEach((o) => { if (o.type != null) addType(o.type); });
+      repTypes.forEach(addType);
       (CLASS_MAP[label] || []).forEach((k) => keys.delete(k));
       return [...keys];
     };
@@ -957,6 +1015,7 @@
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (pl.source || '–')));
       if (pl.steps.length) listEl.append(h('ul', null, pl.steps.map((s) => h('li', null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
       if (pl.unmapped.length) listEl.append(h('div', { class: 'warn' }, 'Ohne AAO-Zuordnung: ' + pl.unmapped.join(', ') + ' (⚙ → Zuordnung)'));
+      if (pl.replaced && pl.replaced.length) listEl.append(h('div', { class: 'muted' }, 'Ersatzfahrzeuge angerechnet: ' + pl.replaced.join('; ')));
       if (pl.skipped.length) listEl.append(h('div', { class: 'muted' }, 'Nicht vorgewählt: ' + pl.skipped.join(', ')));
       if (pl.note) listEl.append(h('div', { class: 'muted' }, pl.note));
     };
@@ -981,6 +1040,7 @@
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
       if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
       if (plan.unmapped.length) listEl.append(h('div', { class: 'warn' }, 'Ohne AAO-Zuordnung: ' + plan.unmapped.join(', ') + ' (⚙ → Zuordnung)'));
+      if (plan.replaced && plan.replaced.length) listEl.append(h('div', { class: 'muted' }, 'Ersatzfahrzeuge angerechnet: ' + plan.replaced.join('; ')));
       if (plan.skipped.length) listEl.append(h('div', { class: 'muted' }, 'Nicht vorgewählt: ' + plan.skipped.join(', ')));
       if (plan.note) listEl.append(h('div', { class: 'muted' }, plan.note));
       runBtn.disabled = !plan.steps.length;
@@ -1123,6 +1183,27 @@
       h('textarea', { rows: 4, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace' }, value: t.fastest, oninput: (e) => { t.fastest = e.target.value; showFastCheck(); } }),
       fastCheck,
       h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.fastest = DEFAULT_FASTEST; e.target.closest('fieldset').querySelector('textarea').value = DEFAULT_FASTEST; showFastCheck(); } }, 'Vorgabe wiederherstellen'))));
+    const repCheck = h('div', { style: { marginTop: '6px', fontSize: '12px' } });
+    function showRepCheck() {
+      repCheck.innerHTML = '';
+      const labels = KNOWN_LABELS.concat(Object.keys(CLASS_MAP));
+      String(t.replace || '').split(/\n/).map(parseReplaceLine).filter(Boolean).forEach((r) => {
+        const probs = r.problems.slice();
+        if (r.label && !labels.some((l) => norm(l) === norm(r.label))) {
+          const near = labels.find((l) => similarLabel(l, r.label));
+          probs.push(near ? 'heißt im Spiel „' + near + '“, wird trotzdem erkannt' : 'Anforderung unbekannt, schreib sie wie unter „Benötigte Fahrzeuge“');
+        }
+        if (!probs.length) return; // nur Zeilen mit Hinweisen zeigen
+        repCheck.append(h('div', { style: { color: '#f0b44c' } }, '⚠ ' + (r.label || '?') + ': ' + probs.join('; ')));
+      });
+      if (!repCheck.childNodes.length) repCheck.append(h('div', { style: { color: '#6fcf73' } }, '✓ Alle Zeilen erkannt.'));
+    }
+    setTimeout(showRepCheck, 0);
+    body.append(h('fieldset', null, h('legend', null, 'Ersatzfahrzeuge (was ersetzt was)'),
+      h('p', { class: 'muted' }, 'Eine Zeile pro Anforderung: „Anforderung: Typ, Typ, …“ = diese Fahrzeugtypen erfüllen die Anforderung. Werden zwei Anforderungen gleichzeitig gebraucht und erfüllt ein Fahrzeug beide (z. B. FuStW (DGL) zählt auch als Funkstreifenwagen), wird es nur einmal gewählt: aus 4 FuStW + 1 DGL werden 3 FuStW + 1 DGL. Vorbefüllt nach der Liste von jxn_30 im LSS-Forum.'),
+      h('textarea', { rows: 8, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace', whiteSpace: 'pre' }, value: t.replace, oninput: (e) => { t.replace = e.target.value; showRepCheck(); } }),
+      repCheck,
+      h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.replace = DEFAULT_REPLACE; e.target.closest('fieldset').querySelector('textarea').value = DEFAULT_REPLACE; showRepCheck(); } }, 'Vorgabe wiederherstellen'))));
     body.append(h('fieldset', null, h('legend', null, 'Darstellung'),
       field('Farbschema', h('select', { onchange: (e) => { t.theme = e.target.value; } },
         [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: t.theme === v }, l))))));
@@ -1142,7 +1223,7 @@
           localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
         } }, 'Alles zurücksetzen'))));
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
-      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest'].forEach((k) => { S[k] = t[k]; });
+      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'].forEach((k) => { S[k] = t[k]; });
       saveSettings();
       const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
       setFoot(h('span', null, 'Gespeichert.'));
