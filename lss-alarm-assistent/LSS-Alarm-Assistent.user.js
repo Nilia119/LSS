@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.5.3
+// @version      1.5.4
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.5.3';
+  const VERSION = '1.5.4';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -365,22 +365,79 @@
 
   // „Rüstwagen: RW, HLF 20, HLF 10, GKW (G+Tz+N+OV)“ -> { Rüstwagen: [{ types:[4], aao:null }, …] }
   const TYPE_BY_NAME = Object.fromEntries(Object.entries(LSS_TYPES).map(([id, n]) => [norm(n), id]));
-  function parseFastest(text) {
+  // Eine Regelzeile auswerten. Ein Eintrag ist „Typ“, „Typ (AAO)“ oder nur „(AAO)“:
+  // bei „(AAO)“ ohne Typ werden die festen Fahrzeugtypen dieser AAO genommen.
+  function parseFastestLine(line, aaos) {
+    line = line.replace(/#.*/, '').trim();
+    const m = line.match(/^(.+?)\s*:\s*(.+)$/);
+    if (!m) return line ? { label: '', opts: [], problems: ['Kein „:“ gefunden. Format: „Anforderung: Typ, Typ (AAO), (AAO)“'] } : null;
+    const opts = []; const problems = [];
+    m[2].split(',').forEach((part) => {
+      part = part.trim();
+      if (!part) return;
+      const pm = part.match(/^(.*?)\s*(?:\((.+)\))?$/);
+      const typeName = (pm[1] || '').trim(); const aaoName = pm[2] ? pm[2].trim() : '';
+      const aao = aaoName && aaos ? aaos.find((a) => nameKey(a.caption) === nameKey(aaoName)) || null : null;
+      if (aaoName && aaos && !aao) problems.push('AAO „' + aaoName + '“ nicht gefunden');
+      if (typeName) {
+        const id = TYPE_BY_NAME[norm(typeName)];
+        if (id == null) problems.push('Fahrzeugtyp „' + typeName + '“ unbekannt (Name wie im Spiel, z. B. „Anh SwPu“)');
+        else opts.push({ type: id, aaoName });
+        return;
+      }
+      if (!aaoName) return;
+      if (!aaos) { opts.push({ type: null, aaoName }); return; }
+      if (!aao) return;
+      const types = Object.keys(aao.entries || {}).filter((k) => /^t:/.test(k) && aao.entries[k] > 0)
+        .flatMap((k) => k.slice(2).split(',')).filter((id) => LSS_TYPES[id] != null);
+      if (!types.length) problems.push('AAO „' + aao.caption + '“ enthält keinen festen Fahrzeugtyp. Schreib den Typ davor, z. B. „Anh SwPu (' + aao.caption + ')“');
+      [...new Set(types)].forEach((id) => opts.push({ type: id, aaoName }));
+    });
+    return { label: m[1].trim(), opts, problems };
+  }
+  function parseFastest(text, aaos) {
     const out = {};
     String(text || '').split(/\n/).forEach((line) => {
-      line = line.replace(/#.*/, '').trim();
-      const m = line.match(/^(.+?)\s*:\s*(.+)$/);
-      if (!m) return;
-      const opts = [];
-      m[2].split(',').forEach((part) => {
-        const pm = part.trim().match(/^(.+?)(?:\s*\((.+)\))?$/);
-        if (!pm) return;
-        const id = TYPE_BY_NAME[norm(pm[1])];
-        if (id != null) opts.push({ type: id, aaoName: pm[2] ? pm[2].trim() : '' });
-      });
-      if (opts.length) out[m[1].trim()] = opts;
+      const r = parseFastestLine(line, aaos || AAOS);
+      if (r && r.label && r.opts.length) out[r.label] = r.opts.filter((o) => o.type != null).length ? r.opts.filter((o) => o.type != null) : r.opts;
     });
     return out;
+  }
+  // Tippfehler-tolerant: „Schmutzwasserpunpen“ findet „Schmutzwasserpumpen“
+  function editDist(a, b) {
+    const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      let prev = d[0]; d[0] = i;
+      for (let j = 1; j <= b.length; j++) { const tmp = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = tmp; }
+    }
+    return d[b.length];
+  }
+  function similarLabel(a, b) {
+    const x = norm(a), y = norm(b);
+    return x === y || (Math.min(x.length, y.length) >= 6 && editDist(x, y) <= Math.max(1, Math.floor(Math.min(x.length, y.length) / 8)));
+  }
+  function findRule(fast, label) {
+    if (fast[label]) return fast[label];
+    const k = Object.keys(fast).find((x) => norm(x) === norm(label)) || Object.keys(fast).find((x) => similarLabel(x, label));
+    return k ? fast[k] : null;
+  }
+  // Für die Einstellungen: jede Zeile mit Ergebnis oder Problem
+  function checkFastest(text, aaos) {
+    const labels = KNOWN_LABELS.concat(Object.keys(CLASS_MAP));
+    return String(text || '').split(/\n/).map((line) => {
+      const r = parseFastestLine(line, aaos);
+      if (!r) return null;
+      const problems = r.problems.slice();
+      let label = r.label;
+      if (label && !labels.some((l) => norm(l) === norm(label))) {
+        const near = labels.find((l) => similarLabel(l, label));
+        if (near) { problems.push('Anforderung heißt im Spiel „' + near + '“, wird trotzdem erkannt'); label = near; }
+        else problems.push('Anforderung „' + label + '“ ist unbekannt. Schreib sie wie unter „Benötigte Fahrzeuge“ im Spiel');
+      }
+      const ok = r.opts.filter((o) => o.type != null);
+      if (!ok.length && r.opts.length) return { label, ok: true, text: 'AAO werden geladen …', problems };
+      return { label, ok: ok.length > 0, text: ok.map((o) => LSS_TYPES[o.type] + (o.aaoName ? ' → ' + o.aaoName : '')).join(', '), problems };
+    }).filter(Boolean);
   }
 
   // Wasser in Litern -> passende Wasser-AAO(s): kleinste, die reicht; sonst die größte mehrfach
@@ -562,22 +619,43 @@
 
   // Benötigte Fahrzeuge -> Schritte (Regeln „schnellstes Fahrzeug“, Gruppen-Knöpfe, Einzel-AAO, Wasser)
   function addNeedSteps(plan, need, water, aaos) {
-    const fast = parseFastest(S.fastest);
+    const fast = parseFastest(S.fastest, aaos);
     // Fahrzeugklassen, die die gewählten AAO schon mitbringen (z. B. „ZBoot“ = Boot + TKW/GW-Taucher)
     const supply = {};
     const addSupply = (aao, clicks) => Object.entries(aao.entries || {}).forEach(([k, v]) => {
       if (Number(v) > 0 && !NON_VEHICLE_KEYS.test(k)) supply[k] = (supply[k] || 0) + Number(v) * clicks;
     });
-    const covered = (label) => (CLASS_MAP[label] || []).reduce((n, k) => Math.max(n, supply[k] || 0), 0);
+    // Ersatzfahrzeuge aus den Regeln „schnellstes Fahrzeug“ (z. B. Rüstwagen: RW, HLF, GKW) zählen ebenfalls:
+    // je Ersatztyp der Fahrzeugtyp selbst und die Klasse einer gleichnamigen Einzel-AAO („GKW“ -> gkw)
+    const substKeys = (label) => {
+      const rule = findRule(fast, label);
+      if (!rule) return [];
+      const keys = new Set();
+      rule.forEach((o) => {
+        if (o.type == null) return;
+        keys.add('t:' + o.type);
+        const single = aaos.find((a) => a.single && !/^t:/.test(a.single) && nameKey(a.caption) === norm(LSS_TYPES[o.type]));
+        if (single) keys.add(single.single);
+      });
+      (CLASS_MAP[label] || []).forEach((k) => keys.delete(k));
+      return [...keys];
+    };
+    const covered = (label) => (CLASS_MAP[label] || []).reduce((n, k) => Math.max(n, supply[k] || 0), 0) +
+      substKeys(label).reduce((n, k) => n + (supply[k] || 0), 0);
     // Gruppen-AAO zuerst einplanen, damit ihre Mitfahrer bei den übrigen Anforderungen angerechnet werden
-    const mapped = need.map((r, i) => ({ r, i, m: fast[r.label] || Object.entries(fast).find(([k]) => norm(k) === norm(r.label)) ? null : resolveMapping(r.label, aaos, r.n) }));
+    const mapped = need.map((r, i) => ({ r, i, m: findRule(fast, r.label) ? null : resolveMapping(r.label, aaos, r.n) }));
     const isGroup = (x) => x.m && !x.m.aao.single && Object.keys(x.m.aao.entries || {}).length > 1;
     mapped.sort((a, b) => (isGroup(b) - isGroup(a)) || (a.i - b.i));
-    mapped.forEach(({ r, m: pre }) => {
+    mapped.forEach(({ r: r0, m: pre }) => {
+      let r = r0;
       if (S.noRd && RD_LABELS.test(r.label)) { plan.skipped.push(r.n + '× ' + r.label + ' (Rettungsdienst)'); return; }
-      const rule = fast[r.label] || Object.entries(fast).find(([k]) => norm(k) === norm(r.label));
+      const rule = findRule(fast, r.label);
       if (rule) {
-        const opts = (Array.isArray(rule) ? rule : rule[1]).map((o) => Object.assign({}, o, { aao: o.aaoName ? aaos.find((a) => nameKey(a.caption) === nameKey(o.aaoName)) || null : null }));
+        // Bringt eine schon geplante AAO ein passendes Ersatzfahrzeug mit (z. B. GKW im THW-Zug), zählt es mit
+        const haveR = covered(r.label);
+        if (haveR >= r.n) { plan.skipped.push(r.n + '× ' + r.label + ' (kommt schon mit einer anderen AAO mit)'); return; }
+        r = Object.assign({}, r, { n: r.n - haveR });
+        const opts = rule.map((o) => Object.assign({}, o, { aao: o.aaoName ? aaos.find((a) => nameKey(a.caption) === nameKey(o.aaoName)) || null : null }));
         plan.steps.push({ kind: 'fastest', n: r.n, opts, clicks: r.n, aao: { id: 'fast:' + r.label, caption: 'schnellstes ' + opts.map((o) => LSS_TYPES[o.type]).join('/') }, label: r.n + '× ' + r.label, how: 'Regel' });
         return;
       }
@@ -965,7 +1043,7 @@
       tbody.innerHTML = '';
       const f = norm(filter.value);
       const saved = S.map; S.map = t; // Vorschau mit ungespeicherten Werten
-      const fastRules = parseFastest(S.fastest);
+      const fastRules = parseFastest(S.fastest, aaos);
       labels.forEach((label) => {
         if (f && !norm(label).includes(f)) return;
         const m = t[label] || (t[label] = { aao: '', per: 0 });
@@ -977,7 +1055,7 @@
           aaos.map((a) => h('option', { value: a.id, selected: String(m.aao) === a.id }, a.caption)));
         const per = h('input', { type: 'number', min: 0, step: 1, style: { width: '70px' }, value: m.per || '', placeholder: 'auto', oninput: (e) => { m.per = Number(e.target.value) || 0; } });
         tbody.append(h('tr', null, h('td', null, label), h('td', null, sel), h('td', null, per),
-          h('td', { class: res || fastRules[label] ? '' : 'muted' }, fastRules[label] ? 'Regel „schnellstes Fahrzeug“ (Einstellungen): ' + fastRules[label].map((o) => LSS_TYPES[o.type] + (o.aaoName ? ' (' + o.aaoName + ')' : '')).join(', ') : res ? res.aao.caption + ' (' + res.per + ' je Klick, ' + res.how + ')' : 'kein Treffer')));
+          h('td', { class: res || findRule(fastRules, label) ? '' : 'muted' }, findRule(fastRules, label) ? 'Regel „schnellstes Fahrzeug“ (Einstellungen): ' + findRule(fastRules, label).map((o) => LSS_TYPES[o.type] + (o.aaoName ? ' (' + o.aaoName + ')' : '')).join(', ') : res ? res.aao.caption + ' (' + res.per + ' je Klick, ' + res.how + ')' : 'kein Treffer')));
       });
       S.map = saved;
     }
@@ -1006,6 +1084,18 @@
 
   function renderSettings(body) {
     const t = clone(S);
+    // Regeln „schnellstes Fahrzeug“ sofort prüfen und das Ergebnis je Zeile zeigen
+    const fastCheck = h('div', { style: { marginTop: '6px', fontSize: '12px' } });
+    let fastAaos = AAOS;
+    function showFastCheck() {
+      fastCheck.innerHTML = '';
+      checkFastest(t.fastest, fastAaos).forEach((r) => {
+        fastCheck.append(h('div', { style: { color: r.ok && !r.problems.some((p) => !/trotzdem erkannt/.test(p)) ? '#6fcf73' : '#f0b44c' } },
+          (r.ok ? '✓ ' : '⚠ ') + (r.label || '?') + ': ' + (r.ok ? r.text : 'wird nicht benutzt') + (r.problems.length ? ' (' + r.problems.join('; ') + ')' : '')));
+      });
+    }
+    if (!fastAaos) loadAaos().then((a) => { fastAaos = a; showFastCheck(); }).catch(() => {});
+    setTimeout(showFastCheck, 0);
     const field = (label, input) => h('div', { class: 'row' }, h('label', { style: { minWidth: '230px' } }, label), input);
     const chk = (k, text) => h('label', null, h('input', { type: 'checkbox', checked: t[k], onchange: (e) => { t[k] = e.target.checked; } }), ' ' + text);
     body.append(h('fieldset', null, h('legend', null, 'Verhalten'),
@@ -1020,8 +1110,9 @@
       field('Knopf „merken“', chk('learnHint', 'im Einsatzfenster anzeigen'))));
     body.append(h('fieldset', null, h('legend', null, 'Schnellstes Fahrzeug aus mehreren Typen'),
       h('p', { class: 'muted' }, 'Eine Zeile pro Anforderung: „Anforderung: Typ, Typ, Typ“. Es wird jeweils das schnellste freie Fahrzeug dieser Typen angehakt. Steht hinter einem Typ eine AAO in Klammern, wird bei diesem Typ stattdessen die AAO geklickt, z. B. damit das GKW mit seinem Zug kommt. Typnamen wie im Spiel (RW, HLF 20, GKW …).'),
-      h('textarea', { rows: 4, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace' }, value: t.fastest, oninput: (e) => { t.fastest = e.target.value; } }),
-      h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.fastest = DEFAULT_FASTEST; e.target.closest('fieldset').querySelector('textarea').value = DEFAULT_FASTEST; } }, 'Vorgabe wiederherstellen'))));
+      h('textarea', { rows: 4, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace' }, value: t.fastest, oninput: (e) => { t.fastest = e.target.value; showFastCheck(); } }),
+      fastCheck,
+      h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.fastest = DEFAULT_FASTEST; e.target.closest('fieldset').querySelector('textarea').value = DEFAULT_FASTEST; showFastCheck(); } }, 'Vorgabe wiederherstellen'))));
     body.append(h('fieldset', null, h('legend', null, 'Darstellung'),
       field('Farbschema', h('select', { onchange: (e) => { t.theme = e.target.value; } },
         [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: t.theme === v }, l))))));
@@ -1073,5 +1164,5 @@
   else if (window.top === window && (location.pathname === '/' || location.pathname === '')) addProfileEntry();
 
   // Für Tests ohne Spiel
-  window.__lssAlarmAssistent = { parseHelpPage, parseMissing, resolveMapping, buildPlan, loadSettings, setSettings: (s) => { S = s; }, setAaos: (a) => { AAOS = a; } };
+  window.__lssAlarmAssistent = { checkFastest, parseFastest, parseHelpPage, parseMissing, resolveMapping, buildPlan, loadSettings, setSettings: (s) => { S = s; }, setAaos: (a) => { AAOS = a; } };
 })();
