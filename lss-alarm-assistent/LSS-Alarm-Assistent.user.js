@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.6.0
+// @version      1.6.1
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.6.0';
+  const VERSION = '1.6.1';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -864,6 +864,10 @@
   async function applyPlan(plan, panel) {
     if (applying) return;
     applying = true;
+    // Meldungen des Spiels wie „XYZ fehlt“ nicht als Browser-Popup zeigen, sondern im Feld sammeln
+    const gameMsgs = [];
+    const origAlert = window.alert;
+    window.alert = (msg) => { const t = String(msg == null ? '' : msg).trim(); if (t && !gameMsgs.includes(t)) gameMsgs.push(t); };
     try {
       const before = checkedIds();
       let want = await clickPlan(plan);
@@ -891,9 +895,10 @@
       }
       const short = want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
       const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => s.label.replace(/^\d+× /, '') + ': ' + s.picked.join(', '));
-      panel.status((picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
-        (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), short ? 'warn' : 'muted');
-    } finally { applying = false; }
+      if (gameMsgs.length) plan.gameMsgs = gameMsgs;
+      panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
+        (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), (short || gameMsgs.length) ? 'warn' : 'muted');
+    } finally { window.alert = origAlert; applying = false; }
   }
 
   /* ------------------------------------------------------------------ *
