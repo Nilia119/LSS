@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.5.4
+// @version      1.5.5
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.5.4';
+  const VERSION = '1.5.5';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -539,7 +539,10 @@
       const m = part.match(/^(\d+)\s*x?\s+(.+)$/i);
       if (!m) { unknown.push(part); return; }
       const nl = norm(m[2]);
-      const lab = known.find((l) => norm(l) === nl) ||
+      // Abkürzungen wie im Spiel („FuStW“) über die bekannten Namensmuster, erst danach Präfix-Vergleich
+      // (sonst würde „FuStW“ als „FuStW (AP)“ gelesen)
+      const g = GUESS.find((x) => x[1].test(m[2].trim()));
+      const lab = known.find((l) => norm(l) === nl) || (g && g[0]) ||
         known.filter((l) => { const k = norm(l); return k.startsWith(nl) || nl.startsWith(k); }).sort((a, b) => a.length - b.length)[0];
       if (lab) out.push({ label: lab, n: Number(m[1]) }); else unknown.push(part);
     });
@@ -618,8 +621,15 @@
   }
 
   // Benötigte Fahrzeuge -> Schritte (Regeln „schnellstes Fahrzeug“, Gruppen-Knöpfe, Einzel-AAO, Wasser)
+  // Anforderungen, die nur ein bestimmter Fahrzeugtyp erfüllt. Viele AAO enthalten mehrere Typen
+  // (z. B. „FuStW“ = FuStW oder FuStW (AP)); dann würde das Spiel evtl. den falschen schicken.
+  // Ohne eigene Zuordnung wird hier direkt das schnellste freie Fahrzeug genau dieses Typs angehakt.
+  const EXACT_TYPES = { 'Funkstreifenwagen': ['32'] };
   function addNeedSteps(plan, need, water, aaos) {
-    const fast = parseFastest(S.fastest, aaos);
+    const fast = Object.assign({}, parseFastest(S.fastest, aaos));
+    Object.entries(EXACT_TYPES).forEach(([label, types]) => {
+      if (!findRule(fast, label) && !(S.map[label] && S.map[label].aao)) fast[label] = types.map((type) => ({ type, aaoName: '' }));
+    });
     // Fahrzeugklassen, die die gewählten AAO schon mitbringen (z. B. „ZBoot“ = Boot + TKW/GW-Taucher)
     const supply = {};
     const addSupply = (aao, clicks) => Object.entries(aao.entries || {}).forEach(([k, v]) => {

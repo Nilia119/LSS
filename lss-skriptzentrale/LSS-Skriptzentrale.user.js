@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612150856
+// @version      1.0.0.202612151106
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-15T08:56:02.179Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-15T11:06:53.681Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612150856';
+  const VERSION = '1.0.0.202612151106';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -1927,11 +1927,11 @@ DLK 23/12 = DLK
   window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
 })();
     } }),
-    /* ===== Modul: Alarm-Assistent 1.5.4 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
-    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.5.4","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
+    /* ===== Modul: Alarm-Assistent 1.5.5 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
+    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.5.5","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '1.5.4';
+  const VERSION = '1.5.5';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -2459,7 +2459,10 @@ DLK 23/12 = DLK
       const m = part.match(/^(\d+)\s*x?\s+(.+)$/i);
       if (!m) { unknown.push(part); return; }
       const nl = norm(m[2]);
-      const lab = known.find((l) => norm(l) === nl) ||
+      // Abkürzungen wie im Spiel („FuStW“) über die bekannten Namensmuster, erst danach Präfix-Vergleich
+      // (sonst würde „FuStW“ als „FuStW (AP)“ gelesen)
+      const g = GUESS.find((x) => x[1].test(m[2].trim()));
+      const lab = known.find((l) => norm(l) === nl) || (g && g[0]) ||
         known.filter((l) => { const k = norm(l); return k.startsWith(nl) || nl.startsWith(k); }).sort((a, b) => a.length - b.length)[0];
       if (lab) out.push({ label: lab, n: Number(m[1]) }); else unknown.push(part);
     });
@@ -2538,8 +2541,15 @@ DLK 23/12 = DLK
   }
 
   // Benötigte Fahrzeuge -> Schritte (Regeln „schnellstes Fahrzeug“, Gruppen-Knöpfe, Einzel-AAO, Wasser)
+  // Anforderungen, die nur ein bestimmter Fahrzeugtyp erfüllt. Viele AAO enthalten mehrere Typen
+  // (z. B. „FuStW“ = FuStW oder FuStW (AP)); dann würde das Spiel evtl. den falschen schicken.
+  // Ohne eigene Zuordnung wird hier direkt das schnellste freie Fahrzeug genau dieses Typs angehakt.
+  const EXACT_TYPES = { 'Funkstreifenwagen': ['32'] };
   function addNeedSteps(plan, need, water, aaos) {
-    const fast = parseFastest(S.fastest, aaos);
+    const fast = Object.assign({}, parseFastest(S.fastest, aaos));
+    Object.entries(EXACT_TYPES).forEach(([label, types]) => {
+      if (!findRule(fast, label) && !(S.map[label] && S.map[label].aao)) fast[label] = types.map((type) => ({ type, aaoName: '' }));
+    });
     // Fahrzeugklassen, die die gewählten AAO schon mitbringen (z. B. „ZBoot“ = Boot + TKW/GW-Taucher)
     const supply = {};
     const addSupply = (aao, clicks) => Object.entries(aao.entries || {}).forEach(([k, v]) => {
