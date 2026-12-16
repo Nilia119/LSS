@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612152201
+// @version      1.0.0.202612161122
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-15T22:01:37.891Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-16T11:22:01.992Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612152201';
+  const VERSION = '1.0.0.202612161122';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -1927,11 +1927,11 @@ DLK 23/12 = DLK
   window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
 })();
     } }),
-    /* ===== Modul: Alarm-Assistent 1.6.1 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
-    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.6.1","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
+    /* ===== Modul: Alarm-Assistent 1.7.0 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
+    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.7.0","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '1.6.1';
+  const VERSION = '1.7.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -2063,6 +2063,7 @@ DLK 23/12 = DLK
     autoSelect: true,        // beim Öffnen des Einsatzes direkt vorauswählen
     onlyIfEmpty: true,       // nur wenn noch kein Fahrzeug angehakt ist
     useMissing: true,        // bei laufenden Einsätzen „Fehlende Fahrzeuge“ auswerten
+    subtractDriving: true,   // eigene Fahrzeuge auf Anfahrt von den fehlenden abziehen
     chanceMin: 101,          // Wahrscheinliche Anforderungen ab X % mitnehmen (101 = nie)
     onlyLearned: true,       // nur gemerkte Einsatzarten vorwählen, keine eigenen Vorschläge
     useNameAao: true,        // AAO mit genau dem Einsatznamen hat Vorrang
@@ -2503,14 +2504,29 @@ DLK 23/12 = DLK
   function parseMissing(labels) {
     const el = document.querySelector('#missing_text');
     if (!el || el.classList.contains('hidden') || el.style.display === 'none') return null;
-    const txt = el.textContent.replace(/\s+/g, ' ').trim();
+    const clean = (x) => x.replace(/\s+/g, ' ').trim();
+    const txt = clean(el.textContent);
     if (!txt) return null;
-    const body = txt.includes(':') ? txt.slice(txt.indexOf(':') + 1) : txt;
+    // Teile der Meldung: wenn das Spiel sie getrennt auszeichnet, nur Fahrzeuge (und Wasser) lesen
+    const partsEl = Array.from(el.querySelectorAll('[data-requirement-type]'));
+    const sections = partsEl.length
+      ? partsEl.filter((e) => !/personnel|personal|staff/i.test(e.getAttribute('data-requirement-type'))).map((e) => clean(e.textContent))
+      : [txt];
     const known = labels.concat(KNOWN_LABELS);
     const out = []; const unknown = []; let water = 0;
-    body.split(/,|;|\s+und\s+/).map((s) => s.trim().replace(/\.$/, '')).filter(Boolean).forEach((part) => {
-      const w = part.match(/^([\d.]+)\s*l\.?\s+Wasser/i);
-      if (w) { water += Number(w[1].replace(/\./g, '')); return; }
+    // Einträge beginnen mit einer Zahl. Getrennt wird nur an „, 3 …“ / „; 3 …“ / „und 3 …“,
+    // weil Anforderungen selbst Kommas enthalten („Löschfahrzeuge, Rüstwagen oder Gerätewagen Öl“, „Schlauchwagen (GW-L2 Wasser, SW 1000 …)“).
+    const items = [];
+    sections.forEach((sec) => {
+      // Personal-Teil abschneiden, falls im selben Text („… Benötigtes Personal: 10 Feuerwehrleute“)
+      sec = sec.replace(/\.?\s*(Benötigtes|Zusätzlich benötigtes|Fehlendes)\s+Personal\b.*$/i, '');
+      const wb = sec.match(/Wasser(?:bedarf)?\s*:\s*([\d.]+)\s*l\b/i) || sec.match(/([\d.]+)\s*l(?:iter)?\.?\s+Wasser\b(?!\s*,)/i);
+      if (wb) { water += Number(wb[1].replace(/\./g, '')); sec = sec.replace(wb[0], ''); }
+      if (!/\d/.test(sec)) return;
+      const body = sec.includes(':') ? sec.slice(sec.indexOf(':') + 1) : sec;
+      body.split(/\s*(?:[,;]|\bund\b)\s*(?=\d)/).map((x) => x.trim().replace(/[.,;]+$/, '').trim()).filter(Boolean).forEach((x) => items.push(x));
+    });
+    items.forEach((part) => {
       const m = part.match(/^(\d+)\s*x?\s+(.+)$/i);
       if (!m) { unknown.push(part); return; }
       const nl = norm(m[2]);
@@ -2522,6 +2538,37 @@ DLK 23/12 = DLK
       if (lab) out.push({ label: lab, n: Number(m[1]) }); else unknown.push(part);
     });
     return { list: out, unknown, raw: txt, water };
+  }
+
+  // Eigene Fahrzeuge auf Anfahrt von der Fehl-Meldung abziehen (das Spiel zählt dort nur Fahrzeuge vor Ort).
+  // Typ über die Fahrzeugliste der Skriptzentrale bzw. /api/vehicles; Verbandsfahrzeuge bleiben unberücksichtigt.
+  async function subtractDriving(list, plan) {
+    if (!S.subtractDriving) return list;
+    const ids = Array.from(document.querySelectorAll('#mission_vehicle_driving tbody tr a[href*="/vehicles/"]'))
+      .map((a) => ((a.getAttribute('href') || '').match(/\/vehicles\/(\d+)/) || [])[1]).filter(Boolean);
+    if (!ids.length) return list;
+    let vehicles = [];
+    try { vehicles = await lssJson('/api/vehicles'); } catch (e) { return list; }
+    const typeOf = new Map((Array.isArray(vehicles) ? vehicles : []).map((v) => [String(v.id), String(v.vehicle_type)]));
+    const rep = parseReplace(S.replace);
+    const rest = list.map((r) => Object.assign({}, r, { types: findReplace(rep, r.label) }));
+    const used = [];
+    [...new Set(ids)].forEach((id) => {
+      const t = typeOf.get(String(id));
+      if (t == null) return;
+      // Ein Fahrzeug zählt im Spiel für jede Anforderung, die es erfüllt (z. B. FuStW (DGL) für DGL und FuStW,
+      // HLF für Löschfahrzeug und Rüstwagen)
+      const hits = rest.filter((r) => r.n > 0 && r.types && r.types.includes(t));
+      if (!hits.length) return;
+      hits.forEach((r) => { r.n -= 1; });
+      used.push(LSS_TYPES[t] || ('Typ ' + t));
+    });
+    if (used.length) {
+      const cnt = {}; used.forEach((u) => { cnt[u] = (cnt[u] || 0) + 1; });
+      plan.replaced = (plan.replaced || []).concat('auf Anfahrt: ' + Object.entries(cnt).map(([k, v]) => v + '× ' + k).join(', '));
+    }
+    rest.filter((r) => r.n <= 0 && list.find((x) => x.label === r.label)).forEach((r) => plan.skipped.push(list.find((x) => x.label === r.label).n + '× ' + r.label + ' (schon auf Anfahrt)'));
+    return rest.filter((r) => r.n > 0).map(({ types, ...r }) => r);
   }
 
   function vehiclesAlreadyAssigned() {
@@ -2551,7 +2598,7 @@ DLK 23/12 = DLK
       }
       plan.source = 'nachalarmieren: fehlende Fahrzeuge laut Einsatz';
       if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
-      addNeedSteps(plan, miss.list, miss.water, aaos);
+      addNeedSteps(plan, await subtractDriving(miss.list, plan), miss.water, aaos);
       return plan;
     }
 
@@ -2679,7 +2726,7 @@ DLK 23/12 = DLK
     let need; let water;
     if (miss && (miss.list.length || miss.water)) {
       plan.source = 'fehlende Fahrzeuge laut Einsatzfenster';
-      need = miss.list; water = miss.water;
+      need = await subtractDriving(miss.list, plan); water = miss.water;
       if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
     } else if (vehiclesAlreadyAssigned() > 0) {
       // Laufender Einsatz ohne Fehl-Meldung: nichts doppelt schicken
@@ -3097,6 +3144,7 @@ DLK 23/12 = DLK
       field('Beim Öffnen eines Einsatzes', chk('autoSelect', 'automatisch vorauswählen (sonst nur per Knopf „Vorauswählen“)')),
       field('', chk('onlyIfEmpty', 'nur wenn noch kein Fahrzeug angehakt ist')),
       field('Laufende Einsätze', chk('useMissing', '„Fehlende Fahrzeuge“ des Spiels nachalarmieren lassen (Vorauswahl)')),
+      field('', chk('subtractDriving', 'eigene Fahrzeuge auf Anfahrt davon abziehen (das Spiel zählt bei „fehlt“ nur Fahrzeuge vor Ort)')),
       field('Vorschläge', chk('onlyLearned', 'nur gemerkte Einsatzarten vorwählen (keine eigenen Vorschläge aus Einsatz-AAO oder Anforderungen)')),
       field('Einsatz-AAO', chk('useNameAao', 'AAO mit genau dem Einsatznamen hat Vorrang')),
       field('Rettungsdienst', chk('noRd', 'nie automatisch vorwählen (RTW, NEF, KTW, NAW, RTH …), auch nicht über Einsatz-AAO')),
@@ -3148,7 +3196,7 @@ DLK 23/12 = DLK
           localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
         } }, 'Alles zurücksetzen'))));
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
-      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'].forEach((k) => { S[k] = t[k]; });
+      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'].forEach((k) => { S[k] = t[k]; });
       saveSettings();
       const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
       setFoot(h('span', null, 'Gespeichert.'));
