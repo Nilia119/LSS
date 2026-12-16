@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612161122
+// @version      1.0.0.202612161124
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-16T11:22:01.992Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-16T11:24:24.435Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612161122';
+  const VERSION = '1.0.0.202612161124';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -1927,11 +1927,11 @@ DLK 23/12 = DLK
   window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
 })();
     } }),
-    /* ===== Modul: Alarm-Assistent 1.7.0 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
-    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.7.0","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
+    /* ===== Modul: Alarm-Assistent 1.7.1 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
+    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.7.1","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '1.7.0';
+  const VERSION = '1.7.1';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -2064,6 +2064,7 @@ DLK 23/12 = DLK
     onlyIfEmpty: true,       // nur wenn noch kein Fahrzeug angehakt ist
     useMissing: true,        // bei laufenden Einsätzen „Fehlende Fahrzeuge“ auswerten
     subtractDriving: true,   // eigene Fahrzeuge auf Anfahrt von den fehlenden abziehen
+    suppressAlert: true,     // Spiel-Popups „Es fehlen: …“ im Einsatzfenster unterdrücken (stehen im Feld)
     chanceMin: 101,          // Wahrscheinliche Anforderungen ab X % mitnehmen (101 = nie)
     onlyLearned: true,       // nur gemerkte Einsatzarten vorwählen, keine eigenen Vorschläge
     useNameAao: true,        // AAO mit genau dem Einsatznamen hat Vorrang
@@ -2701,12 +2702,16 @@ DLK 23/12 = DLK
         const more = Math.ceil(r.n / m.per) - ex.clicks;
         if (more > 0) { ex.clicks += more; addSupply(m.aao, more); }
         ex.label += ', ' + r.label;
+        ex.req = null; // mehrere Anforderungen auf einem Knopf: fest klicken
         return;
       }
       const have = covered(r.label);
       if (have >= r.n) { plan.skipped.push(r.n + '× ' + r.label + ' (kommt schon mit einer anderen AAO mit)'); return; }
       const clicks = Math.ceil((r.n - have) / m.per);
-      plan.steps.push({ aao: m.aao, clicks, label: (r.n - have) + '× ' + r.label + (have ? ' (' + have + ' kommen schon mit)' : ''), how: m.how });
+      // Einzel-AAO: beim Klicken mitzählen, was schon angehakt ist (auch durch andere AAO, z. B. HLF Schiene als LF)
+      const reqTypes = m.aao.single ? findReplace(parseReplace(S.replace), r.label) : null;
+      plan.steps.push({ aao: m.aao, clicks, label: (r.n - have) + '× ' + r.label + (have ? ' (' + have + ' kommen schon mit)' : ''), how: m.how,
+        req: reqTypes ? { label: r.label, n: r.n, types: reqTypes.map(String) } : null });
       addSupply(m.aao, clicks);
     });
     if (water > 0) {
@@ -2791,11 +2796,41 @@ DLK 23/12 = DLK
   }
 
   // Klickt den Plan ab. Rückgabe: erwartete Anzahl Fahrzeuge (null = nicht abschätzbar)
+  // Angehakte Fahrzeuge, die eine Anforderung erfüllen (nach Typ)
+  const selectedOfTypes = (types) => Array.from(document.querySelectorAll('.vehicle_checkbox:checked'))
+    .filter((c) => types.includes(String(c.getAttribute('vehicle_type_id')))).length;
+
   async function clickPlan(plan) {
     let want = 0;
     const planAaoIds = new Set(plan.steps.filter((s) => s.kind !== 'fastest').map((s) => s.aao.id));
     const usedGroup = new Set();
-    for (const step of plan.steps) {
+    // Reihenfolge: zuerst feste Knöpfe (Gruppen, Wasser, gemerkte), dann „schnellstes Fahrzeug“,
+    // zuletzt Einzel-AAO, die nur noch so oft klicken, wie danach wirklich fehlt
+    const rank = (st) => (st.kind === 'fastest' ? 1 : st.req ? 2 : 0);
+    // Einzel-AAO: speziellere Anforderung zuerst (z. B. Bahnrettung vor Löschfahrzeugen, DGL vor FuStW)
+    const spec = (st) => (st.req ? st.req.types.length : 0);
+    const ordered = plan.steps.map((st, i) => [st, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || spec(a[0]) - spec(b[0]) || a[1] - b[1]).map((x) => x[0]);
+    for (const step of ordered) {
+      if (step.req) {
+        const per = Math.max(1, step.aao.per || 1);
+        const start = selectedOfTypes(step.req.types);
+        step.lastTotal = document.querySelectorAll('.vehicle_checkbox:checked').length;
+        const need = Math.max(0, step.req.n - start);
+        step.done = 0;
+        want = want == null ? null : want + need;
+        let have = start;
+        for (let i = 0; i < Math.ceil(need / per) + 1 && have < step.req.n; i++) {
+          if (!(await clickAao(step.aao.id))) { step.missing = true; break; }
+          step.done++;
+          const total = document.querySelectorAll('.vehicle_checkbox:checked').length;
+          const now = selectedOfTypes(step.req.types);
+          if (now <= have && total <= (step.lastTotal || 0)) break; // Klick hat nichts mehr angehakt
+          step.lastTotal = total;
+          have = now;
+        }
+        if (start > 0) step.counted = start;
+        continue;
+      }
       if (step.kind === 'fastest') {
         step.picked = [];
         for (let i = 0; i < step.n; i++) {
@@ -2827,14 +2862,32 @@ DLK 23/12 = DLK
     return want;
   }
 
+  // Browser-Popups des Spiels wie „Es fehlen: 1 Beliebiges Bahnrettungsfahrzeug.“ abfangen.
+  // Dauerhaft im Einsatzfenster, weil das Spiel sie auch später zeigt (z. B. nach „Mehr Fahrzeuge laden“).
+  let GAME_MSGS = null; let alertPanel = null;
+  function installAlertFilter() {
+    const pw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
+    if (pw.__laaAlert) return;
+    const orig = pw.alert;
+    pw.__laaAlert = true;
+    pw.alert = function (msg) {
+      const t = String(msg == null ? '' : msg).trim();
+      if (S.suppressAlert !== false && /^(Es fehl|Nicht genug|.*\bfehl(t|en)\b)/i.test(t)) {
+        if (GAME_MSGS) { if (!GAME_MSGS.includes(t)) GAME_MSGS.push(t); }
+        else if (alertPanel) alertPanel.status('Spiel meldet: ' + t, 'warn');
+        return undefined;
+      }
+      return orig.apply(this, arguments);
+    };
+  }
+
   let applying = false;
   async function applyPlan(plan, panel) {
     if (applying) return;
     applying = true;
     // Meldungen des Spiels wie „XYZ fehlt“ nicht als Browser-Popup zeigen, sondern im Feld sammeln
     const gameMsgs = [];
-    const origAlert = window.alert;
-    window.alert = (msg) => { const t = String(msg == null ? '' : msg).trim(); if (t && !gameMsgs.includes(t)) gameMsgs.push(t); };
+    GAME_MSGS = gameMsgs;
     try {
       const before = checkedIds();
       let want = await clickPlan(plan);
@@ -2865,7 +2918,7 @@ DLK 23/12 = DLK
       if (gameMsgs.length) plan.gameMsgs = gameMsgs;
       panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
         (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), (short || gameMsgs.length) ? 'warn' : 'muted');
-    } finally { window.alert = origAlert; applying = false; }
+    } finally { GAME_MSGS = null; applying = false; }
   }
 
   /* ------------------------------------------------------------------ *
@@ -2937,6 +2990,7 @@ DLK 23/12 = DLK
     if (root.hasAttribute('data-laa-init') || document.getElementById('laa-panel')) return;
     root.setAttribute('data-laa-init', '1');
     if (document.querySelector('.mission-success')) return; // Einsatz beendet
+    installAlertFilter();
     const info = missionTypeInfo();
     if (!info) return;
     // AAO-Knöpfe kommen evtl. etwas später
@@ -2957,6 +3011,8 @@ DLK 23/12 = DLK
         h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
       listEl, statusEl);
     panel.status = (t, cls) => { statusEl.className = cls || 'muted'; statusEl.textContent = t; };
+    alertPanel = panel;
+    installAlertFilter();
 
     const first = aaoButtons()[0];
     const anchor = document.querySelector('#mission-aao-group') || first.closest('.tab-content') || first.closest('#mission-form > div') || first.parentElement;
@@ -3144,6 +3200,7 @@ DLK 23/12 = DLK
       field('Beim Öffnen eines Einsatzes', chk('autoSelect', 'automatisch vorauswählen (sonst nur per Knopf „Vorauswählen“)')),
       field('', chk('onlyIfEmpty', 'nur wenn noch kein Fahrzeug angehakt ist')),
       field('Laufende Einsätze', chk('useMissing', '„Fehlende Fahrzeuge“ des Spiels nachalarmieren lassen (Vorauswahl)')),
+      field('Popup „Es fehlen …“', chk('suppressAlert', 'nicht als Browser-Meldung zeigen, sondern im Feld des Assistenten')),
       field('', chk('subtractDriving', 'eigene Fahrzeuge auf Anfahrt davon abziehen (das Spiel zählt bei „fehlt“ nur Fahrzeuge vor Ort)')),
       field('Vorschläge', chk('onlyLearned', 'nur gemerkte Einsatzarten vorwählen (keine eigenen Vorschläge aus Einsatz-AAO oder Anforderungen)')),
       field('Einsatz-AAO', chk('useNameAao', 'AAO mit genau dem Einsatznamen hat Vorrang')),
@@ -3196,7 +3253,7 @@ DLK 23/12 = DLK
           localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
         } }, 'Alles zurücksetzen'))));
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
-      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'].forEach((k) => { S[k] = t[k]; });
+      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'].forEach((k) => { S[k] = t[k]; });
       saveSettings();
       const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
       setFoot(h('span', null, 'Gespeichert.'));
