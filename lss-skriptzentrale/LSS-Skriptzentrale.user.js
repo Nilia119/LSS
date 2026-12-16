@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612161132
+// @version      1.0.0.202612161133
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-16T11:32:07.723Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-16T11:33:11.342Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612161132';
+  const VERSION = '1.0.0.202612161133';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -26,8 +26,8 @@
    */
 
   const MODULES = [
-    /* ===== Modul: Namensgenerator 1.7.0 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.7.0","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
+    /* ===== Modul: Namensgenerator 1.7.1 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.7.1","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -158,6 +158,7 @@
   );
   // Ab 1.7: Bereitschaftspolizei nach deinem Schema „GruKw Bepo-NI III. Kp I. Zug GrpFhz-01“.
   // Text am Ende darf Platzhalter enthalten. Gleicher Typ mehrfach = 1., 2., … Fahrzeug (FüKw).
+  // Züge einer Kompanie: I.–III. GruKw, IV.–V. SEK, VI.–VII. MEK, VIII. WaWe.
   const bp = (type, kuerzel, text) => r('BEPOL', type, kuerzel, '', { text, addedIn: '1.7' });
   const DEFAULT_BEPOL = [
     bp(94, 'DHuFüKw', 'Kompanie Fhz-{lfd2}'),
@@ -173,7 +174,7 @@
     bp(134, 'KlKavKw', 'Kompanie Fhz-{lfd2}'),
     bp(136, 'Anh KavKw', 'Kompanie Fhz-{lfd2}'),
     bp(35, 'leBefKw', 'Kompanie Fhz-{lfd2}'),
-    bp(72, 'WaWe 10', 'Kompanie Fhz-{lfd2}'),
+    bp(72, 'WaWe 10', 'Kp VIII. Zug Fhz-{lfd2}'),
     bp(165, 'LauKw', 'Kompanie Fhz-{lfd2}'),
   ];
   // Ab 1.7: Hubschrauber. Die Kennung (Christoph 11, D-HPND) bleibt, nur das Kürzel vorne wird vereinheitlicht.

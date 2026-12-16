@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Namensgenerator
 // @namespace    lss-namensgenerator
-// @version      1.7.0
+// @version      1.7.1
 // @description  Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -139,6 +139,7 @@
   );
   // Ab 1.7: Bereitschaftspolizei nach deinem Schema „GruKw Bepo-NI III. Kp I. Zug GrpFhz-01“.
   // Text am Ende darf Platzhalter enthalten. Gleicher Typ mehrfach = 1., 2., … Fahrzeug (FüKw).
+  // Züge einer Kompanie: I.–III. GruKw, IV.–V. SEK, VI.–VII. MEK, VIII. WaWe.
   const bp = (type, kuerzel, text) => r('BEPOL', type, kuerzel, '', { text, addedIn: '1.7' });
   const DEFAULT_BEPOL = [
     bp(94, 'DHuFüKw', 'Kompanie Fhz-{lfd2}'),
@@ -154,7 +155,7 @@
     bp(134, 'KlKavKw', 'Kompanie Fhz-{lfd2}'),
     bp(136, 'Anh KavKw', 'Kompanie Fhz-{lfd2}'),
     bp(35, 'leBefKw', 'Kompanie Fhz-{lfd2}'),
-    bp(72, 'WaWe 10', 'Kompanie Fhz-{lfd2}'),
+    bp(72, 'WaWe 10', 'Kp VIII. Zug Fhz-{lfd2}'),
     bp(165, 'LauKw', 'Kompanie Fhz-{lfd2}'),
   ];
   // Ab 1.7: Hubschrauber. Die Kennung (Christoph 11, D-HPND) bleibt, nur das Kürzel vorne wird vereinheitlicht.
