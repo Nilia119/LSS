@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Namensgenerator
 // @namespace    lss-namensgenerator
-// @version      1.6.1
+// @version      1.7.0
 // @description  Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -28,16 +28,17 @@
     SEG: 'SEG',
     BRSAR: 'BR/SAR (Berg-/Seenotrettung)',
     BEPOL: 'Bereitschaftspolizei',
+    LUFT: 'Hubschrauber (RTH / Polizei)',
   };
 
   // LSS-Gebäudetyp -> Organisation (Voreinstellung, pro Wache änderbar)
   const BUILDING_ORG = {
     0: 'FW', 18: 'FW',                 // Feuerwache, Feuerwache (Kleinwache)
-    2: 'RD', 20: 'RD', 5: 'RD',        // Rettungswache (+Klein), Rettungshubschrauber
+    2: 'RD', 20: 'RD', 5: 'LUFT',      // Rettungswache (+Klein), Rettungshubschrauber-Station
     12: 'SEG', 15: 'SEG', 21: 'SEG',   // SEG, Wasserrettung, Rettungshundestaffel
     25: 'BRSAR', 26: 'BRSAR',          // Bergrettungswache, Seenotrettungswache
     6: 'POL', 19: 'POL', 11: 'BEPOL',  // Polizeiwache (+Klein), Bereitschaftspolizei
-    13: 'POL', 17: 'POL', 24: 'POL',   // Polizeihubschrauber, Sondereinheiten, Reiterstaffel
+    13: 'LUFT', 17: 'POL', 24: 'POL',  // Polizeihubschrauber-Station, Sondereinheiten, Reiterstaffel
     9: 'THW',
   };
 
@@ -135,9 +136,31 @@
     n('BRSAR', 158, 'GW-Höhenrettung Berg'),
     n('BRSAR', 159, 'SRK'), n('BRSAR', 160, 'SRB'), n('BRSAR', 161, 'SAR-Hubschrauber'),
     // Bereitschaftspolizei (ab 1.4)
-    n('BEPOL', 50, 'GruKw'), n('BEPOL', 51, 'FüKW'), n('BEPOL', 35, 'leBefKw'), n('BEPOL', 72, 'WaWe 10'),
-    n('BEPOL', 165, 'LauKw'), n('BEPOL', 52, 'GefKw'), n('BEPOL', 94, 'DHuFüKW')
   );
+  // Ab 1.7: Bereitschaftspolizei nach deinem Schema „GruKw Bepo-NI III. Kp I. Zug GrpFhz-01“.
+  // Text am Ende darf Platzhalter enthalten. Gleicher Typ mehrfach = 1., 2., … Fahrzeug (FüKw).
+  const bp = (type, kuerzel, text) => r('BEPOL', type, kuerzel, '', { text, addedIn: '1.7' });
+  const DEFAULT_BEPOL = [
+    bp(94, 'DHuFüKw', 'Kompanie Fhz-{lfd2}'),
+    bp(51, 'FüKw', 'Kompanie KpFhr'),
+    bp(51, 'FüKw', 'Kp IV. Zug ZgFhr-02'),
+    bp(51, 'FüKw', 'Kp V. Zug ZgFhr-03'),
+    bp(51, 'FüKw', 'Kp VI. Zug ZgFhr-04'),
+    bp(51, 'FüKw', 'Kp VII. Zug ZgFhr-05'),
+    bp(52, 'GefKw', 'Kompanie'),
+    bp(135, 'GroKavKw', 'Kompanie Fhz-{lfd2}'),
+    bp(50, 'GruKw', 'Kp {zug}. Zug GrpFhz-{grp2}'),
+    bp(137, 'KavKw', 'Kompanie Fhz-{lfd2}'),
+    bp(134, 'KlKavKw', 'Kompanie Fhz-{lfd2}'),
+    bp(136, 'Anh KavKw', 'Kompanie Fhz-{lfd2}'),
+    bp(35, 'leBefKw', 'Kompanie Fhz-{lfd2}'),
+    bp(72, 'WaWe 10', 'Kompanie Fhz-{lfd2}'),
+    bp(165, 'LauKw', 'Kompanie Fhz-{lfd2}'),
+  ];
+  // Ab 1.7: Hubschrauber. Die Kennung (Christoph 11, D-HPND) bleibt, nur das Kürzel vorne wird vereinheitlicht.
+  const lu = (type, kuerzel) => r('LUFT', type, kuerzel, '', { addedIn: '1.7' });
+  const DEFAULT_LUFT = [lu(31, 'RTH'), lu(157, 'RTH-W'), lu(193, 'ITH'), lu(61, 'PolHbs'), lu(156, 'PolHbsW')];
+  DEFAULT_ROWS.push(...DEFAULT_BEPOL, ...DEFAULT_LUFT);
 
 
 
@@ -313,6 +336,7 @@ WÖL=Schaumburg  # Wölpinghausen`;
     const rM = c.match(/^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,5})(?=\s|$)/);
     return {
       region: rM ? rM[1].toUpperCase() : '',
+      kp: (c.match(/\b([IVXLC]+)\.\s*Kp\b/) || [])[1] || '',
       nr: nrM ? String(parseInt(nrM[1] || nrM[0], 10)) : '',
       kuerzel: kM ? kM[1].toUpperCase() : '',
     };
@@ -464,7 +488,7 @@ DLK 23/12 = DLK
     theme: 'dark',
     nbsp: true,
     delayMs: 400,
-    rufname: { FW: 'Florian', RD: 'Rettung', POL: 'Hanno', THW: 'Heros', SEG: '', BRSAR: '', BEPOL: '' },
+    rufname: { FW: 'Florian', RD: 'Rettung', POL: 'Hanno', THW: 'Heros', SEG: '', BRSAR: '', BEPOL: 'Bepo', LUFT: '' },
     templates: {
       FW: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr2}-{lfd2}{text}',
       RD: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr2}-{lfd}{_}{text}',
@@ -472,10 +496,11 @@ DLK 23/12 = DLK
       THW: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}-{fgr}/{nr}{schicht}',
       SEG: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}',
       BRSAR: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}',
-      BEPOL: '{kuerzel} | {rufname}{_}{wache2}/{nr2}',
+      BEPOL: '{kuerzel} {rufname}-{land} {kp}. {text}',
+      LUFT: '{kuerzel} | {kennung}',
     },
     rows: DEFAULT_ROWS,
-    rowsVersion: '1.4',
+    rowsVersion: '1.7',
     stations: {}, // buildingId -> { org: 'FW'|'RD'|'POL'|'THW'|'OFF', nr: '43', ort: '' }
     exceptions: {}, // vehicleId -> { caption, grund, seit } – Ausnahmen, die nicht nach Schema benannt werden
   };
@@ -489,10 +514,11 @@ DLK 23/12 = DLK
     const d = clone(DEFAULT_SETTINGS);
     if (!s) return d;
     return Object.assign(d, s, {
-      rufname: Object.assign(d.rufname, s.rufname || {}),
-      templates: Object.assign(d.templates, s.templates || {}, (s.templates && s.templates.RD === '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}') ? { RD: d.templates.RD } : {}),
-      rows: Array.isArray(s.rows) ? (s.rowsVersion === '1.4' ? s.rows : mergeNewRows(s.rows)) : d.rows,
-      rowsVersion: '1.4',
+      rufname: Object.assign(d.rufname, s.rufname || {}, (s.rufname && s.rufname.BEPOL === '') ? { BEPOL: d.rufname.BEPOL } : {}),
+      templates: Object.assign(d.templates, s.templates || {}, (s.templates && s.templates.RD === '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}') ? { RD: d.templates.RD } : {},
+        (s.templates && s.templates.BEPOL === '{kuerzel} | {rufname}{_}{wache2}/{nr2}') ? { BEPOL: d.templates.BEPOL } : {}),
+      rows: Array.isArray(s.rows) ? (s.rowsVersion === '1.7' ? s.rows : mergeNewRows(s.rows)) : d.rows,
+      rowsVersion: '1.7',
       stations: s.stations || {},
       exceptions: s.exceptions && typeof s.exceptions === 'object' ? s.exceptions : {},
       orte: typeof s.orte === 'string' && s.orte.includes('[') ? s.orte : d.orte,  // alte Liste ohne Regionen ersetzen
@@ -500,6 +526,11 @@ DLK 23/12 = DLK
   }
   // Neue Organisationen aus Updates in bestehende Einstellungen übernehmen
   function mergeNewRows(rows) {
+    // BePol-Einträge aus 1.4 (nur Kürzel, sonst leer) durch das neue BePol-Schema ersetzen
+    const bep = rows.filter((x) => x.org === 'BEPOL');
+    if (bep.length && bep.every((x) => !String(x.nr || '').trim() && !String(x.text || '').trim())) {
+      rows = rows.filter((x) => x.org !== 'BEPOL').concat(DEFAULT_BEPOL.map(clone));
+    }
     const known = new Set(rows.map((x) => x.org + '|' + x.type));
     return rows.concat(DEFAULT_ROWS.filter((x) => x.addedIn && !known.has(x.org + '|' + x.type)).map(clone));
   }
@@ -562,7 +593,8 @@ DLK 23/12 = DLK
   // Falls der Gebäudetyp unbekannt ist: Art aus dem Wachennamen raten (FW, RW, POL, THW, SEG, BEPOL …)
   function orgFromCaption(caption) {
     const c = ' ' + String(caption || '').toUpperCase() + ' ';
-    if (/\s(BEPOL|BPOL|BEREITSCHAFTSPOLIZEI)\s/.test(c)) return 'BEPOL';
+    if (/\s(BEPOL|BEPO|BPOL|BEREITSCHAFTSPOLIZEI)\s/.test(c)) return 'BEPOL';
+    if (/\s(POLH|RTHS|RTH)[\s-]/.test(c)) return 'LUFT';
     if (/\sPOL\s/.test(c)) return 'POL';
     if (/\sTHW\s/.test(c)) return 'THW';
     if (/\sSEG\s/.test(c)) return 'SEG';
@@ -580,6 +612,7 @@ DLK 23/12 = DLK
       ort: c.ort || '',                     // von Hand eingetragen
       kuerzel: p.kuerzel,
       region: p.region,
+      kp: p.kp,
       autoOrt: lookupOrt(p.region, p.kuerzel).ort,
       autoHow: lookupOrt(p.region, p.kuerzel).how,
       configured: !!S.stations[b.id],
@@ -600,6 +633,19 @@ DLK 23/12 = DLK
   };
   const ROMAN = [' I', ' II', ' III'];
 
+  function fillRaw(tpl, vals) {
+    return String(tpl || '').replace(/\{(\w+|_)\}/g, (all, k) => {
+      if (k === '_') return S.nbsp ? NBSP : ' ';
+      return vals[k] != null ? String(vals[k]) : all;
+    });
+  }
+  const toRoman = (n) => {
+    const t = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+    let out = ''; n = Math.max(0, parseInt(n, 10) || 0);
+    t.forEach(([v, sym]) => { while (n >= v) { out += sym; n -= v; } });
+    return out;
+  };
+  const usesAny = (tpl, keys) => keys.some((k) => String(tpl || '').includes('{' + k + '}'));
   function fill(tpl, vals) {
     const out = tpl.replace(/\{(\w+|_)\}/g, (all, k) => {
       if (k === '_') return S.nbsp ? NBSP : ' ';
@@ -632,17 +678,18 @@ DLK 23/12 = DLK
         const res = { vehicle: v, building: b, station: st, row: null, newName: '', note: '', exception: !!(S.exceptions || {})[v.id] };
         results.push(res);
         if (st.org === 'OFF') { res.note = 'Wache ist deaktiviert'; return; }
-        if (!st.nr) { res.note = 'Wachen-Nr. fehlt (Reiter „Wachen“)'; return; }
+        const tpl = S.templates[st.org] || '';
+        if (!st.nr && usesAny(tpl, ['wache', 'wache2'])) { res.note = 'Wachen-Nr. fehlt (oben im Fenster eintragen)'; return; }
         const rows = S.rows.filter((x) => x.org === st.org && String(x.type) === String(v.vehicle_type));
         if (!rows.length) { res.note = 'Kein Eintrag für diesen Fahrzeugtyp (Reiter „Fahrzeugtypen“)'; return; }
-        if (!rows.some((x) => String(x.nr || '').trim())) { res.note = 'Nr. für ' + ORGS[st.org] + ' noch nicht festgelegt (Reiter „Fahrzeugtypen“)'; return; }
+        if (usesAny(tpl, ['nr', 'nr2']) && !rows.some((x) => String(x.nr || '').trim())) { res.note = 'Nr. für ' + ORGS[st.org] + ' noch nicht festgelegt (Reiter „Fahrzeugtypen“)'; return; }
         const idx = typeSeen[v.vehicle_type] || 0;
         typeSeen[v.vehicle_type] = idx + 1;
         const row = rows[Math.min(idx, rows.length - 1)];
         if (idx >= rows.length && rows.length > 1) res.note = 'Mehr Fahrzeuge dieses Typs als Einträge, letzter Eintrag wiederverwendet';
         res.row = row;
 
-        const key = (row.fgr || '') + '|' + (row.nr || '') + '|' + (row.count || '');
+        const key = (row.fgr || '') + '|' + (String(row.nr || '').trim() || ('T' + row.type)) + '|' + (row.count || '');
         const k = (counters[key] || 0) + 1;
         counters[key] = k;
         let lfd = k;
@@ -665,7 +712,14 @@ DLK 23/12 = DLK
           schicht = ROMAN[(((w + off) % 3) + 3) % 3];
         }
 
+        const cap = String(v.caption || '');
+        const kennung = cap.includes('|') ? cap.slice(cap.lastIndexOf('|') + 1).trim() : '';
         const vals = {
+          land: st.region ? st.region.split('-')[0] : '',
+          region: st.region || '',
+          kp: st.kp || '',
+          zug: toRoman(Math.ceil(lfd / 3)), grp: ((lfd - 1) % 3) + 1, grp2: pad2(((lfd - 1) % 3) + 1),
+          kennung: kennung,
           kuerzel: row.kuerzel,
           rufname: S.rufname[st.org] || '',
           ort: st.ort || st.autoOrt || S.defaultOrt,
@@ -673,12 +727,16 @@ DLK 23/12 = DLK
           nr: unpad(nr), nr2: pad2(nr),
           lfd: lfd, lfd2: pad2(lfd),
           fgr: row.fgr || '',
-          text: row.text || '',
+          text: '',
           schicht: schicht,
           lsstyp: LSS_TYPES[v.vehicle_type] || '',
         };
-        res.newName = fill(S.templates[st.org] || '', vals);
-        if (!st.ort && st.autoHow !== 'kuerzel' && !res.note) {
+        vals.text = fillRaw(row.text || '', vals);
+        if (usesAny(tpl, ['kennung']) && !kennung) { res.note = 'Kennung fehlt (z. B. „Christoph 11“ oder „D-HPND“): einmal von Hand als „Kürzel | Kennung“ benennen'; return; }
+        if (usesAny(tpl, ['kp']) && !st.kp) { res.note = 'Kompanie (z. B. „III. Kp“) nicht im Wachennamen gefunden'; return; }
+        if (usesAny(tpl, ['land']) && !vals.land) { res.note = 'Regionskürzel (z. B. NI-H) fehlt im Wachennamen'; return; }
+        res.newName = fill(tpl, vals);
+        if (!st.ort && st.autoHow !== 'kuerzel' && !res.note && usesAny(tpl, ['ort'])) {
           const wo = st.region ? 'Region ' + st.region : 'ohne Region';
           const fb = st.autoHow === 'region' ? 'Standard-Ort der Region' : 'allgemeiner Standard-Ort';
           res.note = (st.kuerzel ? 'Kürzel ' + st.kuerzel + ' (' + wo + ') unbekannt' : 'Kein Kürzel im Wachennamen') + ', ' + fb + ' verwendet';
