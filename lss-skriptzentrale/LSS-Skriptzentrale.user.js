@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612161133
+// @version      1.0.0.202612161140
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-16T11:33:11.342Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-16T11:40:08.551Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612161133';
+  const VERSION = '1.0.0.202612161140';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -26,8 +26,8 @@
    */
 
   const MODULES = [
-    /* ===== Modul: Namensgenerator 1.7.1 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.7.1","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
+    /* ===== Modul: Namensgenerator 1.7.2 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.7.2","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -173,10 +173,27 @@
     bp(137, 'KavKw', 'Kompanie Fhz-{lfd2}'),
     bp(134, 'KlKavKw', 'Kompanie Fhz-{lfd2}'),
     bp(136, 'Anh KavKw', 'Kompanie Fhz-{lfd2}'),
-    bp(35, 'leBefKw', 'Kompanie Fhz-{lfd2}'),
-    bp(72, 'WaWe 10', 'Kp VIII. Zug Fhz-{lfd2}'),
-    bp(165, 'LauKw', 'Kompanie Fhz-{lfd2}'),
+    bp(35, 'leBefKw', 'Kp I. Zug ZgFhr-01'),
+    bp(35, 'leBefKw', 'Kp II. Zug ZgFhr-01'),
+    bp(35, 'leBefKw', 'Kp III. Zug ZgFhr-01'),
+    bp(35, 'leBefKw', 'Kp VIII. Zug ZgFhr-01'),
+    bp(72, 'WaWe 10', 'Kp VIII. Zug WaWe-{lfd2}'),
+    bp(165, 'LauKw', 'Kompanie'),
+    // SEK: IV. und V. Zug, je 1 MTF (GrpFhz) und 3 ZF (ZivFhz)
+    bp(80, 'SEK', 'Kp IV. Zug GrpFhz-01'), bp(80, 'SEK', 'Kp V. Zug GrpFhz-01'),
+    bp(79, 'SEK', 'Kp IV. Zug ZivFhz-01'), bp(79, 'SEK', 'Kp IV. Zug ZivFhz-02'), bp(79, 'SEK', 'Kp IV. Zug ZivFhz-03'),
+    bp(79, 'SEK', 'Kp V. Zug ZivFhz-01'), bp(79, 'SEK', 'Kp V. Zug ZivFhz-02'), bp(79, 'SEK', 'Kp V. Zug ZivFhz-03'),
+    // MEK: VI. und VII. Zug, je 1 MTF (GrpFhz) und 3 ZF (ZivFhz)
+    bp(82, 'MEK', 'Kp VI. Zug GrpFhz-01'), bp(82, 'MEK', 'Kp VII. Zug GrpFhz-01'),
+    bp(81, 'MEK', 'Kp VI. Zug ZivFhz-01'), bp(81, 'MEK', 'Kp VI. Zug ZivFhz-02'), bp(81, 'MEK', 'Kp VI. Zug ZivFhz-03'),
+    bp(81, 'MEK', 'Kp VII. Zug ZivFhz-01'), bp(81, 'MEK', 'Kp VII. Zug ZivFhz-02'), bp(81, 'MEK', 'Kp VII. Zug ZivFhz-03'),
   ];
+  // Frühere Voreinstellungen der BePol: wer diese unverändert hat, bekommt die neuen
+  const OLD_BEPOL_SIGS = [
+    'DHuFüKw|Kompanie Fhz-{lfd2};FüKw|Kompanie KpFhr;FüKw|Kp IV. Zug ZgFhr-02;FüKw|Kp V. Zug ZgFhr-03;FüKw|Kp VI. Zug ZgFhr-04;FüKw|Kp VII. Zug ZgFhr-05;GefKw|Kompanie;GroKavKw|Kompanie Fhz-{lfd2};GruKw|Kp {zug}. Zug GrpFhz-{grp2};KavKw|Kompanie Fhz-{lfd2};KlKavKw|Kompanie Fhz-{lfd2};Anh KavKw|Kompanie Fhz-{lfd2};leBefKw|Kompanie Fhz-{lfd2};WaWe 10|Kompanie Fhz-{lfd2};LauKw|Kompanie Fhz-{lfd2}',
+    'DHuFüKw|Kompanie Fhz-{lfd2};FüKw|Kompanie KpFhr;FüKw|Kp IV. Zug ZgFhr-02;FüKw|Kp V. Zug ZgFhr-03;FüKw|Kp VI. Zug ZgFhr-04;FüKw|Kp VII. Zug ZgFhr-05;GefKw|Kompanie;GroKavKw|Kompanie Fhz-{lfd2};GruKw|Kp {zug}. Zug GrpFhz-{grp2};KavKw|Kompanie Fhz-{lfd2};KlKavKw|Kompanie Fhz-{lfd2};Anh KavKw|Kompanie Fhz-{lfd2};leBefKw|Kompanie Fhz-{lfd2};WaWe 10|Kp VIII. Zug Fhz-{lfd2};LauKw|Kompanie Fhz-{lfd2}',
+  ];
+  const bepolSig = (rows) => rows.filter((x) => x.org === 'BEPOL').map((x) => x.kuerzel + '|' + (x.text || '')).join(';');
   // Ab 1.7: Hubschrauber. Die Kennung (Christoph 11, D-HPND) bleibt, nur das Kürzel vorne wird vereinheitlicht.
   const lu = (type, kuerzel) => r('LUFT', type, kuerzel, '', { addedIn: '1.7' });
   const DEFAULT_LUFT = [lu(31, 'RTH'), lu(157, 'RTH-W'), lu(193, 'ITH'), lu(61, 'PolHbs'), lu(156, 'PolHbsW')];
@@ -520,7 +537,7 @@ DLK 23/12 = DLK
       LUFT: '{kuerzel} | {kennung}',
     },
     rows: DEFAULT_ROWS,
-    rowsVersion: '1.7',
+    rowsVersion: '1.7.2',
     stations: {}, // buildingId -> { org: 'FW'|'RD'|'POL'|'THW'|'OFF', nr: '43', ort: '' }
     exceptions: {}, // vehicleId -> { caption, grund, seit } – Ausnahmen, die nicht nach Schema benannt werden
   };
@@ -537,8 +554,8 @@ DLK 23/12 = DLK
       rufname: Object.assign(d.rufname, s.rufname || {}, (s.rufname && s.rufname.BEPOL === '') ? { BEPOL: d.rufname.BEPOL } : {}),
       templates: Object.assign(d.templates, s.templates || {}, (s.templates && s.templates.RD === '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}') ? { RD: d.templates.RD } : {},
         (s.templates && s.templates.BEPOL === '{kuerzel} | {rufname}{_}{wache2}/{nr2}') ? { BEPOL: d.templates.BEPOL } : {}),
-      rows: Array.isArray(s.rows) ? (s.rowsVersion === '1.7' ? s.rows : mergeNewRows(s.rows)) : d.rows,
-      rowsVersion: '1.7',
+      rows: Array.isArray(s.rows) ? (s.rowsVersion === '1.7.2' ? s.rows : mergeNewRows(s.rows)) : d.rows,
+      rowsVersion: '1.7.2',
       stations: s.stations || {},
       exceptions: s.exceptions && typeof s.exceptions === 'object' ? s.exceptions : {},
       orte: typeof s.orte === 'string' && s.orte.includes('[') ? s.orte : d.orte,  // alte Liste ohne Regionen ersetzen
@@ -548,7 +565,7 @@ DLK 23/12 = DLK
   function mergeNewRows(rows) {
     // BePol-Einträge aus 1.4 (nur Kürzel, sonst leer) durch das neue BePol-Schema ersetzen
     const bep = rows.filter((x) => x.org === 'BEPOL');
-    if (bep.length && bep.every((x) => !String(x.nr || '').trim() && !String(x.text || '').trim())) {
+    if ((bep.length && bep.every((x) => !String(x.nr || '').trim() && !String(x.text || '').trim())) || OLD_BEPOL_SIGS.includes(bepolSig(rows))) {
       rows = rows.filter((x) => x.org !== 'BEPOL').concat(DEFAULT_BEPOL.map(clone));
     }
     const known = new Set(rows.map((x) => x.org + '|' + x.type));
