@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612161140
+// @version      1.0.0.202612161821
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-16T11:40:08.551Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-16T18:21:12.898Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612161140';
+  const VERSION = '1.0.0.202612161821';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -3447,11 +3447,11 @@ DLK 23/12 = DLK
   window.__lssAlarmAssistent = { checkFastest, parseFastest, parseHelpPage, parseMissing, resolveMapping, buildPlan, loadSettings, setSettings: (s) => { S = s; }, setAaos: (a) => { AAOS = a; } };
 })();
     } }),
-    /* ===== Modul: Sprechwunsch-Assistent 0.2.1 (lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js) ===== */
-    Object.assign({"id":"sprechwunsch-assistent","name":"Sprechwunsch-Assistent","version":"0.2.1","description":"Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.","storeKeys":["lssSprechwunschAssistent.v1"],"themeKey":"lssSprechwunschAssistent.v1","launchIds":["lsa-nav","lsa-float"],"hook":"__lssSprechwunschAssistent","menuVisible":false,"source":"lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js"}, { run: function () {
+    /* ===== Modul: Sprechwunsch-Assistent 0.3.0 (lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js) ===== */
+    Object.assign({"id":"sprechwunsch-assistent","name":"Sprechwunsch-Assistent","version":"0.3.0","description":"Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.","storeKeys":["lssSprechwunschAssistent.v1"],"themeKey":"lssSprechwunschAssistent.v1","launchIds":["lsa-nav","lsa-float"],"hook":"__lssSprechwunschAssistent","menuVisible":false,"source":"lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.2.1';
+  const VERSION = '0.3.0';
 
   /*
    * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
@@ -3480,6 +3480,7 @@ DLK 23/12 = DLK
     hotkey: 'Enter',       // Taste: Vorschlag anfahren (leer = aus)
     hotkeyNext: 'n',       // Taste: zum nächsten Vorschlag wechseln
     showList: true,        // Rangliste im Panel zeigen
+    fms5Steady: true,      // Status 5 in der Funkliste nicht blinken lassen, dauerhaft rot
   };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function loadSettings() {
@@ -3626,6 +3627,22 @@ DLK 23/12 = DLK
   #lsa-box .muted{color:var(--fg2)}
   `;
   function ensureStyle() { if (!document.getElementById('lsa-style')) document.head.append(h('style', { id: 'lsa-style' }, CSS)); }
+  /* ---------- Status 5 in der Funkliste: nicht blinken, dauerhaft rot ---------- */
+  const FMS5_CSS = [
+    '#radio_messages_important .building_list_fms_5,',
+    '#radio_messages_important [class*="fms_5"],',
+    '#radio_messages_important [class*="fms5"],',
+    '#radio_messages_important .blink,',
+    '#radio_messages .building_list_fms_5 {',
+    '  animation: none !important; -webkit-animation: none !important; transition: none !important;',
+    '  opacity: 1 !important; visibility: visible !important;',
+    '  background: #d9534f !important; background-color: #d9534f !important; color: #fff !important; border-color: #d43f3a !important;',
+    '}'].join('\n');
+  function applyFms5Style() {
+    const old = document.getElementById('lsa-fms5-style');
+    if (!S.fms5Steady) { if (old) old.remove(); return; }
+    if (!old) (document.head || document.documentElement).append(h('style', { id: 'lsa-fms5-style' }, FMS5_CSS));
+  }
   function themeClass() { return 'lsa-theme' + (S.theme === 'light' ? ' light' : ''); }
 
   function h(tag, attrs, ...kids) {
@@ -3814,13 +3831,14 @@ DLK 23/12 = DLK
             row('Hotkey: markiertes Krankenhaus anfahren', keyIn('hotkey'), 'Wirkt nur im geöffneten Fahrzeugfenster und nur, wenn du die Taste drückst.'),
             row('Hotkey: nächster Vorschlag', keyIn('hotkeyNext')),
             row('Rangliste (Top 5) im Panel zeigen', check('showList')),
+            row('Status 5 in der Funkliste nicht blinken lassen (dauerhaft rot)', check('fms5Steady'), 'Wirkt sofort nach dem Speichern auf der Hauptseite.'),
             row('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } },
               h('option', { value: 'dark', selected: t.theme !== 'light' }, 'Dunkel'), h('option', { value: 'light', selected: t.theme === 'light' }, 'Hell')))),
           h('p', { class: 'muted' }, 'Das Script fährt nie selbst an und sucht keine Sprechwünsche heraus. Es markiert nur im offenen Fenster.')),
         foot));
     foot.append(
       h('button', { class: 'lsa-btn primary', onclick: () => {
-        S = Object.assign(S, t); saveSettings();
+        S = Object.assign(S, t); saveSettings(); applyFms5Style();
         ov.querySelector('#lsa-box').className = themeClass();
         if (document.getElementById('lsa-panel')) evaluate();
         foot.lastChild.textContent = 'Gespeichert.';
@@ -3855,7 +3873,7 @@ DLK 23/12 = DLK
   }
 
   if (/^\/vehicles\/\d+\/?$/.test(location.pathname)) initVehicle();
-  else if (window.top === window && (location.pathname === '/' || location.pathname === '')) addProfileEntry();
+  else if (window.top === window && (location.pathname === '/' || location.pathname === '')) { applyFms5Style(); addProfileEntry(); }
 
   // Für Tests ohne Spiel
   window.__lssSprechwunschAssistent = { readHospitals, choose, loadSettings };

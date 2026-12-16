@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Sprechwunsch-Assistent
 // @namespace    lss-sprechwunsch-assistent
-// @version      0.2.1
+// @version      0.3.0
 // @description  Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.2.1';
+  const VERSION = '0.3.0';
 
   /*
    * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
@@ -40,6 +40,7 @@
     hotkey: 'Enter',       // Taste: Vorschlag anfahren (leer = aus)
     hotkeyNext: 'n',       // Taste: zum nächsten Vorschlag wechseln
     showList: true,        // Rangliste im Panel zeigen
+    fms5Steady: true,      // Status 5 in der Funkliste nicht blinken lassen, dauerhaft rot
   };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function loadSettings() {
@@ -186,6 +187,22 @@
   #lsa-box .muted{color:var(--fg2)}
   `;
   function ensureStyle() { if (!document.getElementById('lsa-style')) document.head.append(h('style', { id: 'lsa-style' }, CSS)); }
+  /* ---------- Status 5 in der Funkliste: nicht blinken, dauerhaft rot ---------- */
+  const FMS5_CSS = [
+    '#radio_messages_important .building_list_fms_5,',
+    '#radio_messages_important [class*="fms_5"],',
+    '#radio_messages_important [class*="fms5"],',
+    '#radio_messages_important .blink,',
+    '#radio_messages .building_list_fms_5 {',
+    '  animation: none !important; -webkit-animation: none !important; transition: none !important;',
+    '  opacity: 1 !important; visibility: visible !important;',
+    '  background: #d9534f !important; background-color: #d9534f !important; color: #fff !important; border-color: #d43f3a !important;',
+    '}'].join('\n');
+  function applyFms5Style() {
+    const old = document.getElementById('lsa-fms5-style');
+    if (!S.fms5Steady) { if (old) old.remove(); return; }
+    if (!old) (document.head || document.documentElement).append(h('style', { id: 'lsa-fms5-style' }, FMS5_CSS));
+  }
   function themeClass() { return 'lsa-theme' + (S.theme === 'light' ? ' light' : ''); }
 
   function h(tag, attrs, ...kids) {
@@ -374,13 +391,14 @@
             row('Hotkey: markiertes Krankenhaus anfahren', keyIn('hotkey'), 'Wirkt nur im geöffneten Fahrzeugfenster und nur, wenn du die Taste drückst.'),
             row('Hotkey: nächster Vorschlag', keyIn('hotkeyNext')),
             row('Rangliste (Top 5) im Panel zeigen', check('showList')),
+            row('Status 5 in der Funkliste nicht blinken lassen (dauerhaft rot)', check('fms5Steady'), 'Wirkt sofort nach dem Speichern auf der Hauptseite.'),
             row('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } },
               h('option', { value: 'dark', selected: t.theme !== 'light' }, 'Dunkel'), h('option', { value: 'light', selected: t.theme === 'light' }, 'Hell')))),
           h('p', { class: 'muted' }, 'Das Script fährt nie selbst an und sucht keine Sprechwünsche heraus. Es markiert nur im offenen Fenster.')),
         foot));
     foot.append(
       h('button', { class: 'lsa-btn primary', onclick: () => {
-        S = Object.assign(S, t); saveSettings();
+        S = Object.assign(S, t); saveSettings(); applyFms5Style();
         ov.querySelector('#lsa-box').className = themeClass();
         if (document.getElementById('lsa-panel')) evaluate();
         foot.lastChild.textContent = 'Gespeichert.';
@@ -415,7 +433,7 @@
   }
 
   if (/^\/vehicles\/\d+\/?$/.test(location.pathname)) initVehicle();
-  else if (window.top === window && (location.pathname === '/' || location.pathname === '')) addProfileEntry();
+  else if (window.top === window && (location.pathname === '/' || location.pathname === '')) { applyFms5Style(); addProfileEntry(); }
 
   // Für Tests ohne Spiel
   window.__lssSprechwunschAssistent = { readHospitals, choose, loadSettings };
