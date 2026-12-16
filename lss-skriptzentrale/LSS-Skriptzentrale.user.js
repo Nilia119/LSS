@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612161124
+// @version      1.0.0.202612161130
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-16T11:24:24.435Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-16T11:30:01.743Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612161124';
+  const VERSION = '1.0.0.202612161130';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -1927,11 +1927,11 @@ DLK 23/12 = DLK
   window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
 })();
     } }),
-    /* ===== Modul: Alarm-Assistent 1.7.1 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
-    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.7.1","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
+    /* ===== Modul: Alarm-Assistent 1.7.2 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
+    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.7.2","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '1.7.1';
+  const VERSION = '1.7.2';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -2048,6 +2048,10 @@ DLK 23/12 = DLK
     'MTW-TZ': 'G+Tz+N+OV',
     'MzGW (FGr N)': 'G+Tz+N+OV',
   };
+  // Anhänger mit festem Zugfahrzeug: das Spiel schickt und zählt das Zugfahrzeug mit
+  // (BRmG R kommt immer mit einem LKW K 9, das bei „LKW K 9“ angerechnet wird)
+  const TRACTOR_OF = { '43': '42' };
+  const isTrailerType = (t) => /^Anh\b/.test(LSS_TYPES[t] || '') || Object.prototype.hasOwnProperty.call(TRACTOR_OF, t);
   // Vorgabe: „schnellstes Fahrzeug“-Regeln. Typ (AAO) = wenn dieser Typ am schnellsten ist, stattdessen diese AAO klicken
   const DEFAULT_FASTEST = 'Rüstwagen: RW, HLF 20, HLF 10, GKW (G+Tz+N+OV)';
   // Vorgabe: welche Fahrzeugtypen eine Anforderung erfüllen (nach der Liste von jxn_30 im LSS-Forum,
@@ -2367,6 +2371,15 @@ DLK 23/12 = DLK
     String(text || '').split(/\n/).forEach((line) => { const r = parseReplaceLine(line); if (r && r.label && r.types.length) out[r.label] = r.types; });
     return out;
   }
+  // Fahrzeugtypen (IDs), die eine Anforderung erfüllen: Ersatzregeln, gleicher Typname oder bekanntes Namensmuster
+  function typesForLabel(label) {
+    const r = findReplace(parseReplace(S.replace), label);
+    if (r && r.length) return r.map(String);
+    const same = Object.keys(LSS_TYPES).filter((id) => norm(LSS_TYPES[id]) === norm(label));
+    if (same.length) return same;
+    const g = GUESS.find((x) => norm(x[0]) === norm(label));
+    return g ? Object.keys(LSS_TYPES).filter((id) => g[1].test(LSS_TYPES[id])) : [];
+  }
   function findReplace(rep, label) {
     if (rep[label]) return rep[label];
     const k = Object.keys(rep).find((x) => norm(x) === norm(label)) || Object.keys(rep).find((x) => similarLabel(x, label));
@@ -2649,6 +2662,17 @@ DLK 23/12 = DLK
   // Ohne eigene Zuordnung wird hier direkt das schnellste freie Fahrzeug genau dieses Typs angehakt.
   const EXACT_TYPES = { 'Funkstreifenwagen': ['32'] };
   function addNeedSteps(plan, need, water, aaos) {
+    // Alle Fahrzeugtypen, die der Einsatz braucht. Damit nimmt das Script Anhänger wieder heraus, die ein
+    // Gruppen-Knopf mitbringt, die aber nicht gebraucht werden (z. B. Anh DLE aus „THW BrR Zg“, wenn nur
+    // BRmG R fehlt): Ihr Zugfahrzeug würde sonst als zusätzliches LKW K 9 o. Ä. mitfahren.
+    const needTypes = new Set(); let allKnown = true;
+    need.forEach((r) => { const t = typesForLabel(r.label); if (!t.length) allKnown = false; t.forEach((x) => needTypes.add(x)); });
+    plan.neededTypes = allKnown ? needTypes : null;
+    // Wie viele Zugfahrzeug-Typen (LKW K 9) höchstens gebraucht werden; Zugfahrzeuge der Anhänger zählen mit
+    plan.tractorNeed = {};
+    Object.values(TRACTOR_OF).forEach((tt) => {
+      plan.tractorNeed[tt] = need.filter((r) => typesForLabel(r.label).includes(tt)).reduce((m, r) => Math.max(m, r.n), 0);
+    });
     need = applyReplacements(need, plan);
     const fast = Object.assign({}, parseFastest(S.fastest, aaos));
     Object.entries(EXACT_TYPES).forEach(([label, types]) => {
@@ -2658,6 +2682,8 @@ DLK 23/12 = DLK
     const supply = {};
     const addSupply = (aao, clicks) => Object.entries(aao.entries || {}).forEach(([k, v]) => {
       if (Number(v) > 0 && !NON_VEHICLE_KEYS.test(k)) supply[k] = (supply[k] || 0) + Number(v) * clicks;
+      // BRmG R bringt sein LKW K 9 als Zugfahrzeug mit
+      if (Number(v) > 0 && (k === 'thw_brmg_r' || k === 't:43')) supply.thw_lkw = (supply.thw_lkw || 0) + Number(v) * clicks;
     });
     // Ersatzfahrzeuge aus den Regeln „schnellstes Fahrzeug“ (z. B. Rüstwagen: RW, HLF, GKW) zählen ebenfalls:
     // je Ersatztyp der Fahrzeugtyp selbst und die Klasse einer gleichnamigen Einzel-AAO („GKW“ -> gkw)
@@ -2797,8 +2823,55 @@ DLK 23/12 = DLK
 
   // Klickt den Plan ab. Rückgabe: erwartete Anzahl Fahrzeuge (null = nicht abschätzbar)
   // Angehakte Fahrzeuge, die eine Anforderung erfüllen (nach Typ)
-  const selectedOfTypes = (types) => Array.from(document.querySelectorAll('.vehicle_checkbox:checked'))
-    .filter((c) => types.includes(String(c.getAttribute('vehicle_type_id')))).length;
+  // Zugfahrzeuge angehakter Anhänger (z. B. LKW K 9 des BRmG R) zählen mit, wenn sie nicht selbst angehakt sind
+  const selectedOfTypes = (types) => {
+    const checked = Array.from(document.querySelectorAll('.vehicle_checkbox:checked'));
+    const ids = new Set(checked.map((c) => String(c.value)));
+    let n = checked.filter((c) => types.includes(String(c.getAttribute('vehicle_type_id')))).length;
+    checked.forEach((c) => {
+      const tr = TRACTOR_OF[String(c.getAttribute('vehicle_type_id'))];
+      const tv = c.getAttribute('tractive_vehicle_id');
+      if (tr && types.includes(tr) && !(tv && ids.has(String(tv)))) n++;
+    });
+    return n;
+  };
+  // Nicht benötigte Anhänger, die ein Gruppen-Knopf mitgebracht hat, wieder abwählen. Rückgabe: Anzahl
+  async function trimTrailers(plan, before) {
+    if (!plan.neededTypes) return 0;
+    const extra = Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => {
+      const t = String(c.getAttribute('vehicle_type_id'));
+      return !before.has(c.value || c.id) && isTrailerType(t) && !plan.neededTypes.has(t);
+    });
+    extra.forEach((c) => {
+      c.click();
+      const name = LSS_TYPES[String(c.getAttribute('vehicle_type_id'))] || 'Anhänger';
+      plan.trimmed = plan.trimmed || {};
+      plan.trimmed[name] = (plan.trimmed[name] || 0) + 1;
+    });
+    if (extra.length) await sleep(150);
+    // Zu viele Zugfahrzeug-Typen (z. B. LKW K 9 im Gruppen-Knopf zusätzlich zum LKW K 9 des BRmG R): Überzählige abwählen
+    let more = 0;
+    for (const tt of [...new Set(Object.values(TRACTOR_OF))]) {
+      const lim = (plan.tractorNeed || {})[tt];
+      if (lim == null) continue;
+      // nur, wenn ein angehakter Anhänger dieses Zugfahrzeug schon mitbringt
+      if (!Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).some((c) => TRACTOR_OF[String(c.getAttribute('vehicle_type_id'))] === tt)) continue;
+      let surplus = selectedOfTypes([tt]) - lim;
+      if (surplus <= 0) continue;
+      const checked = Array.from(document.querySelectorAll('.vehicle_checkbox:checked'));
+      const pulling = new Set(checked.map((c) => c.getAttribute('tractive_vehicle_id')).filter(Boolean).map(String));
+      for (const c of checked.slice().reverse()) {
+        if (surplus <= 0) break;
+        if (String(c.getAttribute('vehicle_type_id')) !== tt || before.has(c.value || c.id) || pulling.has(String(c.value))) continue;
+        c.click(); surplus--; more++;
+        const name = LSS_TYPES[tt];
+        plan.trimmed = plan.trimmed || {};
+        plan.trimmed[name] = (plan.trimmed[name] || 0) + 1;
+      }
+    }
+    if (more) await sleep(150);
+    return extra.length + more;
+  }
 
   async function clickPlan(plan) {
     let want = 0;
@@ -2891,6 +2964,9 @@ DLK 23/12 = DLK
     try {
       const before = checkedIds();
       let want = await clickPlan(plan);
+      plan.trimmed = null;
+      let trimmed = await trimTrailers(plan, before);
+      if (want != null) want -= trimmed;
       let got = checkedIds().size - before.size;
       let reloaded = false;
       // Nur nachladen, wenn die geladenen Fahrzeuge nicht gereicht haben, und nur so oft wie nötig (höchstens 3×)
@@ -2910,13 +2986,20 @@ DLK 23/12 = DLK
           const direct = plan.steps.filter((st) => st.kind === 'fastest' && (st.picked || []).some((x) => !x.includes('→')));
           if (direct.length) await clickPlan({ steps: direct });
         }
+        // Das Spiel wählt nach dem Nachladen die Gruppen-Knöpfe samt Anhänger erneut aus
+        const prevTrim = plan.trimmed; plan.trimmed = null;
+        const t2 = await trimTrailers(plan, before);
+        if (!plan.trimmed) plan.trimmed = prevTrim;
+        if (want != null && t2 > trimmed) want -= (t2 - trimmed);
+        trimmed = Math.max(trimmed, t2);
         got = checkedIds().size - before.size;
         reloaded = true;
       }
       const short = want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
       const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => s.label.replace(/^\d+× /, '') + ': ' + s.picked.join(', '));
       if (gameMsgs.length) plan.gameMsgs = gameMsgs;
-      panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
+      const trimTxt = plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '';
+      panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
         (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), (short || gameMsgs.length) ? 'warn' : 'muted');
     } finally { GAME_MSGS = null; applying = false; }
   }
