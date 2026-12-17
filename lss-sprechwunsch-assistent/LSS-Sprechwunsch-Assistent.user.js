@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Sprechwunsch-Assistent
 // @namespace    lss-sprechwunsch-assistent
-// @version      0.3.0
+// @version      0.3.1
 // @description  Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
 
   /*
    * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
@@ -196,7 +196,8 @@
     '#radio_messages .building_list_fms_5 {',
     '  animation: none !important; -webkit-animation: none !important; transition: none !important;',
     '  opacity: 1 !important; visibility: visible !important;',
-    '  background: #d9534f !important; background-color: #d9534f !important; color: #fff !important; border-color: #d43f3a !important;',
+    '  background: #ff0000 !important; background-color: #ff0000 !important; background-image: none !important; color: #fff !important; font-weight: bold !important;',
+    '  border: 1px solid #ffffff !important; box-shadow: 0 0 6px 2px rgba(255, 0, 0, 0.9) !important;',
     '}'].join('\n');
   function applyFms5Style() {
     const old = document.getElementById('lsa-fms5-style');

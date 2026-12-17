@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612161821
+// @version      1.0.0.202612171109
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-16T18:21:12.898Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-17T11:09:32.797Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612161821';
+  const VERSION = '1.0.0.202612171109';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -3447,11 +3447,11 @@ DLK 23/12 = DLK
   window.__lssAlarmAssistent = { checkFastest, parseFastest, parseHelpPage, parseMissing, resolveMapping, buildPlan, loadSettings, setSettings: (s) => { S = s; }, setAaos: (a) => { AAOS = a; } };
 })();
     } }),
-    /* ===== Modul: Sprechwunsch-Assistent 0.3.0 (lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js) ===== */
-    Object.assign({"id":"sprechwunsch-assistent","name":"Sprechwunsch-Assistent","version":"0.3.0","description":"Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.","storeKeys":["lssSprechwunschAssistent.v1"],"themeKey":"lssSprechwunschAssistent.v1","launchIds":["lsa-nav","lsa-float"],"hook":"__lssSprechwunschAssistent","menuVisible":false,"source":"lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js"}, { run: function () {
+    /* ===== Modul: Sprechwunsch-Assistent 0.3.1 (lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js) ===== */
+    Object.assign({"id":"sprechwunsch-assistent","name":"Sprechwunsch-Assistent","version":"0.3.1","description":"Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.","storeKeys":["lssSprechwunschAssistent.v1"],"themeKey":"lssSprechwunschAssistent.v1","launchIds":["lsa-nav","lsa-float"],"hook":"__lssSprechwunschAssistent","menuVisible":false,"source":"lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
 
   /*
    * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
@@ -3636,7 +3636,8 @@ DLK 23/12 = DLK
     '#radio_messages .building_list_fms_5 {',
     '  animation: none !important; -webkit-animation: none !important; transition: none !important;',
     '  opacity: 1 !important; visibility: visible !important;',
-    '  background: #d9534f !important; background-color: #d9534f !important; color: #fff !important; border-color: #d43f3a !important;',
+    '  background: #ff0000 !important; background-color: #ff0000 !important; background-image: none !important; color: #fff !important; font-weight: bold !important;',
+    '  border: 1px solid #ffffff !important; box-shadow: 0 0 6px 2px rgba(255, 0, 0, 0.9) !important;',
     '}'].join('\n');
   function applyFms5Style() {
     const old = document.getElementById('lsa-fms5-style');
