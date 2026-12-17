@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.7.2
+// @version      1.8.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.7.2';
+  const VERSION = '1.8.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -148,6 +148,7 @@
     onlyIfEmpty: true,       // nur wenn noch kein Fahrzeug angehakt ist
     useMissing: true,        // bei laufenden Einsätzen „Fehlende Fahrzeuge“ auswerten
     subtractDriving: true,   // eigene Fahrzeuge auf Anfahrt von den fehlenden abziehen
+    hotkey: 'Enter',         // Taste für „Vorauswählen“ im Einsatzfenster ('' = aus)
     suppressAlert: true,     // Spiel-Popups „Es fehlen: …“ im Einsatzfenster unterdrücken (stehen im Feld)
     chanceMin: 101,          // Wahrscheinliche Anforderungen ab X % mitnehmen (101 = nie)
     onlyLearned: true,       // nur gemerkte Einsatzarten vorwählen, keine eigenen Vorschläge
@@ -595,12 +596,65 @@
   }
 
   // „Zusätzlich benötigte Fahrzeuge: 2 Löschfahrzeuge, 1 ELW 1“ -> [{label, n}]
+  // Tabelle „Am Einsatzort fehlend | Auf Anfahrt | Noch benötigt | Ausgewählt“ (z. B. vom LSS-Manager), die
+  // die Fehl-Meldung des Spiels ersetzt und versteckt. „Noch benötigt“ zieht Fahrzeuge auf Anfahrt schon ab.
+  function parseMissingTable(known) {
+    const clean = (x) => String(x || '').replace(/\s+/g, ' ').trim();
+    const tables = Array.from(document.querySelectorAll('table')).filter((t) => {
+      if (t.closest('#laa-panel, #laa-overlay')) return false;
+      const head = Array.from(t.querySelectorAll('thead th, tr:first-child th')).map((th) => clean(th.textContent));
+      return head.some((x) => /^noch ben(ö|oe)tigt/i.test(x));
+    });
+    if (!tables.length) return null;
+    const out = []; const unknown = []; let water = 0; let any = false;
+    tables.forEach((t) => {
+      const head = Array.from(t.querySelectorAll('thead th, tr:first-child th')).map((th) => clean(th.textContent));
+      const col = head.findIndex((x) => /^noch ben(ö|oe)tigt/i.test(x));
+      Array.from(t.querySelectorAll('tbody tr')).forEach((tr) => {
+        const cells = Array.from(tr.children).map((td) => clean(td.textContent));
+        if (cells.length <= col) return;
+        any = true;
+        const name = cells[0];
+        const n = Number(String(cells[col]).replace(/\./g, '').replace(',', '.'));
+        if (!name || !Number.isFinite(n) || n <= 0) return;
+        if (/wasser/i.test(name) && !/(GW|SW|wagen|fahrzeug|tank)/i.test(name)) { water += n; return; }
+        if (/sonderl(ö|oe)schmittel$|schaum|personal|^\d/i.test(name) && !/(fahrzeug|wagen|anh|ab-|tlf|lf)/i.test(name.replace(/sonderl(ö|oe)schmittel/i, ''))) return;
+        const lab = matchMissingLabel(name, known);
+        if (lab) out.push({ label: lab, n }); else unknown.push(n + ' ' + name);
+      });
+    });
+    if (!any) return null;
+    return { list: out, unknown, raw: 'Tabelle „Noch benötigt“', water, afterDriving: true };
+  }
+  // Name aus der Fehl-Meldung -> bekannte Anforderung. Auch „Löschfahrzeuge (LF)“, „LKW Kipper (LKW K 9)“
+  function matchMissingLabel(name, known) {
+    const tryOne = (txt) => {
+      txt = String(txt || '').trim();
+      if (!txt) return null;
+      const nl = norm(txt);
+      const g = GUESS.find((x) => x[1].test(txt));
+      return known.find((l) => norm(l) === nl) || (g && g[0]) ||
+        known.filter((l) => { const k = norm(l); return k && nl && (k.startsWith(nl) || nl.startsWith(k)); }).sort((a, b) => a.length - b.length)[0] || null;
+    };
+    const inner = (name.match(/\(([^()]+)\)\s*$/) || [])[1];
+    const outer = name.replace(/\s*\([^()]*\)\s*$/, '');
+    // Bekannte Anforderung mit Klammer (z. B. „Funkstreifenwagen (Dienstgruppenleitung)“) zuerst vollständig
+    const exact = known.find((l) => norm(l) === norm(name));
+    const g = GUESS.find((x) => x[1].test(name));
+    return exact || (g && g[0]) || (inner && tryOne(inner)) || tryOne(outer) || tryOne(name);
+  }
+
   function parseMissing(labels) {
     const el = document.querySelector('#missing_text');
-    if (!el || el.classList.contains('hidden') || el.style.display === 'none') return null;
+    const table = parseMissingTable(labels.concat(KNOWN_LABELS));
+    // Die Tabelle gilt nur, wenn die Meldung des Spiels versteckt ist oder fehlt; sonst die Meldung
+    const hidden = el && (el.classList.contains('hidden') || el.style.display === 'none' || (!el.offsetParent && !el.getClientRects().length && document.body.getClientRects().length));
+    if (table && (!el || hidden)) return table;
+    if (!el) return null;
     const clean = (x) => x.replace(/\s+/g, ' ').trim();
     const txt = clean(el.textContent);
-    if (!txt) return null;
+    // Versteckte Meldung (z. B. durch den LSS-Manager ersetzt) trotzdem lesen, sofern sie Text enthält
+    if (!txt) return table;
     // Teile der Meldung: wenn das Spiel sie getrennt auszeichnet, nur Fahrzeuge (und Wasser) lesen
     const partsEl = Array.from(el.querySelectorAll('[data-requirement-type]'));
     const sections = partsEl.length
@@ -614,7 +668,7 @@
     sections.forEach((sec) => {
       // Personal-Teil abschneiden, falls im selben Text („… Benötigtes Personal: 10 Feuerwehrleute“)
       sec = sec.replace(/\.?\s*(Benötigtes|Zusätzlich benötigtes|Fehlendes)\s+Personal\b.*$/i, '');
-      const wb = sec.match(/Wasser(?:bedarf)?\s*:\s*([\d.]+)\s*l\b/i) || sec.match(/([\d.]+)\s*l(?:iter)?\.?\s+Wasser\b(?!\s*,)/i);
+      const wb = sec.match(/Wasser(?:bedarf)?\s*:\s*([\d.]+)\s*l\b/i) || sec.match(/([\d.]+)\s*l(?:iter)?\.?\s+Wasser\b/i);
       if (wb) { water += Number(wb[1].replace(/\./g, '')); sec = sec.replace(wb[0], ''); }
       if (!/\d/.test(sec)) return;
       const body = sec.includes(':') ? sec.slice(sec.indexOf(':') + 1) : sec;
@@ -622,13 +676,16 @@
     });
     items.forEach((part) => {
       const m = part.match(/^(\d+)\s*x?\s+(.+)$/i);
+      // Personal (Feuerwehrleute, Polizisten, Helfer …) gehört nicht zu den Fahrzeugen
+      if (m && /^(feuerwehrleute|feuerwehrmann|polizist|helfer|einsatzleiter|thw-helfer|personal|betreuungshelfer|verpflegungshelfer)/i.test(m[2].trim())) return;
       if (!m) { unknown.push(part); return; }
       const nl = norm(m[2]);
       // Abkürzungen wie im Spiel („FuStW“) über die bekannten Namensmuster, erst danach Präfix-Vergleich
       // (sonst würde „FuStW“ als „FuStW (AP)“ gelesen)
       const g = GUESS.find((x) => x[1].test(m[2].trim()));
       const lab = known.find((l) => norm(l) === nl) || (g && g[0]) ||
-        known.filter((l) => { const k = norm(l); return k.startsWith(nl) || nl.startsWith(k); }).sort((a, b) => a.length - b.length)[0];
+        known.filter((l) => { const k = norm(l); return k.startsWith(nl) || nl.startsWith(k); }).sort((a, b) => a.length - b.length)[0] ||
+        matchMissingLabel(m[2].trim(), known);
       if (lab) out.push({ label: lab, n: Number(m[1]) }); else unknown.push(part);
     });
     return { list: out, unknown, raw: txt, water };
@@ -692,7 +749,7 @@
       }
       plan.source = 'nachalarmieren: fehlende Fahrzeuge laut Einsatz';
       if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
-      addNeedSteps(plan, await subtractDriving(miss.list, plan), miss.water, aaos);
+      addNeedSteps(plan, miss.afterDriving ? miss.list : await subtractDriving(miss.list, plan), miss.water, aaos);
       return plan;
     }
 
@@ -837,7 +894,7 @@
     let need; let water;
     if (miss && (miss.list.length || miss.water)) {
       plan.source = 'fehlende Fahrzeuge laut Einsatzfenster';
-      need = await subtractDriving(miss.list, plan); water = miss.water;
+      need = miss.afterDriving ? miss.list : await subtractDriving(miss.list, plan); water = miss.water;
       if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
     } else if (vehiclesAlreadyAssigned() > 0) {
       // Laufender Einsatz ohne Fehl-Meldung: nichts doppelt schicken
@@ -1147,6 +1204,25 @@
 
   /* ---------- Einsatzfenster ---------- */
   let clickLog = {};      // AAO-Klicks des Spielers in diesem Fenster (für „merken“)
+  // Hotkey für „Vorauswählen“. Einmal je Fenster; die Taste wird abgefangen, damit das Spiel sie nicht
+  // selbst auswertet (z. B. Enter als Formular-Absenden). Nicht in Textfeldern und nicht im Einstellungsfenster.
+  let hotkeyRun = null;
+  function installHotkey() {
+    if (window.__laaHotkey) return;
+    window.__laaHotkey = true;
+    document.addEventListener('keydown', (e) => {
+      const key = S.hotkey;
+      if (!key || !hotkeyRun || e.key !== key || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
+      const el = e.target;
+      if (el && (el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) ||
+        (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/i.test(el.type || '')))) return;
+      if (document.getElementById('laa-overlay')) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      hotkeyRun();
+    }, true);
+  }
+  const keyLabel = (k) => (k === ' ' ? 'Leertaste' : k || 'aus');
+
   async function initMission() {
     // Sperre: nur einmal pro Einsatzfenster, auch wenn das Script doppelt geladen wurde
     const root = document.documentElement;
@@ -1164,6 +1240,7 @@
     const listEl = h('div');
     const statusEl = h('div', { class: 'muted' }, 'Lade Anforderungen …');
     const runBtn = h('button', { type: 'button', class: 'laa-btn primary', disabled: true }, 'Vorauswählen');
+    if (S.hotkey) runBtn.title = 'Taste: ' + keyLabel(S.hotkey);
     const learnBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Merkt sich die AAO-Knöpfe, die du in diesem Fenster selbst geklickt hast, für alle Einsätze dieser Art.' }, 'Für diese Einsatzart merken');
     const forgetBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' } }, 'Gemerktes löschen');
     const missBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Liest die fehlenden Fahrzeuge aus dem Einsatzfenster (sonst die Anforderungen der Einsatzart) und wählt sie über deine AAO-Knöpfe und Gruppen vor. Alarmieren musst du selbst.' }, 'Fehlende vorwählen');
@@ -1239,6 +1316,13 @@
     };
 
     runBtn.onclick = () => plan && applyPlan(plan, panel);
+    // Ist beim Öffnen nichts zu tun gewesen (Meldung des Spiels kam evtl. erst später), neu einlesen
+    hotkeyRun = async () => {
+      if (applying) return;
+      if (runBtn.disabled) { try { await refresh(); } catch (e) { /* Status zeigt refresh */ } }
+      if (!runBtn.disabled) runBtn.click();
+    };
+    installHotkey();
     learnBtn.onclick = () => {
       const picks = Object.assign({}, clickLog);
       if (!Object.keys(picks).length) { panel.status('Klicke zuerst die gewünschten AAO-Knöpfe selbst an, dann „merken“.', 'warn'); return; }
@@ -1363,6 +1447,10 @@
       field('Beim Öffnen eines Einsatzes', chk('autoSelect', 'automatisch vorauswählen (sonst nur per Knopf „Vorauswählen“)')),
       field('', chk('onlyIfEmpty', 'nur wenn noch kein Fahrzeug angehakt ist')),
       field('Laufende Einsätze', chk('useMissing', '„Fehlende Fahrzeuge“ des Spiels nachalarmieren lassen (Vorauswahl)')),
+      field('Taste für „Vorauswählen“', h('span', null,
+        h('input', { type: 'text', readOnly: true, value: keyLabel(t.hotkey), style: { width: '110px' }, title: 'Hier klicken und die gewünschte Taste drücken',
+          onkeydown: (e) => { e.preventDefault(); e.stopPropagation(); if (['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key)) return; t.hotkey = e.key === 'Escape' ? '' : e.key; e.target.value = keyLabel(t.hotkey); } }),
+        h('span', { class: 'muted' }, ' Feld anklicken und Taste drücken, Esc = aus. Wirkt nicht in Textfeldern.'))),
       field('Popup „Es fehlen …“', chk('suppressAlert', 'nicht als Browser-Meldung zeigen, sondern im Feld des Assistenten')),
       field('', chk('subtractDriving', 'eigene Fahrzeuge auf Anfahrt davon abziehen (das Spiel zählt bei „fehlt“ nur Fahrzeuge vor Ort)')),
       field('Vorschläge', chk('onlyLearned', 'nur gemerkte Einsatzarten vorwählen (keine eigenen Vorschläge aus Einsatz-AAO oder Anforderungen)')),
@@ -1416,7 +1504,7 @@
           localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
         } }, 'Alles zurücksetzen'))));
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
-      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'].forEach((k) => { S[k] = t[k]; });
+      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'].forEach((k) => { S[k] = t[k]; });
       saveSettings();
       const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
       setFoot(h('span', null, 'Gespeichert.'));
