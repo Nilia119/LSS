@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612171218
+// @version      1.0.0.202612171251
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-17T12:18:03.267Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-17T12:51:25.154Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612171218';
+  const VERSION = '1.0.0.202612171251';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -26,8 +26,8 @@
    */
 
   const MODULES = [
-    /* ===== Modul: Namensgenerator 1.7.2 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.7.2","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
+    /* ===== Modul: Namensgenerator 1.8.0 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.8.0","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -473,6 +473,14 @@ DLK 23/12 = DLK
     const own = (S.stations[b.id] || {}).vorschlag;
     let text = '';
     let quelle = '';
+    // Regeln des Ausbau-Planers (falls installiert) haben Vorrang vor dem Vorschlagstext hier
+    let planerNote = '';
+    if (!(own && own.trim()) && window.__lssAusbauPlaner && typeof window.__lssAusbauPlaner.vorschlag === 'function') {
+      let ap = null;
+      try { ap = window.__lssAusbauPlaner.vorschlag(b, vehicles); } catch (e) { console.warn('[Namensgenerator] Ausbau-Planer:', e); }
+      if (ap && ap.items.length) return { quelle: ap.quelle, items: ap.items.map((x) => Object.assign({ unbekannt: false }, x)), extra: ap.extra };
+      if (ap && ap.skip) planerNote = 'Im Ausbau-Planer steht diese Wache auf „Nicht planen“.';
+    }
     if (own && own.trim()) { text = own; quelle = 'eigener Vorschlag dieser Wache'; } else {
       const sec = v[st.org] || {};
       const nr = parseInt(st.nr, 10);
@@ -481,7 +489,7 @@ DLK 23/12 = DLK
       else if (d != null && sec[nr % 2 === 0 ? 'gerade' : 'ungerade'] != null) { const k = nr % 2 === 0 ? 'gerade' : 'ungerade'; text = sec[k]; quelle = k + ' Wachen-Nr.'; }
       else if (sec['*'] != null) { text = sec['*']; quelle = 'alle Wachen'; }
     }
-    if (!text) return { quelle: '', items: [], extra: [] };
+    if (!text) return { quelle: '', items: [], extra: [], note: planerNote };
     const used = new Set();
     const items = parseListe(text).map((it) => {
       const r = resolveTypes(it.raw, st.org, v.alias);
@@ -500,7 +508,7 @@ DLK 23/12 = DLK
     const r = computeVorschlag(station, vehicles);
     const box = h('fieldset', { class: 'lng-vorschlag' }, h('legend', null, 'Fahrzeugvorschlag' + (r.quelle ? ' (' + r.quelle + ')' : '')));
     if (!r.items.length) {
-      box.append(h('p', { class: 'muted' }, 'Für diese Wache ist kein Vorschlag hinterlegt (Einstellungen → Fahrzeugvorschläge).'));
+      box.append(h('p', { class: 'muted' }, r.note || ('Für diese Wache ist kein Vorschlag hinterlegt (Ausbau-Planer → Regeln' + (window.__lssAusbauPlaner ? '' : ', falls installiert,') + ' oder Einstellungen → Fahrzeugvorschläge).')));
       return box;
     }
     const tb = h('tbody');
@@ -5598,11 +5606,11 @@ DLK 23/12 = DLK
   window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
 })();
     } }),
-    /* ===== Modul: Ausbau-Planer 0.5.1 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
-    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.5.1","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
+    /* ===== Modul: Ausbau-Planer 0.6.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.6.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.5.1';
+  const VERSION = '0.6.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -5612,7 +5620,9 @@ DLK 23/12 = DLK
    * und verschiebt keine Fahrzeuge. Links führen nur auf die passende Seite im Spiel.
    */
 
-  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+  // Oberfläche nur auf der Hauptseite. Die Regeln (Soll je Wache) stehen auf allen Seiten bereit,
+  // z. B. für den Fahrzeugvorschlag des Namensgenerators auf der Kaufseite.
+  const MAIN = window.top === window && (location.pathname === '/' || location.pathname === '');
 
   const STORE_KEY = 'lssAusbauPlaner.v1';
   const DEFAULTS = {
@@ -5648,7 +5658,12 @@ DLK 23/12 = DLK
     s = Object.assign({}, DEFAULTS, s || {});
     if (!Array.isArray(s.rules)) s.rules = [];
     if (!s.st || typeof s.st !== 'object') s.st = {};
-    if (s.numRe === '(\\d+)\\s*\\|') s.numRe = DEFAULTS.numRe;   // altes Muster verlangte das „|“
+    if (s.numRe === '(\\d+)\\s*\\|') s.numRe = DEFAULTS.numRe;
+    for (const ex of Object.values(s.st)) {
+      if (!ex || typeof ex !== 'object') continue;
+      ex.on = (Array.isArray(ex.on) ? ex.on : []).filter((x) => typeof x === 'string' && x);
+      ex.off = (Array.isArray(ex.off) ? ex.off : []).filter((x) => typeof x === 'string' && x);
+    }   // altes Muster verlangte das „|“
     // Regeln ohne oder mit doppelter ID (Fehler beim Kopieren bis v0.1.1) reparieren
     const seen = new Set();
     s.rules = s.rules.filter((r) => r && typeof r === 'object').map((r) => {
@@ -5863,6 +5878,16 @@ DLK 23/12 = DLK
     });
     return NUM;
   }
+  function numOf(b) {
+    const n = numbers();
+    if (b.id in n) return n[b.id];
+    if (S.numFrom === 'order') return null;
+    let re = null;
+    try { re = new RegExp(S.numRe || '(\\d+)'); } catch (e) { re = /(\d+)/; }
+    const m = String(b.caption || '').match(re);
+    const v = m ? Number(m[1] != null ? m[1] : m[0]) : NaN;
+    return Number.isFinite(v) ? v : null;
+  }
   function parseNums(text) {
     const set = new Set();
     String(text || '').split(/[,;\s]+/).forEach((p) => {
@@ -5894,7 +5919,7 @@ DLK 23/12 = DLK
   const ruleFor = (r, b) => r.types.some((t) => typesOf(b).includes(t));
   function ruleMatches(r, b) {
     if (!r.on || !ruleFor(r, b)) return false;
-    const nr = numbers()[b.id];
+    const nr = numOf(b);
     switch (r.when) {
       case 'all': return true;
       case 'mod': {
@@ -5921,7 +5946,8 @@ DLK 23/12 = DLK
    * Soll und Ist je Wache
    * ------------------------------------------------------------------ */
   const opApply = (dst, src, op) => {
-    for (const [k, n] of Object.entries(src)) dst[k] = op === 'set' ? n : (dst[k] || 0) + n;
+    // „setzt“: positive Anzahl ersetzt, negative zieht ab (z. B. „-2x RTW“)
+    for (const [k, n] of Object.entries(src)) dst[k] = op === 'set' && n >= 0 ? n : (dst[k] || 0) + n;
   };
   function sollOf(b) {
     const ex = S.st[b.id] || {};
@@ -6867,9 +6893,38 @@ DLK 23/12 = DLK
       document.body.append(h('button', { id: 'lap-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '58px', zIndex: 9999 }, onclick: () => openUI() }, 'Ausbau-Planer'));
     }
   }
-  addProfileEntry();
+  if (MAIN) addProfileEntry();
 
-  window.__lssAusbauPlaner = { open: openUI, VERSION, menuVisible: LSZ_MENU_VISIBLE, parseItems, planOf: (b) => planOf(b) };
+  /*
+   * Fahrzeug-Soll einer Wache für andere Module (z. B. Namensgenerator auf der Kaufseite).
+   * b: Gebäude wie in /api/buildings, vehicles: Fahrzeuge der Wache. Liest nur.
+   * Rückgabe: null (keine Regel) | { quelle, skip, items: [{ name, soll, ist }], extra: [{ name, n }] }
+   */
+  function vorschlagFor(b0, vehicles) {
+    if (!b0) return null;
+    const b = b0.small_building && SMALL_OF[b0.building_type] != null ? Object.assign({}, b0, { building_type: SMALL_OF[b0.building_type] }) : b0;
+    if (!PLAN_TYPES.includes(Number(b.building_type))) return null;
+    const soll = sollOf(b);
+    if (soll.mode === 'skip') return { skip: true, quelle: 'Ausbau-Planer: Wache auf „Nicht planen“', items: [], extra: [] };
+    if (!Object.keys(soll.veh).length) return null;
+    const left = {};
+    (vehicles || []).forEach((v) => (left[v.vehicle_type] = left[v.vehicle_type] || []).push(v));
+    const keys = Object.keys(soll.veh).sort((a, c) => (a[0] === 'g' ? 1 : 0) - (c[0] === 'g' ? 1 : 0));
+    const got = {};
+    for (const key of keys) {
+      let need = soll.veh[key]; got[key] = 0;
+      for (const id of keyIds(key)) { const l = left[id] || []; while (need > 0 && l.length) { l.pop(); need--; got[key]++; } }
+    }
+    const extra = Object.entries(left).filter(([, l]) => l.length).map(([id, l]) => ({ name: vehName(id), n: l.length }));
+    return {
+      skip: false,
+      quelle: 'Ausbau-Planer: ' + (soll.mode === 'own' ? 'eigenes Soll' : soll.rules.map((r) => r.name).join(' + ') || 'Ergänzung der Wache'),
+      items: Object.keys(soll.veh).map((key) => ({ name: keyName(key), soll: soll.veh[key], ist: got[key] || 0 })),
+      extra,
+    };
+  }
+
+  window.__lssAusbauPlaner = { open: openUI, VERSION, menuVisible: LSZ_MENU_VISIBLE, parseItems, planOf: (b) => planOf(b), vorschlag: vorschlagFor };
 })();
     } })
   ];

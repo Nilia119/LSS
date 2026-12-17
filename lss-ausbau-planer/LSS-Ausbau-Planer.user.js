@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.5.1
+// @version      0.6.0
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.5.1';
+  const VERSION = '0.6.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -21,7 +21,9 @@
    * und verschiebt keine Fahrzeuge. Links führen nur auf die passende Seite im Spiel.
    */
 
-  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+  // Oberfläche nur auf der Hauptseite. Die Regeln (Soll je Wache) stehen auf allen Seiten bereit,
+  // z. B. für den Fahrzeugvorschlag des Namensgenerators auf der Kaufseite.
+  const MAIN = window.top === window && (location.pathname === '/' || location.pathname === '');
 
   const STORE_KEY = 'lssAusbauPlaner.v1';
   const DEFAULTS = {
@@ -57,7 +59,12 @@
     s = Object.assign({}, DEFAULTS, s || {});
     if (!Array.isArray(s.rules)) s.rules = [];
     if (!s.st || typeof s.st !== 'object') s.st = {};
-    if (s.numRe === '(\\d+)\\s*\\|') s.numRe = DEFAULTS.numRe;   // altes Muster verlangte das „|“
+    if (s.numRe === '(\\d+)\\s*\\|') s.numRe = DEFAULTS.numRe;
+    for (const ex of Object.values(s.st)) {
+      if (!ex || typeof ex !== 'object') continue;
+      ex.on = (Array.isArray(ex.on) ? ex.on : []).filter((x) => typeof x === 'string' && x);
+      ex.off = (Array.isArray(ex.off) ? ex.off : []).filter((x) => typeof x === 'string' && x);
+    }   // altes Muster verlangte das „|“
     // Regeln ohne oder mit doppelter ID (Fehler beim Kopieren bis v0.1.1) reparieren
     const seen = new Set();
     s.rules = s.rules.filter((r) => r && typeof r === 'object').map((r) => {
@@ -272,6 +279,16 @@
     });
     return NUM;
   }
+  function numOf(b) {
+    const n = numbers();
+    if (b.id in n) return n[b.id];
+    if (S.numFrom === 'order') return null;
+    let re = null;
+    try { re = new RegExp(S.numRe || '(\\d+)'); } catch (e) { re = /(\d+)/; }
+    const m = String(b.caption || '').match(re);
+    const v = m ? Number(m[1] != null ? m[1] : m[0]) : NaN;
+    return Number.isFinite(v) ? v : null;
+  }
   function parseNums(text) {
     const set = new Set();
     String(text || '').split(/[,;\s]+/).forEach((p) => {
@@ -303,7 +320,7 @@
   const ruleFor = (r, b) => r.types.some((t) => typesOf(b).includes(t));
   function ruleMatches(r, b) {
     if (!r.on || !ruleFor(r, b)) return false;
-    const nr = numbers()[b.id];
+    const nr = numOf(b);
     switch (r.when) {
       case 'all': return true;
       case 'mod': {
@@ -330,7 +347,8 @@
    * Soll und Ist je Wache
    * ------------------------------------------------------------------ */
   const opApply = (dst, src, op) => {
-    for (const [k, n] of Object.entries(src)) dst[k] = op === 'set' ? n : (dst[k] || 0) + n;
+    // „setzt“: positive Anzahl ersetzt, negative zieht ab (z. B. „-2x RTW“)
+    for (const [k, n] of Object.entries(src)) dst[k] = op === 'set' && n >= 0 ? n : (dst[k] || 0) + n;
   };
   function sollOf(b) {
     const ex = S.st[b.id] || {};
@@ -1276,7 +1294,36 @@
       document.body.append(h('button', { id: 'lap-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '58px', zIndex: 9999 }, onclick: () => openUI() }, 'Ausbau-Planer'));
     }
   }
-  addProfileEntry();
+  if (MAIN) addProfileEntry();
 
-  window.__lssAusbauPlaner = { open: openUI, VERSION, menuVisible: LSZ_MENU_VISIBLE, parseItems, planOf: (b) => planOf(b) };
+  /*
+   * Fahrzeug-Soll einer Wache für andere Module (z. B. Namensgenerator auf der Kaufseite).
+   * b: Gebäude wie in /api/buildings, vehicles: Fahrzeuge der Wache. Liest nur.
+   * Rückgabe: null (keine Regel) | { quelle, skip, items: [{ name, soll, ist }], extra: [{ name, n }] }
+   */
+  function vorschlagFor(b0, vehicles) {
+    if (!b0) return null;
+    const b = b0.small_building && SMALL_OF[b0.building_type] != null ? Object.assign({}, b0, { building_type: SMALL_OF[b0.building_type] }) : b0;
+    if (!PLAN_TYPES.includes(Number(b.building_type))) return null;
+    const soll = sollOf(b);
+    if (soll.mode === 'skip') return { skip: true, quelle: 'Ausbau-Planer: Wache auf „Nicht planen“', items: [], extra: [] };
+    if (!Object.keys(soll.veh).length) return null;
+    const left = {};
+    (vehicles || []).forEach((v) => (left[v.vehicle_type] = left[v.vehicle_type] || []).push(v));
+    const keys = Object.keys(soll.veh).sort((a, c) => (a[0] === 'g' ? 1 : 0) - (c[0] === 'g' ? 1 : 0));
+    const got = {};
+    for (const key of keys) {
+      let need = soll.veh[key]; got[key] = 0;
+      for (const id of keyIds(key)) { const l = left[id] || []; while (need > 0 && l.length) { l.pop(); need--; got[key]++; } }
+    }
+    const extra = Object.entries(left).filter(([, l]) => l.length).map(([id, l]) => ({ name: vehName(id), n: l.length }));
+    return {
+      skip: false,
+      quelle: 'Ausbau-Planer: ' + (soll.mode === 'own' ? 'eigenes Soll' : soll.rules.map((r) => r.name).join(' + ') || 'Ergänzung der Wache'),
+      items: Object.keys(soll.veh).map((key) => ({ name: keyName(key), soll: soll.veh[key], ist: got[key] || 0 })),
+      extra,
+    };
+  }
+
+  window.__lssAusbauPlaner = { open: openUI, VERSION, menuVisible: LSZ_MENU_VISIBLE, parseItems, planOf: (b) => planOf(b), vorschlag: vorschlagFor };
 })();
