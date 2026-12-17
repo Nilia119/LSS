@@ -35,8 +35,8 @@
   window.__lssVerbandsLehrgaenge = VERSION;
 
   const STORE_KEY = 'lssVerbandsLehrgaenge.v1';
-  const PENDING_KEY = 'lssVerbandsLehrgaenge.start';   // gerade an einer Verbandsschule gestartet
-  const QUEUE_KEY = 'lssVerbandsLehrgaenge.queue';     // restliche Leute und Lehrgänge
+  const PENDING_SS = 'lssVerbandsLehrgaenge.start';   // gerade an einer Verbandsschule gestartet
+  const QUEUE_SS = 'lssVerbandsLehrgaenge.queue';     // restliche Leute und Lehrgänge
   const DEFAULTS = {
     theme: 'dark',
     autoJump: true,      // nach dem Start an einer Verbandsschule direkt zur Personal-Auswahl
@@ -157,9 +157,9 @@
     // Eigene Schulen haben die Personal-Auswahl schon im Formular: dort nichts tun
     if (form && form.querySelector('.personal-select-heading')) return;
 
-    const pending = getSession(PENDING_KEY);
+    const pending = getSession(PENDING_SS);
     if (pending && pending.school === schoolId) {
-      setSession(PENDING_KEY, null);
+      setSession(PENDING_SS, null);
       if (Date.now() - pending.at < 3 * 60 * 1000 && !document.querySelector('.alert-danger')) { jumpToNewCourse(pending, form); return; }
     }
     if (!form || !form.querySelector('#education_select')) return;
@@ -178,7 +178,7 @@
       const sel = form.querySelector('#education_select');
       const v = sel ? String(sel.value || '') : '';
       if (!v.includes(':') || !S.autoJump) return;
-      setSession(PENDING_KEY, { school: schoolId, key: v.split(':')[0], rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now() });
+      setSession(PENDING_SS, { school: schoolId, key: v.split(':')[0], rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now() });
     });
   }
 
@@ -212,7 +212,7 @@
     const freeEl = document.getElementById('schooling_free');
     if (!eduKey || !freeEl) return false;
 
-    let queue = getSession(QUEUE_KEY);
+    let queue = getSession(QUEUE_SS);
     if (queue && (Date.now() - queue.at > QUEUE_MAX_AGE || queue.next !== courseId)) queue = null;
 
     const listEl = el('div', { class: 'lvl-list' }, [el('span', { class: 'muted', text: 'Lade die offenen Verbandslehrgänge …' })]);
@@ -343,11 +343,11 @@
     form.addEventListener('submit', () => {
       const all = checked();
       const courses = ordered();
-      if (all.length <= own.free || courses.length < 2) { setSession(QUEUE_KEY, null); return; }
+      if (all.length <= own.free || courses.length < 2) { setSession(QUEUE_SS, null); return; }
       const rest = all.slice(own.free);
       rest.forEach((c) => { c.checked = false; }); // das Spiel schickt nur die angehakten Leute
       const nextCourses = courses.slice(1).map((t) => t.id);
-      setSession(QUEUE_KEY, {
+      setSession(QUEUE_SS, {
         at: Date.now(),
         from: courseId,
         next: nextCourses[0],
@@ -362,16 +362,16 @@
 
   // Nach „Ausbilden“ (Spiel leitet weiter): zum nächsten Lehrgang, wenn noch Leute übrig sind
   function continueQueue() {
-    const q = getSession(QUEUE_KEY);
+    const q = getSession(QUEUE_SS);
     if (!q || !q.next) return false;
-    if (Date.now() - q.at > QUEUE_MAX_AGE) { setSession(QUEUE_KEY, null); return false; }
+    if (Date.now() - q.at > QUEUE_MAX_AGE) { setSession(QUEUE_SS, null); return false; }
     // nur direkt nach dem Abschicken und nur auf Schul-/Lehrgangsseiten (nicht auf der Hauptseite)
     if (!/^\/(schoolings|buildings)(\/|$)/.test(location.pathname) || Date.now() - q.at > 2 * 60 * 1000) return false;
     if (location.pathname === '/schoolings/' + q.next) return false; // dort übernimmt initCoursePage
     const error = document.querySelector('.alert-danger');
     const anchor = document.querySelector('h1') || document.querySelector('.container');
     if (error) {
-      setSession(QUEUE_KEY, null);
+      setSession(QUEUE_SS, null);
       banner(anchor, [el('span', { class: 'lvl-title', text: 'Verbandsschul-Lehrgänge: ' }), el('span', { class: 'err', text: 'Das Spiel hat eine Fehlermeldung gezeigt, darum öffne ich den nächsten Lehrgang nicht. ' + q.people.length + ' Leute waren noch nicht zugewiesen.' })]);
       return true;
     }
