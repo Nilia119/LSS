@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.8.0
+// @version      1.8.1
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.8.0';
+  const VERSION = '1.8.1';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -798,6 +798,9 @@
   // (z. B. „FuStW“ = FuStW oder FuStW (AP)); dann würde das Spiel evtl. den falschen schicken.
   // Ohne eigene Zuordnung wird hier direkt das schnellste freie Fahrzeug genau dieses Typs angehakt.
   const EXACT_TYPES = { 'Funkstreifenwagen': ['32'] };
+  // Typen, von denen nie mehr vorgewählt wird, als der Einsatz ausdrücklich verlangt; Ersatz dafür: FuStW
+  const CAP_TYPES = ['103'];
+  const CAP_REFILL = { '103': ['32', '184'] };
   function addNeedSteps(plan, need, water, aaos) {
     // Alle Fahrzeugtypen, die der Einsatz braucht. Damit nimmt das Script Anhänger wieder heraus, die ein
     // Gruppen-Knopf mitbringt, die aber nicht gebraucht werden (z. B. Anh DLE aus „THW BrR Zg“, wenn nur
@@ -809,6 +812,11 @@
     plan.tractorNeed = {};
     Object.values(TRACTOR_OF).forEach((tt) => {
       plan.tractorNeed[tt] = need.filter((r) => typesForLabel(r.label).includes(tt)).reduce((m, r) => Math.max(m, r.n), 0);
+    });
+    // Höchstzahl für knappe Sonderfahrzeuge (FuStW (DGL)): nie mehr als die eigene Anforderung verlangt
+    plan.caps = {};
+    CAP_TYPES.forEach((t) => {
+      plan.caps[t] = need.filter((r) => { const ty = typesForLabel(r.label); return ty.length === 1 && ty[0] === t; }).reduce((m, r) => Math.max(m, r.n), 0);
     });
     need = applyReplacements(need, plan);
     const fast = Object.assign({}, parseFastest(S.fastest, aaos));
@@ -972,6 +980,35 @@
     });
     return n;
   };
+  // Überzählige DGL u. Ä. abwählen und, wo sie als FuStW gezählt hätten, durch das schnellste freie FuStW ersetzen
+  async function enforceCaps(plan, before) {
+    if (!plan.caps) return;
+    for (const t of Object.keys(plan.caps)) {
+      const cap = plan.caps[t];
+      const sel = Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => String(c.getAttribute('vehicle_type_id')) === t);
+      let surplus = sel.length - cap;
+      if (surplus <= 0) continue;
+      // zuletzt gelistete (langsamere) zuerst abwählen, eigene Haken von vorher nicht anfassen
+      const removable = sel.filter((c) => !before.has(c.value || c.id)).reverse();
+      let removed = 0;
+      for (const c of removable) { if (surplus <= 0) break; c.click(); surplus--; removed++; }
+      if (!removed) continue;
+      await sleep(100);
+      // Zählten sie für eine breitere Anforderung (Funkstreifenwagen), dort durch FuStW ersetzen
+      const broad = (plan.steps || []).some((st) => (st.req && st.req.types.includes(t)) || st.kind === 'fastest');
+      let refilled = 0;
+      if (broad) {
+        for (let i = 0; i < removed; i++) {
+          const free = fastestFree(CAP_REFILL[t] || []);
+          if (!free.length) break;
+          free[0].click(); refilled++;
+          await sleep(60);
+        }
+      }
+      plan.capped = plan.capped || [];
+      plan.capped.push(removed + '× ' + LSS_TYPES[t] + ' abgewählt (nur ' + cap + ' benötigt)' + (refilled ? ', dafür ' + refilled + '× ' + LSS_TYPES[CAP_REFILL[t][0]] : ''));
+    }
+  }
   // Nicht benötigte Anhänger, die ein Gruppen-Knopf mitgebracht hat, wieder abwählen. Rückgabe: Anzahl
   async function trimTrailers(plan, before) {
     if (!plan.neededTypes) return 0;
@@ -1044,7 +1081,11 @@
       if (step.kind === 'fastest') {
         step.picked = [];
         for (let i = 0; i < step.n; i++) {
-          const free = fastestFree(step.opts.map((o) => o.type));
+          // Knappe Typen (FuStW (DGL)) nur, solange ihre eigene Anforderung noch nicht erfüllt ist
+          const caps = plan.caps || {};
+          const allowed = step.opts.map((o) => String(o.type)).filter((t) => !CAP_TYPES.includes(t) ||
+            document.querySelectorAll('.vehicle_checkbox:checked[vehicle_type_id="' + t + '"]').length < (caps[t] || 0));
+          const free = fastestFree(allowed);
           if (!free.length) { want = want == null ? null : want + 1; step.short = true; continue; }
           const c = free[0];
           const opt = step.opts.find((o) => String(o.type) === String(c.getAttribute('vehicle_type_id')));
@@ -1101,8 +1142,9 @@
     try {
       const before = checkedIds();
       let want = await clickPlan(plan);
-      plan.trimmed = null;
+      plan.trimmed = null; plan.capped = null;
       let trimmed = await trimTrailers(plan, before);
+      await enforceCaps(plan, before);
       if (want != null) want -= trimmed;
       let got = checkedIds().size - before.size;
       let reloaded = false;
@@ -1129,6 +1171,8 @@
         if (!plan.trimmed) plan.trimmed = prevTrim;
         if (want != null && t2 > trimmed) want -= (t2 - trimmed);
         trimmed = Math.max(trimmed, t2);
+        plan.capped = null;
+        await enforceCaps(plan, before);
         got = checkedIds().size - before.size;
         reloaded = true;
       }
@@ -1136,7 +1180,7 @@
       const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => s.label.replace(/^\d+× /, '') + ': ' + s.picked.join(', '));
       if (gameMsgs.length) plan.gameMsgs = gameMsgs;
       const trimTxt = plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '';
-      panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
+      panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + (plan.capped ? plan.capped.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
         (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), (short || gameMsgs.length) ? 'warn' : 'muted');
     } finally { GAME_MSGS = null; applying = false; }
   }
