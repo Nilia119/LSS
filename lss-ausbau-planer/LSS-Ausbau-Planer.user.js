@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.6.0
+// @version      0.7.0
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.6.0';
+  const VERSION = '0.7.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -263,6 +263,7 @@
   let NUM = null;   // building_id -> Nummer | null
   function numbers() {
     if (NUM) return NUM;
+    if (!BUILDINGS) return {};   // noch nicht geladen: nichts merken, sonst blieben die Nummern leer
     NUM = {};
     if (S.numFrom === 'order') {
       const byType = {};
@@ -307,7 +308,8 @@
   //       'name' = Name enthält Text, 'manual' = nur wenn bei der Wache eingeschaltet
   // op:   'add' = ergänzt, 'set' = setzt die genannten Werte, 'replace' = ersetzt alles bisherige
   function newRule(o) {
-    const r = Object.assign({ name: 'Neue Regel', on: true, types: [0], when: 'all', n: 10, rest: '0', nums: '', text: '', op: 'add', items: '' }, o || {});
+    const r = Object.assign({ name: 'Neue Regel', on: true, types: [0], when: 'all', n: 10, rest: '0', nums: '', text: '', op: 'add', items: '', train: '' }, o || {});
+    if (typeof r.train !== 'string') r.train = '';
     r.types = Array.isArray(r.types) ? r.types.slice() : [0];   // eigene Liste, nicht die der Vorlage
     r.id = (o && o.id) || newRuleId();
     return r;
@@ -380,6 +382,44 @@
     for (const k of Object.keys(soll.veh)) if (soll.veh[k] <= 0) delete soll.veh[k];
     for (const k of Object.keys(soll.ext)) if (soll.ext[k] <= 0) delete soll.ext[k];
     return soll;
+  }
+  /*
+   * Ausbildungen für die Personal-Übersicht: „3x Notarzt, 1x LNA, alle Intensivpflege“.
+   * Ohne Anzahl gilt 1, „alle“ = jede angestellte Person der Wache (-1).
+   */
+  function parseTrain(text) {
+    const out = {};
+    String(text || '').split(/[,;\n]+/).forEach((part) => {
+      let t = part.trim();
+      if (!t || t.startsWith('#')) return;
+      let n = 1, m;
+      if ((m = t.match(/^alle\s*(?:x|×)?\s+(.+)$/i))) { n = -1; t = m[1]; }
+      else if ((m = t.match(/^(\d+)\s*(?:x|×)?\s+(.+)$/i))) { n = Number(m[1]); t = m[2]; }
+      else if ((m = t.match(/^(.+?)\s*[:=]\s*(alle|\d+)$/i))) { n = /alle/i.test(m[2]) ? -1 : Number(m[2]); t = m[1]; }
+      t = t.trim();
+      if (t) out[t] = n;
+    });
+    return out;
+  }
+  // Ausbildungs-Soll einer Wache aus den passenden Regeln: { Ausbildung: { n, rules: [Regelnamen] } }
+  function trainOf(b) {
+    const ex = S.st[b.id] || {};
+    const out = {};
+    if (ex.mode === 'skip' || ex.mode === 'own') return out;
+    const on = ex.on || [], off = ex.off || [];
+    for (const r of S.rules) {
+      if (!ruleFor(r, b) || off.includes(r.id)) continue;
+      if (!(ruleMatches(r, b) || (r.on && on.includes(r.id)))) continue;
+      if (r.op === 'replace') for (const k of Object.keys(out)) delete out[k];
+      for (const [k, n] of Object.entries(parseTrain(r.train))) {
+        const x = out[k] = out[k] || { n: 0, rules: [] };
+        if (r.op === 'set' || n === -1 || x.n === -1) x.n = n === -1 || r.op === 'set' ? n : -1;
+        else x.n += n;
+        if (!x.rules.includes(r.name)) x.rules.push(r.name);
+      }
+    }
+    for (const k of Object.keys(out)) if (out[k].n === 0 || out[k].n < -1) delete out[k];
+    return out;
   }
   const hasSoll = (s) => Object.keys(s.veh).length || Object.keys(s.ext).length || s.level != null;
 
@@ -1129,6 +1169,15 @@
     const items = h('textarea', { placeholder: '3x HLF, 1x ELW 1, 1x WLF, 1x AB-L, Erw: Abrollbehälter-Stellplatz, Stufe 6' }, r.items);
     items.addEventListener('change', () => upd({ items: items.value }));
     items.addEventListener('input', () => { const fb = document.getElementById('lap-fb-' + r.id); if (fb) fb.replaceChildren(feedback(parseItems(items.value, r.types), r.types)); });
+    const trainFb = (text) => {
+      const e = Object.entries(parseTrain(text));
+      return h('div', { class: 'lap-help' }, e.length ? e.map(([k, n]) => h('span', { class: 'lap-chip', title: 'Sollwert für die Personal-Übersicht' }, (n === -1 ? 'alle' : n + '×') + ' ' + k))
+        : h('span', { class: 'muted' }, 'keine Ausbildungen'));
+    };
+    const train = h('input', { type: 'text', value: r.train, placeholder: 'z. B. 4x Notarzt, 1x LNA, alle Intensivpflege', style: { flex: '1', minWidth: '260px' },
+      title: 'Wie viele Personen jeder passenden Wache sollen die Ausbildung haben? Die Personal-Übersicht zeigt fehlende Ausbildungen dann als Lücke.' });
+    train.addEventListener('change', () => upd({ train: train.value.trim() }));
+    train.addEventListener('input', () => { const fb = document.getElementById('lap-tf-' + r.id); if (fb) fb.replaceChildren(trainFb(train.value)); });
     // aus einer Wache übernehmen
     const src = h('select', { onchange: (e) => {
       const b = (BUILDINGS || []).find((x) => String(x.id) === e.target.value);
@@ -1153,6 +1202,8 @@
         h('span', { class: 'muted' }, 'Wirkung:'), op),
       items,
       h('div', { id: 'lap-fb-' + r.id }, feedback(parseItems(r.items, r.types), r.types)),
+      h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Ausbildungen → Personal-Übersicht:'), train),
+      h('div', { id: 'lap-tf-' + r.id }, trainFb(r.train)),
       h('div', { class: 'row' }, src));
   }
   function renderRules(body, bar) {
@@ -1163,6 +1214,7 @@
       h('button', { class: 'lap-btn', onclick: () => addTemplate('rw') }, 'Vorlage: Rettungswache'));
     body.append(h('div', { class: 'lap-help muted', style: { marginTop: '10px' } },
       h('div', null, 'Regeln werden von oben nach unten angewendet. Eine Standard-Regel („alle Wachen“) legt das Grund-Soll fest, Sonderwachen-Regeln („jede N. Wache“, „Nummern“, „Name enthält“) ergänzen oder ersetzen es.'),
+      h('div', null, 'Ausbildungen → Personal-Übersicht: „4x Notarzt, alle Intensivpflege“ legt fest, wie viele Personen jeder passenden Wache die Ausbildung haben sollen („alle“ = jede angestellte Person). Die Personal-Übersicht nimmt den höchsten Wert aus Fahrzeugen, ihren eigenen Sollwerten und diesen Regeln. „Wirkung“ gilt hier genauso: ergänzt = addiert, setzt = überschreibt.'),
       h('div', null, 'Soll-Text: Einträge mit Komma trennen. „3x HLF“ = Fahrzeug, „Erw: Rettungsdienst“ = Erweiterung, „Stufe 6“ = Ausbaustufe. Ohne Anzahl gilt 1. Kurznamen und Gruppen stehen unter Einstellungen.'),
       h('div', null, 'Wachennummer: ', S.numFrom === 'order' ? 'Reihenfolge des Baus je Wachentyp' : 'aus dem Namen, z. B. „NI-H FW 0013 | LGH Krähenwinkel“ → 13, auch ohne „|“ (im Aufbau)', '. Jede 5. Wache = N 5, Rest 0; jede 10. ab Nr. 3 = N 10, Rest 3.')));
     S.rules.forEach((r, i) => body.append(ruleCard(r, i)));
@@ -1325,5 +1377,8 @@
     };
   }
 
-  window.__lssAusbauPlaner = { open: openUI, VERSION, menuVisible: LSZ_MENU_VISIBLE, parseItems, planOf: (b) => planOf(b), vorschlag: vorschlagFor };
+  window.__lssAusbauPlaner = { open: openUI, VERSION, menuVisible: LSZ_MENU_VISIBLE, parseItems, planOf: (b) => planOf(b), vorschlag: vorschlagFor,
+    // für die Personal-Übersicht: Ausbildungs-Soll je Wache aus den Regeln
+    trainOf: (b) => trainOf(b), hasTrain: () => S.rules.some((r) => r.on && Object.keys(parseTrain(r.train)).length),
+    trainReady: () => S.numFrom !== 'order' || !!BUILDINGS, load: () => loadData() };
 })();

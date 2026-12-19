@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612180641
+// @version      1.0.0.202612191202
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Personal-Übersicht, Ausbau-Planer. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-18T06:41:33.265Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-19T12:02:16.923Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612180641';
+  const VERSION = '1.0.0.202612191202';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -4508,11 +4508,11 @@ DLK 23/12 = DLK
   }
 })();
     } }),
-    /* ===== Modul: Personal-Übersicht 0.12.2 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
-    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.12.2","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
+    /* ===== Modul: Personal-Übersicht 0.13.0 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
+    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.13.0","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.12.2';
+  const VERSION = '0.13.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -4545,6 +4545,7 @@ DLK 23/12 = DLK
     lstFilter: '',
     smallShare: true,     // Kleinwachen nutzen die Sollwerte der normalen Wache
     useVehicles: true,    // Bedarf aus den Fahrzeugen der Wache ableiten
+    usePlanner: true,     // Ausbildungen aus den Regeln des Ausbau-Planers als Sollwerte nutzen
   };
   function loadSettings() {
     let s = null;
@@ -4848,12 +4849,25 @@ DLK 23/12 = DLK
       if (want === -1) { const x = need[tr] = need[tr] || { veh: 0, own: 0, src: [] }; x.own = staff; x.all = true; }
       else if (want > 0) (need[tr] = need[tr] || { veh: 0, own: 0, src: [] }).own = want;
     }
+    // Regeln des Ausbau-Planers (Feld „Ausbildungen → Personal-Übersicht“), z. B. mehr Notärzte an jeder 10. Rettungswache
+    const AP = window.__lssAusbauPlaner;
+    if (S.usePlanner && AP && AP.trainOf) {
+      let pt = {};
+      try { pt = AP.trainOf(b) || {}; } catch (e) { pt = {}; }
+      for (const [tr0, x0] of Object.entries(pt)) {
+        const tr = canon(tr0);
+        const v = x0.n === -1 ? staff : x0.n;
+        if (!(v > 0)) continue;
+        const x = need[tr] = need[tr] || { veh: 0, own: 0, src: [] };
+        if (v > x.own) { x.own = v; x.all = x0.n === -1; x.plan = x0.rules.join(' + '); }
+      }
+    }
     for (const [tr0, want] of Object.entries(S.stationTargets[b.id] || {})) {
       const tr = canon(tr0);
       const v = want === -1 ? staff : want;
       if (!(v > 0)) continue;
       const x = need[tr] = need[tr] || { veh: 0, own: 0, src: [] };
-      if (v >= x.own) { x.own = v; x.all = want === -1; x.station = true; }
+      if (v >= x.own) { x.own = v; x.all = want === -1; x.station = true; x.plan = null; }
     }
     for (const x of Object.values(need)) x.want = Math.max(x.veh, x.own);
     needCache.set(b.id, need);
@@ -5016,6 +5030,11 @@ DLK 23/12 = DLK
     const box = document.getElementById('lpu-box');
     if (!box) return;
     needCache.clear();
+    const AP = window.__lssAusbauPlaner;
+    if (S.usePlanner && AP && AP.trainReady && !AP.trainReady() && !render.apWait) {
+      render.apWait = true;   // Wachennummer nach Bau-Reihenfolge: der Ausbau-Planer braucht erst die Wachenliste
+      AP.load().then(() => render(true));
+    }
     box.className = themeClass();
     box.querySelectorAll('#lpu-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     const body = document.getElementById('lpu-body');
@@ -5175,7 +5194,7 @@ DLK 23/12 = DLK
           if (have == null) return h('td', { class: 'zero' }, '…');
           if (want) {
             const short = have < want;
-            return h('td', { class: short ? 'gap' : 'met', title: t.name + ': ' + have + ' von ' + want + ' benötigt' + (needOf(b)[t.name].src.length ? '\nFahrzeuge: ' + needOf(b)[t.name].src.join(', ') : '') + (needOf(b)[t.name].own ? '\nSollwert: ' + needOf(b)[t.name].own : ''), onclick: (e) => showPop(e, b, [Object.assign({ tr: t.name, have, want }, needOf(b)[t.name])]) },
+            return h('td', { class: short ? 'gap' : 'met', title: t.name + ': ' + have + ' von ' + want + ' benötigt' + (needOf(b)[t.name].src.length ? '\nFahrzeuge: ' + needOf(b)[t.name].src.join(', ') : '') + (needOf(b)[t.name].own ? '\nSollwert' + (needOf(b)[t.name].plan ? ' (Ausbau-Planer: ' + needOf(b)[t.name].plan + ')' : '') + ': ' + needOf(b)[t.name].own : ''), onclick: (e) => showPop(e, b, [Object.assign({ tr: t.name, have, want }, needOf(b)[t.name])]) },
               have + '/' + want);
           }
           return h('td', { class: have ? 'click' : 'zero', title: t.name + ': ' + have, onclick: (e) => showPop(e, b, [{ tr: t.name, have, want: 0 }]) }, String(have));
@@ -5198,7 +5217,7 @@ DLK 23/12 = DLK
     body.append(table);
     if (!rows.length) body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, staffBuildings().length ? 'Keine Wache passt zu den Filtern.' : 'Keine Wachen mit Personal gefunden.'));
     if (!Object.keys(S.targets).length) {
-      body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Tipp: Der Bedarf kommt aus den Fahrzeugen der Wache. Unter „Sollwerte“ kannst du je Wachentyp zusätzlich Mindestzahlen festlegen.'));
+      body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Tipp: Der Bedarf kommt aus den Fahrzeugen der Wache. Unter „Sollwerte“ kannst du je Wachentyp zusätzlich Mindestzahlen festlegen, für Sonderwachen (z. B. jede 10. Wache) im Ausbau-Planer bei der Regel unter „Ausbildungen → Personal-Übersicht“.'));
     }
   }
 
@@ -5214,7 +5233,7 @@ DLK 23/12 = DLK
       h('b', null, b.caption),
       items.map((x) => h('div', null, h('span', null, x.tr + ': ' + x.have + (x.want ? ' von ' + x.want + (x.have < x.want ? ', es fehlen ' + (x.want - x.have) : '') : '')),
         x.src && x.src.length ? h('div', { class: 'muted' }, 'Fahrzeuge: ' + x.src.join(', ')) : null,
-        x.own ? h('div', { class: 'muted' }, (x.station ? 'Sollwert dieser Wache: ' : 'Eigener Sollwert: ') + (x.all ? 'alle (' + x.own + ')' : x.own)) : null)),
+        x.own ? h('div', { class: 'muted' }, (x.station ? 'Sollwert dieser Wache: ' : x.plan ? 'Ausbau-Planer (' + x.plan + '): ' : 'Eigener Sollwert: ') + (x.all ? 'alle (' + x.own + ')' : x.own)) : null)),
       h('div', { style: { margin: '6px 0 2px' } },
         h('a', { href: '/buildings/' + b.id + '/personals', target: '_blank', rel: 'noopener' }, '→ Personal der Wache'),
         h('a', { href: '/buildings/' + b.id, target: '_blank', rel: 'noopener' }, '→ Wache öffnen'),
@@ -5409,7 +5428,7 @@ DLK 23/12 = DLK
         h('div', { class: 'row' }, h('label', null, 'Wachentyp: ', sel),
           h('button', { class: 'lpu-btn', onclick: () => { delete S.targets[targetType]; saveSettings(); render(); } }, 'Alle Sollwerte dieses Typs löschen')),
         h('div', { class: 'row' }, h('label', null, small, 'Kleinwachen (Feuer, Rettung, Polizei) nutzen die Sollwerte der normalen Wache')),
-        h('p', { class: 'muted' }, 'So wird gerechnet: Bedarf = was die Fahrzeuge der Wache brauchen, oder dein Sollwert, wenn er höher ist. Lücke = Bedarf − Personen der Wache, die die Ausbildung schon haben, nie unter 0. Die Spalte „Lücken“ ist die Summe davon. Personen „im Unterricht“ zählen noch nicht, weil die Personal-Seite nicht verrät, welche Ausbildung sie gerade machen. Wachen ohne geladene Daten (…) und Wachentypen ohne Sollwerte haben keine Lücken.'),
+        h('p', { class: 'muted' }, 'So wird gerechnet: Bedarf = was die Fahrzeuge der Wache brauchen, oder dein Sollwert, wenn er höher ist. Sollwerte kommen von hier, aus den Regeln des Ausbau-Planers (Feld „Ausbildungen → Personal-Übersicht“, z. B. mehr Notärzte an jeder 10. Rettungswache) und aus den Wachen-Sollwerten; es zählt der höchste. Lücke = Bedarf − Personen der Wache, die die Ausbildung schon haben, nie unter 0. Die Spalte „Lücken“ ist die Summe davon. Personen „im Unterricht“ zählen noch nicht, weil die Personal-Seite nicht verrät, welche Ausbildung sie gerade machen. Wachen ohne geladene Daten (…) und Wachentypen ohne Sollwerte haben keine Lücken.'),
         names.length ? h('div', { class: 'lpu-grid' }, names.map((n) => {
           const store = () => {
             const v = all.checked ? -1 : Math.max(0, parseInt(inp.value, 10) || 0);
@@ -5535,6 +5554,10 @@ DLK 23/12 = DLK
       h('fieldset', null, h('legend', null, 'Bedarf'),
         (() => { const cb = h('input', { type: 'checkbox', checked: S.useVehicles, onchange: () => { S.useVehicles = cb.checked; saveSettings(); } });
           return h('div', { class: 'row' }, h('label', null, cb, 'Bedarf aus den Fahrzeugen der Wache berechnen')); })(),
+        (() => { const cb = h('input', { type: 'checkbox', checked: S.usePlanner, onchange: () => { S.usePlanner = cb.checked; saveSettings(); } });
+          const AP = window.__lssAusbauPlaner;
+          return h('div', { class: 'row' }, h('label', null, cb, 'Ausbildungen aus den Regeln des Ausbau-Planers als Sollwerte nutzen'),
+            h('span', { class: 'muted' }, AP && AP.trainOf ? (AP.hasTrain() ? '(Regeln mit Ausbildungen vorhanden)' : '(noch keine Regel mit Ausbildungen: im Ausbau-Planer unter „Regeln“ eintragen)') : '(Ausbau-Planer ab 0.7.0 nicht aktiv)')); })(),
         (() => { const cb = h('input', { type: 'checkbox', checked: S.fullCrew, onchange: () => { S.fullCrew = cb.checked; saveSettings(); } });
           return h('div', { class: 'row' }, h('label', null, cb, 'Immer die ganze (maximale) Besatzung zählen'), h('span', { class: 'muted' }, 'z. B. NAW: alle Plätze Notarzt statt nur 1')); })(),
         h('div', { class: 'row', style: { marginTop: '8px' } }, h('b', null, 'WLF / Abrollbehälter')),
@@ -5689,11 +5712,11 @@ DLK 23/12 = DLK
   window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
 })();
     } }),
-    /* ===== Modul: Ausbau-Planer 0.6.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
-    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.6.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
+    /* ===== Modul: Ausbau-Planer 0.7.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.7.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.6.0';
+  const VERSION = '0.7.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -5945,6 +5968,7 @@ DLK 23/12 = DLK
   let NUM = null;   // building_id -> Nummer | null
   function numbers() {
     if (NUM) return NUM;
+    if (!BUILDINGS) return {};   // noch nicht geladen: nichts merken, sonst blieben die Nummern leer
     NUM = {};
     if (S.numFrom === 'order') {
       const byType = {};
@@ -5989,7 +6013,8 @@ DLK 23/12 = DLK
   //       'name' = Name enthält Text, 'manual' = nur wenn bei der Wache eingeschaltet
   // op:   'add' = ergänzt, 'set' = setzt die genannten Werte, 'replace' = ersetzt alles bisherige
   function newRule(o) {
-    const r = Object.assign({ name: 'Neue Regel', on: true, types: [0], when: 'all', n: 10, rest: '0', nums: '', text: '', op: 'add', items: '' }, o || {});
+    const r = Object.assign({ name: 'Neue Regel', on: true, types: [0], when: 'all', n: 10, rest: '0', nums: '', text: '', op: 'add', items: '', train: '' }, o || {});
+    if (typeof r.train !== 'string') r.train = '';
     r.types = Array.isArray(r.types) ? r.types.slice() : [0];   // eigene Liste, nicht die der Vorlage
     r.id = (o && o.id) || newRuleId();
     return r;
@@ -6062,6 +6087,44 @@ DLK 23/12 = DLK
     for (const k of Object.keys(soll.veh)) if (soll.veh[k] <= 0) delete soll.veh[k];
     for (const k of Object.keys(soll.ext)) if (soll.ext[k] <= 0) delete soll.ext[k];
     return soll;
+  }
+  /*
+   * Ausbildungen für die Personal-Übersicht: „3x Notarzt, 1x LNA, alle Intensivpflege“.
+   * Ohne Anzahl gilt 1, „alle“ = jede angestellte Person der Wache (-1).
+   */
+  function parseTrain(text) {
+    const out = {};
+    String(text || '').split(/[,;\n]+/).forEach((part) => {
+      let t = part.trim();
+      if (!t || t.startsWith('#')) return;
+      let n = 1, m;
+      if ((m = t.match(/^alle\s*(?:x|×)?\s+(.+)$/i))) { n = -1; t = m[1]; }
+      else if ((m = t.match(/^(\d+)\s*(?:x|×)?\s+(.+)$/i))) { n = Number(m[1]); t = m[2]; }
+      else if ((m = t.match(/^(.+?)\s*[:=]\s*(alle|\d+)$/i))) { n = /alle/i.test(m[2]) ? -1 : Number(m[2]); t = m[1]; }
+      t = t.trim();
+      if (t) out[t] = n;
+    });
+    return out;
+  }
+  // Ausbildungs-Soll einer Wache aus den passenden Regeln: { Ausbildung: { n, rules: [Regelnamen] } }
+  function trainOf(b) {
+    const ex = S.st[b.id] || {};
+    const out = {};
+    if (ex.mode === 'skip' || ex.mode === 'own') return out;
+    const on = ex.on || [], off = ex.off || [];
+    for (const r of S.rules) {
+      if (!ruleFor(r, b) || off.includes(r.id)) continue;
+      if (!(ruleMatches(r, b) || (r.on && on.includes(r.id)))) continue;
+      if (r.op === 'replace') for (const k of Object.keys(out)) delete out[k];
+      for (const [k, n] of Object.entries(parseTrain(r.train))) {
+        const x = out[k] = out[k] || { n: 0, rules: [] };
+        if (r.op === 'set' || n === -1 || x.n === -1) x.n = n === -1 || r.op === 'set' ? n : -1;
+        else x.n += n;
+        if (!x.rules.includes(r.name)) x.rules.push(r.name);
+      }
+    }
+    for (const k of Object.keys(out)) if (out[k].n === 0 || out[k].n < -1) delete out[k];
+    return out;
   }
   const hasSoll = (s) => Object.keys(s.veh).length || Object.keys(s.ext).length || s.level != null;
 
@@ -6811,6 +6874,15 @@ DLK 23/12 = DLK
     const items = h('textarea', { placeholder: '3x HLF, 1x ELW 1, 1x WLF, 1x AB-L, Erw: Abrollbehälter-Stellplatz, Stufe 6' }, r.items);
     items.addEventListener('change', () => upd({ items: items.value }));
     items.addEventListener('input', () => { const fb = document.getElementById('lap-fb-' + r.id); if (fb) fb.replaceChildren(feedback(parseItems(items.value, r.types), r.types)); });
+    const trainFb = (text) => {
+      const e = Object.entries(parseTrain(text));
+      return h('div', { class: 'lap-help' }, e.length ? e.map(([k, n]) => h('span', { class: 'lap-chip', title: 'Sollwert für die Personal-Übersicht' }, (n === -1 ? 'alle' : n + '×') + ' ' + k))
+        : h('span', { class: 'muted' }, 'keine Ausbildungen'));
+    };
+    const train = h('input', { type: 'text', value: r.train, placeholder: 'z. B. 4x Notarzt, 1x LNA, alle Intensivpflege', style: { flex: '1', minWidth: '260px' },
+      title: 'Wie viele Personen jeder passenden Wache sollen die Ausbildung haben? Die Personal-Übersicht zeigt fehlende Ausbildungen dann als Lücke.' });
+    train.addEventListener('change', () => upd({ train: train.value.trim() }));
+    train.addEventListener('input', () => { const fb = document.getElementById('lap-tf-' + r.id); if (fb) fb.replaceChildren(trainFb(train.value)); });
     // aus einer Wache übernehmen
     const src = h('select', { onchange: (e) => {
       const b = (BUILDINGS || []).find((x) => String(x.id) === e.target.value);
@@ -6835,6 +6907,8 @@ DLK 23/12 = DLK
         h('span', { class: 'muted' }, 'Wirkung:'), op),
       items,
       h('div', { id: 'lap-fb-' + r.id }, feedback(parseItems(r.items, r.types), r.types)),
+      h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Ausbildungen → Personal-Übersicht:'), train),
+      h('div', { id: 'lap-tf-' + r.id }, trainFb(r.train)),
       h('div', { class: 'row' }, src));
   }
   function renderRules(body, bar) {
@@ -6845,6 +6919,7 @@ DLK 23/12 = DLK
       h('button', { class: 'lap-btn', onclick: () => addTemplate('rw') }, 'Vorlage: Rettungswache'));
     body.append(h('div', { class: 'lap-help muted', style: { marginTop: '10px' } },
       h('div', null, 'Regeln werden von oben nach unten angewendet. Eine Standard-Regel („alle Wachen“) legt das Grund-Soll fest, Sonderwachen-Regeln („jede N. Wache“, „Nummern“, „Name enthält“) ergänzen oder ersetzen es.'),
+      h('div', null, 'Ausbildungen → Personal-Übersicht: „4x Notarzt, alle Intensivpflege“ legt fest, wie viele Personen jeder passenden Wache die Ausbildung haben sollen („alle“ = jede angestellte Person). Die Personal-Übersicht nimmt den höchsten Wert aus Fahrzeugen, ihren eigenen Sollwerten und diesen Regeln. „Wirkung“ gilt hier genauso: ergänzt = addiert, setzt = überschreibt.'),
       h('div', null, 'Soll-Text: Einträge mit Komma trennen. „3x HLF“ = Fahrzeug, „Erw: Rettungsdienst“ = Erweiterung, „Stufe 6“ = Ausbaustufe. Ohne Anzahl gilt 1. Kurznamen und Gruppen stehen unter Einstellungen.'),
       h('div', null, 'Wachennummer: ', S.numFrom === 'order' ? 'Reihenfolge des Baus je Wachentyp' : 'aus dem Namen, z. B. „NI-H FW 0013 | LGH Krähenwinkel“ → 13, auch ohne „|“ (im Aufbau)', '. Jede 5. Wache = N 5, Rest 0; jede 10. ab Nr. 3 = N 10, Rest 3.')));
     S.rules.forEach((r, i) => body.append(ruleCard(r, i)));
@@ -7007,7 +7082,10 @@ DLK 23/12 = DLK
     };
   }
 
-  window.__lssAusbauPlaner = { open: openUI, VERSION, menuVisible: LSZ_MENU_VISIBLE, parseItems, planOf: (b) => planOf(b), vorschlag: vorschlagFor };
+  window.__lssAusbauPlaner = { open: openUI, VERSION, menuVisible: LSZ_MENU_VISIBLE, parseItems, planOf: (b) => planOf(b), vorschlag: vorschlagFor,
+    // für die Personal-Übersicht: Ausbildungs-Soll je Wache aus den Regeln
+    trainOf: (b) => trainOf(b), hasTrain: () => S.rules.some((r) => r.on && Object.keys(parseTrain(r.train)).length),
+    trainReady: () => S.numFrom !== 'order' || !!BUILDINGS, load: () => loadData() };
 })();
     } })
   ];
