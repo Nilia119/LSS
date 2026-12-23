@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbildungs-Filter
 // @namespace    lss-ausbildungs-filter
-// @version      0.2.1
+// @version      0.3.0
 // @description  Blendet beim Ausbilden alle Wachen aus, deren Personal die gewählte Ausbildung schon komplett hat (oder gerade macht), und zeigt bei den übrigen an, wie viele noch offen sind. Nutzt auf Wunsch den Bedarf aus der Personal-Übersicht.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.2.1';
+  const VERSION = '0.3.0';
 
   /*
    * Wichtig: Dieses Script filtert nur die Anzeige auf der Ausbildungsseite einer Schule.
@@ -48,11 +48,21 @@
   const normName = (n) => String(n || '').toLowerCase().replace(/[\s\-–_.]+/g, '').replace(/ß/g, 'ss');
   // Lehrgang (z. B. „GW-Gefahrgut Lehrgang“) -> Ausbildung in der Personal-Liste („GW-Gefahrgut“)
   function trainingFor(edu) {
-    if (!NEED || !edu || !edu.name) return null;
-    const n = normName(edu.name);
-    if (NEED.courses && NEED.courses[n]) return NEED.courses[n];
-    const stripped = normName(edu.name.replace(/\s*(Lehrgang|-?Ausbildung|Schulung)\s*$/i, ''));
-    for (const tr of Object.values(NEED.courses || {})) if (normName(tr) === stripped) return tr;
+    if (!NEED || !edu) return null;
+    const courses = NEED.courses || {};
+    const trs = Object.values(courses);
+    if (edu.name) {
+      const n = normName(edu.name);
+      if (courses[n]) return courses[n];
+      const stripped = normName(edu.name.replace(/\s*(Lehrgang|-?Ausbildung|Fortbildung|Schulung)\s*$/i, ''));
+      for (const tr of trs) if (normName(tr) === stripped) return tr;
+      // Name mit Zusätzen (z. B. Kosten, Dauer, „Verband“): längsten enthaltenen Lehrgangsnamen nehmen
+      let best = null, bestLen = 0;
+      for (const [c, tr] of Object.entries(courses)) if (c.length > bestLen && n.includes(c)) { best = tr; bestLen = c.length; }
+      if (best) return best;
+    }
+    // Schlüssel des Spiels (z. B. „gw_gefahrgut“) mit dem Namen der Ausbildung vergleichen
+    if (edu.key) { const k = normName(edu.key); for (const tr of trs) if (normName(tr) === k) return tr; }
     return null;
   }
   function needFor(id, tr) { return NEED && NEED.st && NEED.st[id] ? (NEED.st[id][tr] || 0) : 0; }
@@ -64,7 +74,6 @@
    * Seite erkennen
    * ------------------------------------------------------------------ */
   const form = document.querySelector('form[action$="/education"]');
-  const schoolId = /^\/buildings\/(\d+)/.test(location.pathname) ? location.pathname.split('/')[2] : null;
 
   function eduField() {
     return document.querySelector('select#education_select, select[name="education_select"]') ||
@@ -81,10 +90,82 @@
       else name = ((f.closest('label') || f.parentElement || {}).textContent || '');
       return { key: parts[0], id: /^\d+$/.test(id) ? id : null, name: name.replace(/\s+/g, ' ').replace(/\(.*\)\s*$/, '').trim(), raw: f.value };
     }
-    if (typeof window.globalEducationKey !== 'undefined' && window.globalEducationKey) {
-      return { key: String(window.globalEducationKey), id: null, name: '', raw: 'g:' + window.globalEducationKey };
+    // Seite eines laufenden Lehrgangs (z. B. Verbands-Lehrgang beitreten): keine Auswahl, Lehrgang steht fest
+    if (document.querySelector('[name="education_select"]')) return null;
+    const key = pageEduKey();
+    const name = pageCourseName();
+    if (key || name) {
+      return { key: key || '', id: pageEduId, name: name || '', raw: 'g:' + (key || name), fixed: true };
     }
     return null;
+  }
+
+  // globalEducationKey ist im Spiel ggf. mit let/const angelegt und hängt dann nicht an window
+  let scriptKey;
+  function pageEduKey() {
+    try { if (typeof globalEducationKey !== 'undefined' && globalEducationKey) return String(globalEducationKey); } catch (e) { /* nicht vorhanden */ }
+    if (window.globalEducationKey) return String(window.globalEducationKey);
+    if (scriptKey === undefined) {
+      scriptKey = null;
+      for (const sc of document.querySelectorAll('script:not([src])')) {
+        const m = sc.textContent.match(/globalEducationKey\s*=\s*["']([^"']+)["']/) || sc.textContent.match(/schooling_disable\(\s*["']([^"']+)["']/);
+        if (m) { scriptKey = m[1]; break; }
+      }
+    }
+    return scriptKey;
+  }
+  // Lehrgangsname aus Überschriften/Titel der Seite, abgeglichen mit den bekannten Lehrgängen
+  let courseNameCache;
+  function pageCourseName() {
+    if (courseNameCache !== undefined) return courseNameCache;
+    courseNameCache = null;
+    const texts = Array.from(document.querySelectorAll('h1, h2, h3, h4, .breadcrumb, dl, title')).map((e) => e.textContent).join(' | ');
+    const n = normName(texts);
+    let best = null, bestLen = 0;
+    if (NEED && NEED.courses) for (const c of Object.keys(NEED.courses)) if (c.length > bestLen && n.includes(c)) { best = c; bestLen = c.length; }
+    if (best) {
+      // Originalschreibweise ist nicht nötig, der normierte Name reicht für trainingFor
+      courseNameCache = best;
+    } else {
+      const h = document.querySelector('h1');
+      if (h && h.textContent.trim()) courseNameCache = h.textContent.replace(/\s+/g, ' ').trim();
+    }
+    return courseNameCache;
+  }
+
+  /* Auf Lehrgangs-Seiten (/schoolings/…) fehlt die Nummer der Ausbildung. Sie steht in der Auswahl der
+     zugehörigen Schule: diese Seite wird einmal gelesen, damit die Zahlen für alle Wachen geladen werden können. */
+  let pageEduId = null, fetchSchoolId = schoolIdFromPath(), schoolLookup = null;
+  function schoolIdFromPath() { return /^\/buildings\/(\d+)/.test(location.pathname) ? location.pathname.split('/')[2] : null; }
+  function lookupSchoolForCourse() {
+    if (fetchSchoolId || schoolLookup) return;
+    const key = pageEduKey();
+    const name = pageCourseName();
+    if (!key && !name) return;
+    const ids = [...new Set(Array.from(document.querySelectorAll('a[href^="/buildings/"]'))
+      .filter((a) => !a.closest('.panel') && /^\/buildings\/\d+\/?$/.test(a.getAttribute('href')))
+      .map((a) => a.getAttribute('href').match(/\d+/)[0]))].slice(0, 3);
+    if (!ids.length) return;
+    schoolLookup = (async () => {
+      for (const id of ids) {
+        try {
+          const r = await fetch('/buildings/' + id, { credentials: 'include' });
+          if (!r.ok) continue;
+          const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+          const opts = Array.from(doc.querySelectorAll('select[name="education_select"] option, input[name="education_select"]'));
+          for (const o of opts) {
+            const parts = String(o.value || '').split(':');
+            if (parts.length < 2 || !/^\d+$/.test(parts[1])) continue;
+            const label = o.tagName === 'OPTION' ? o.textContent : ((o.closest('label') || o.parentElement || {}).textContent || '');
+            if ((key && parts[0] === key) || (!key && name && normName(label).includes(normName(name)))) {
+              pageEduId = parts[1]; fetchSchoolId = id;
+              lastEdu = null; checkEduChange();
+              return;
+            }
+          }
+        } catch (e) { console.warn('[Ausbildungs-Filter] Schule ' + id + ':', e.message); }
+      }
+    })();
   }
 
   function headings() { return Array.from(document.querySelectorAll('.personal-select-heading[building_id]')); }
@@ -152,7 +233,7 @@
   function startFetchAll(edu) {
     gen++;
     queue.length = 0;
-    if (!S.autoFetch || !schoolId || !edu || !edu.id) return;
+    if (!S.autoFetch || !fetchSchoolId || !edu || !edu.id) return;
     const myGen = gen;
     headings().forEach((h) => {
       const id = h.getAttribute('building_id');
@@ -167,7 +248,7 @@
       if (job.gen !== gen) continue;
       if (cache[job.edu.raw] && cache[job.edu.raw][job.id]) continue;
       running++;
-      fetch('/buildings/' + schoolId + '/schoolingEducationCheck?education=' + encodeURIComponent(job.edu.id) + '&only_building_id=' + encodeURIComponent(job.id), { credentials: 'include' })
+      fetch('/buildings/' + fetchSchoolId + '/schoolingEducationCheck?education=' + encodeURIComponent(job.edu.id) + '&only_building_id=' + encodeURIComponent(job.id), { credentials: 'include' })
         .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
         .then((text) => {
           const c = parseCounts(text);
@@ -327,11 +408,12 @@
   function renderStatus(edu) {
     if (!panelEl) return;
     const st = panelEl.querySelector('.lwf-status');
-    if (!edu) { st.textContent = 'Wähle oben eine Ausbildung, dann werden die fertigen Wachen ausgeblendet.'; return; }
+    if (!edu) { st.textContent = form ? 'Wähle oben eine Ausbildung, dann werden die fertigen Wachen ausgeblendet.' : 'Der Lehrgang dieser Seite wurde nicht erkannt. Bitte die Export-Konsole ausführen und mir die Datei schicken.'; return; }
     const loading = stats.known < stats.total;
     st.innerHTML = '';
     const add = (t, bold) => { const e = document.createElement(bold ? 'b' : 'span'); e.textContent = t; st.append(e); };
-    if (edu.name) { add(edu.name, true); add(': '); }
+    const tr0 = trainingFor(edu);
+    if (edu.name || tr0) { add(tr0 && edu.fixed ? tr0 : edu.name, true); add(': '); }
     if (S.useNeed) {
       const tr = trainingFor(edu);
       if (tr) add('[Bedarf „' + tr + '“ aus der Personal-Übersicht, Stand ' + new Date(NEED.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + '] ');
@@ -339,7 +421,7 @@
     }
     add(String(stats.hidden), true); add(' von ' + stats.total + ' Wachen ausgeblendet, zusammen '); add(String(stats.open), true); add(needActive(edu) ? ' Personen noch benötigt' : ' Personen noch offen');
     if (loading) {
-      add(' (' + stats.known + ' von ' + stats.total + ' Wachen geprüft' + (S.autoFetch && schoolId && edu.id ? '' : ', der Rest lädt beim Scrollen') + ')');
+      add(' (' + stats.known + ' von ' + stats.total + ' Wachen geprüft' + (S.autoFetch && fetchSchoolId && edu.id ? '' : ', der Rest lädt beim Scrollen') + ')');
     }
     add('. ');
     if (Object.keys(failed).length) {
@@ -407,7 +489,8 @@
     // falls ein anderes Script die Ausbildung ohne change-Ereignis setzt
     setInterval(checkEduChange, 1000);
     checkEduChange();
+    lookupSchoolForCourse();
     refresh();
-    console.log('[Ausbildungs-Filter] v' + VERSION + ' aktiv (Schule ' + (schoolId || '?') + ')');
+    console.log('[Ausbildungs-Filter] v' + VERSION + ' aktiv (Schule ' + (fetchSchoolId || '?') + ', Lehrgang ' + JSON.stringify(currentEdu()) + ')');
   }
 })();

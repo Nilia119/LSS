@@ -1,5 +1,6 @@
 // LSS: Aufbau der Ausbildungsseite einer Schule für Claude exportieren
-// Benutzung: eine eigene Schule öffnen (z. B. Feuerwehrschule), oben eine Ausbildung auswählen,
+// Benutzung: eine Schule öffnen (eigene oder Verband) und oben eine Ausbildung auswählen,
+// ODER die Seite eines Verbands-Lehrgangs öffnen, dem du Personal zuweisen willst (/schoolings/…).
 // F12 drücken, Reiter „Konsole“, alles hier einfügen, Enter.
 // Es wird die Datei lss-ausbildung-export.json heruntergeladen. Sie enthält die Ausbildungs-Auswahl,
 // die ersten Wachen-Köpfe und die Antwort des Spiels auf die Zähl-Abfrage für 2 Wachen. Keine Zugangsdaten.
@@ -15,7 +16,12 @@
   const checked = document.querySelector('select[name="education_select"], input[name="education_select"]:checked');
   out.eduValue = checked ? checked.value : null;
   out.eduRadios = Array.from(document.querySelectorAll('input[name="education_select"]')).slice(0, 4).map((e) => clip((e.closest('label') || e.parentElement).outerHTML, 400));
-  out.globalEducationKey = typeof window.globalEducationKey !== 'undefined' ? window.globalEducationKey : null;
+  let gk = null; try { gk = typeof globalEducationKey !== 'undefined' ? globalEducationKey : null; } catch (e) { gk = null; }
+  out.globalEducationKey = gk;
+  out.titles = Array.from(document.querySelectorAll('h1,h2,h3,h4,.breadcrumb,dl')).map((e) => clip(e.textContent, 200)).slice(0, 20);
+  out.buildingLinks = Array.from(document.querySelectorAll('a[href^="/buildings/"]')).filter((a) => !a.closest('.panel')).slice(0, 6).map((a) => clip(a.outerHTML, 200));
+  out.scripts = Array.from(document.querySelectorAll('script:not([src])')).map((s) => s.textContent).filter((t) => /education|schooling/i.test(t)).map((t) => clip(t, 1500)).slice(0, 4);
+  out.filterStatus = clip((document.querySelector('#lwf-panel .lwf-status') || {}).textContent, 400);
   out.headingsAboveAccordion = Array.from(document.querySelectorAll('h3')).map((e) => clip(e.textContent, 80));
   const acc = document.getElementById('accordion');
   out.accordion = acc ? { panels: acc.querySelectorAll(':scope > .panel').length } : null;

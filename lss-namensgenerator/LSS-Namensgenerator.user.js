@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Namensgenerator
 // @namespace    lss-namensgenerator
-// @version      1.7.2
+// @version      1.8.0
 // @description  Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -454,6 +454,14 @@ DLK 23/12 = DLK
     const own = (S.stations[b.id] || {}).vorschlag;
     let text = '';
     let quelle = '';
+    // Regeln des Ausbau-Planers (falls installiert) haben Vorrang vor dem Vorschlagstext hier
+    let planerNote = '';
+    if (!(own && own.trim()) && window.__lssAusbauPlaner && typeof window.__lssAusbauPlaner.vorschlag === 'function') {
+      let ap = null;
+      try { ap = window.__lssAusbauPlaner.vorschlag(b, vehicles); } catch (e) { console.warn('[Namensgenerator] Ausbau-Planer:', e); }
+      if (ap && ap.items.length) return { quelle: ap.quelle, items: ap.items.map((x) => Object.assign({ unbekannt: false }, x)), extra: ap.extra };
+      if (ap && ap.skip) planerNote = 'Im Ausbau-Planer steht diese Wache auf „Nicht planen“.';
+    }
     if (own && own.trim()) { text = own; quelle = 'eigener Vorschlag dieser Wache'; } else {
       const sec = v[st.org] || {};
       const nr = parseInt(st.nr, 10);
@@ -462,7 +470,7 @@ DLK 23/12 = DLK
       else if (d != null && sec[nr % 2 === 0 ? 'gerade' : 'ungerade'] != null) { const k = nr % 2 === 0 ? 'gerade' : 'ungerade'; text = sec[k]; quelle = k + ' Wachen-Nr.'; }
       else if (sec['*'] != null) { text = sec['*']; quelle = 'alle Wachen'; }
     }
-    if (!text) return { quelle: '', items: [], extra: [] };
+    if (!text) return { quelle: '', items: [], extra: [], note: planerNote };
     const used = new Set();
     const items = parseListe(text).map((it) => {
       const r = resolveTypes(it.raw, st.org, v.alias);
@@ -481,7 +489,7 @@ DLK 23/12 = DLK
     const r = computeVorschlag(station, vehicles);
     const box = h('fieldset', { class: 'lng-vorschlag' }, h('legend', null, 'Fahrzeugvorschlag' + (r.quelle ? ' (' + r.quelle + ')' : '')));
     if (!r.items.length) {
-      box.append(h('p', { class: 'muted' }, 'Für diese Wache ist kein Vorschlag hinterlegt (Einstellungen → Fahrzeugvorschläge).'));
+      box.append(h('p', { class: 'muted' }, r.note || ('Für diese Wache ist kein Vorschlag hinterlegt (Ausbau-Planer → Regeln' + (window.__lssAusbauPlaner ? '' : ', falls installiert,') + ' oder Einstellungen → Fahrzeugvorschläge).')));
       return box;
     }
     const tb = h('tbody');
