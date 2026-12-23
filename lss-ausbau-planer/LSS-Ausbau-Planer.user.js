@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.7.0
+// @version      0.8.0
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.7.0';
+  const VERSION = '0.8.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -717,6 +717,7 @@
   .lap-chip.bad{border-color:var(--err);color:var(--err) !important;text-decoration:line-through}
   .lap-card{border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:10px 0;background:var(--bg2)}
   .lap-card.off{opacity:.6}
+  .lap-card.min{padding:5px 12px;margin:4px 0}
   .lap-card .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .lap-card .hd input[type=text].name{font-weight:600;min-width:220px;flex:1}
   .lap-card .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}
@@ -1186,8 +1187,22 @@
     (BUILDINGS || []).filter((b) => ruleFor(r, b)).sort((a, c) => String(a.caption).localeCompare(String(c.caption), 'de')).slice(0, 800)
       .map((b) => h('option', { value: String(b.id) }, b.caption)));
     const count = BUILDINGS ? BUILDINGS.filter((b) => ruleMatches(r, b) && (!S.st[b.id] || (S.st[b.id].mode || 'auto') === 'auto')).length : null;
+    const toggle = h('button', { class: 'lap-btn sm', title: r.min ? 'Regel aufklappen' : 'Regel einklappen', onclick: () => upd({ min: !r.min }) }, r.min ? '▸' : '▾');
+    if (r.min) {
+      // eingeklappt: nur Kopfzeile und eine Zusammenfassung
+      const sum = [shown, whenText(r), { add: 'ergänzt', set: 'setzt', replace: 'ersetzt' }[r.op] || r.op].join(' · ');
+      return h('div', { class: 'lap-card min' + (r.on ? '' : ' off'), id: 'lap-rc-' + r.id },
+        h('div', { class: 'hd' }, toggle,
+          h('input', { type: 'checkbox', checked: r.on, title: 'Regel an/aus', onchange: (e) => upd({ on: e.target.checked }) }),
+          h('b', { style: { cursor: 'pointer' }, onclick: () => upd({ min: false }) }, r.name),
+          h('span', { class: 'muted', style: { flex: '1' } }, sum),
+          h('span', { class: 'muted' }, count != null ? 'passt auf ' + count + ' Wachen' : ''),
+          h('button', { class: 'lap-btn sm', title: 'nach oben', disabled: i === 0, onclick: () => { S.rules.splice(i - 1, 0, S.rules.splice(i, 1)[0]); save(); rerender(); } }, '↑'),
+          h('button', { class: 'lap-btn sm', title: 'nach unten', disabled: i === S.rules.length - 1, onclick: () => { S.rules.splice(i + 1, 0, S.rules.splice(i, 1)[0]); save(); rerender(); } }, '↓')),
+        h('div', { class: 'lap-help muted', style: { margin: '2px 0 0 30px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, String(r.items || '').replace(/\s+/g, ' ').trim() || 'kein Soll'));
+    }
     return h('div', { class: 'lap-card' + (r.on ? '' : ' off'), id: 'lap-rc-' + r.id },
-      h('div', { class: 'hd' },
+      h('div', { class: 'hd' }, toggle,
         h('input', { type: 'checkbox', checked: r.on, title: 'Regel an/aus', onchange: (e) => upd({ on: e.target.checked }) }), name,
         h('span', { class: 'muted' }, count != null ? 'passt auf ' + count + ' Wachen' : ''),
         h('button', { class: 'lap-btn sm', title: 'nach oben', disabled: i === 0, onclick: () => { S.rules.splice(i - 1, 0, S.rules.splice(i, 1)[0]); save(); rerender(); } }, '↑'),
@@ -1208,7 +1223,7 @@
   }
   function renderRules(body, bar) {
     bar.append(
-      h('button', { class: 'lap-btn primary', onclick: () => { S.rules.push(newRule()); save(); rerender(); } }, '+ Neue Regel'),
+      h('button', { class: 'lap-btn primary', onclick: () => { ruleQ = ''; ruleType = ''; ruleOn = ''; S.rules.push(newRule()); save(); rerender(); } }, '+ Neue Regel'),
       h('button', { class: 'lap-btn', onclick: () => addTemplate('fw') }, 'Vorlage: Feuerwache 10er-Block'),
       h('button', { class: 'lap-btn', onclick: () => addTemplate('seg') }, 'Vorlage: SEG mit TeSi/Betreuung'),
       h('button', { class: 'lap-btn', onclick: () => addTemplate('rw') }, 'Vorlage: Rettungswache'));
@@ -1217,8 +1232,30 @@
       h('div', null, 'Ausbildungen → Personal-Übersicht: „4x Notarzt, alle Intensivpflege“ legt fest, wie viele Personen jeder passenden Wache die Ausbildung haben sollen („alle“ = jede angestellte Person). Die Personal-Übersicht nimmt den höchsten Wert aus Fahrzeugen, ihren eigenen Sollwerten und diesen Regeln. „Wirkung“ gilt hier genauso: ergänzt = addiert, setzt = überschreibt.'),
       h('div', null, 'Soll-Text: Einträge mit Komma trennen. „3x HLF“ = Fahrzeug, „Erw: Rettungsdienst“ = Erweiterung, „Stufe 6“ = Ausbaustufe. Ohne Anzahl gilt 1. Kurznamen und Gruppen stehen unter Einstellungen.'),
       h('div', null, 'Wachennummer: ', S.numFrom === 'order' ? 'Reihenfolge des Baus je Wachentyp' : 'aus dem Namen, z. B. „NI-H FW 0013 | LGH Krähenwinkel“ → 13, auch ohne „|“ (im Aufbau)', '. Jede 5. Wache = N 5, Rest 0; jede 10. ab Nr. 3 = N 10, Rest 3.')));
-    S.rules.forEach((r, i) => body.append(ruleCard(r, i)));
+    // Filter: Suche, Wachentyp, an/aus; Ein-/Ausklappen
+    const q = ruleQ.trim().toLowerCase();
+    const shownRules = S.rules.map((r, i) => [r, i]).filter(([r]) =>
+      (!q || String(r.name).toLowerCase().includes(q) || String(r.items || '').toLowerCase().includes(q))
+      && (ruleType === '' || r.types.includes(Number(ruleType)))
+      && (ruleOn === '' || (ruleOn === 'on') === !!r.on));
+    const qIn = h('input', { type: 'text', placeholder: 'Regel suchen (Name oder Soll) …', value: ruleQ, style: { width: '230px' } });
+    let qt = null;
+    qIn.addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => { ruleQ = qIn.value; render(true); const n = document.getElementById('lap-rq'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
+    qIn.id = 'lap-rq';
+    const usedTypes = [...new Set(S.rules.flatMap((r) => r.types))].sort((a, c) => typeName(a).localeCompare(typeName(c), 'de'));
+    const tSel = h('select', { onchange: (e) => { ruleType = e.target.value; render(true); } }, h('option', { value: '' }, 'alle Wachentypen'),
+      usedTypes.map((t) => h('option', { value: String(t), selected: String(t) === ruleType }, typeName(t) + ' (' + S.rules.filter((r) => r.types.includes(t)).length + ')')));
+    const oSel = h('select', { onchange: (e) => { ruleOn = e.target.value; render(true); } },
+      [['', 'an und aus'], ['on', 'nur eingeschaltete'], ['off', 'nur ausgeschaltete']].map(([v, l]) => h('option', { value: v, selected: v === ruleOn }, l)));
+    const setMin = (v) => { shownRules.forEach(([r]) => { r.min = v; }); save(); render(true); };
+    body.append(h('div', { class: 'row', style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', margin: '10px 0 0', position: 'sticky', top: '0', background: 'var(--bg)', zIndex: 3, padding: '6px 0' } },
+      qIn, tSel, oSel,
+      h('button', { class: 'lap-btn sm', onclick: () => setMin(true) }, 'Alle einklappen'),
+      h('button', { class: 'lap-btn sm', onclick: () => setMin(false) }, 'Alle aufklappen'),
+      h('span', { class: 'muted' }, shownRules.length + ' von ' + S.rules.length + ' Regeln')));
+    shownRules.forEach(([r, i]) => body.append(ruleCard(r, i)));
   }
+  let ruleQ = '', ruleType = '', ruleOn = '';
   function addTemplate(kind) {
     const add = [];
     if (kind === 'fw') {
