@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612231632
+// @version      1.0.0.202612231805
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-23T16:32:05.824Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-23T18:05:07.183Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612231632';
+  const VERSION = '1.0.0.202612231805';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -7555,11 +7555,11 @@ DLK 23/12 = DLK
     trainReady: () => S.numFrom !== 'order' || !!BUILDINGS, load: () => loadData() };
 })();
     } }),
-    /* ===== Modul: Statistik 0.1.0 (lss-statistik/LSS-Statistik.user.js) ===== */
-    Object.assign({"id":"statistik","name":"Statistik","version":"0.1.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
+    /* ===== Modul: Statistik 0.2.0 (lss-statistik/LSS-Statistik.user.js) ===== */
+    Object.assign({"id":"statistik","name":"Statistik","version":"0.2.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -7900,7 +7900,7 @@ DLK 23/12 = DLK
     ['cancelled', 'Abgebrochene Einsätze', / - abgebrochen$/i],
     ['false', 'Fehlalarme', /Fehlalarm/i],
     ['mission', 'Eigene Einsätze', (d) => missionNames.has(baseName(d))],
-    ['patients', 'Patienten', /Patienten? Behandlung/],
+    ['patients', 'Patienten', /^Patient(en)?\b|Patienten? Behandlung/i],
     ['patientsAlliance', 'Krankenhaus: Verbandseinlieferung', /^Krankenhaus - Verband/],
     ['prisonersAlliance', 'Polizei: Verbandseinlieferung', /^Polizei - Verband/],
     ['prisoners', 'Gefangene', /Gefangenen? transportiert/],
@@ -7946,15 +7946,16 @@ DLK 23/12 = DLK
     ['lastmonth', 'Letzter Monat'], ['90', 'Letzte 90 Tage'], ['year', 'Dieses Jahr'], ['all', 'Alles'], ['custom', 'Eigener Zeitraum']];
 
   function sumDay(rec) {
-    const o = { plus: 0, minus: 0, net: 0, missions: 0, missionCr: 0 };
+    const o = { plus: 0, minus: 0, net: 0, missions: 0, missionCr: 0, patients: 0, patientCr: 0 };
     for (const [desc, total, n] of rec.rows) {
       if (total > 0) o.plus += total; else o.minus -= total;
       o.net += total;
       if (MISSION_CATS.includes(catOf(desc))) { o.missions += n; o.missionCr += total; }
+      else if (catOf(desc) === 'patients') { o.patients += n; o.patientCr += total; }
     }
     return o;
   }
-  const addSums = (list) => list.reduce((a, b) => { for (const k in a) a[k] += b[k]; return a; }, { plus: 0, minus: 0, net: 0, missions: 0, missionCr: 0 });
+  const addSums = (list) => list.reduce((a, b) => { for (const k in a) a[k] += b[k]; return a; }, { plus: 0, minus: 0, net: 0, missions: 0, missionCr: 0, patients: 0, patientCr: 0 });
 
   async function loadView() {
     let [a, b] = period();
@@ -8244,7 +8245,7 @@ DLK 23/12 = DLK
 
   /* ---------- Fenster ---------- */
   let tab = 'over', view = null, token = 0;
-  const ui = { search: '', kind: 'all', mission: null, openCats: new Set(), vehMode: 'type', vehSearch: '' };
+  const ui = { search: '', kind: 'all', mission: null, patient: null, patientBy: 'n', openCats: new Set(), vehMode: 'type', vehSearch: '' };
   const isOpen = () => !!document.getElementById('lst-overlay');
   function closeUI() {
     const o = document.getElementById('lst-overlay');
@@ -8252,7 +8253,7 @@ DLK 23/12 = DLK
     document.removeEventListener('keydown', onEsc, true);
   }
   function onEsc(e) { if (e.key === 'Escape') { e.stopPropagation(); closeUI(); } }
-  const TABS = [['over', 'Übersicht'], ['missions', 'Einsätze'], ['credits', 'Credits'], ['vehicles', 'Fahrzeuge'], ['data', 'Daten & Einstellungen']];
+  const TABS = [['over', 'Übersicht'], ['missions', 'Einsätze'], ['patients', 'Patienten'], ['credits', 'Credits'], ['vehicles', 'Fahrzeuge'], ['data', 'Daten & Einstellungen']];
 
   function openUI() {
     closeUI();
@@ -8301,7 +8302,7 @@ DLK 23/12 = DLK
       body.append(h('p', null, busy ? 'Die ersten Daten werden gerade geladen …' : 'Noch keine Daten. Mit „Jetzt aktualisieren“ holst du die letzten 7 Tage sofort.'));
       return;
     }
-    ({ over: renderOver, missions: renderMissions, credits: renderCredits, vehicles: renderVehicles, data: renderData })[tab](body, v);
+    ({ over: renderOver, missions: renderMissions, patients: renderPatients, credits: renderCredits, vehicles: renderVehicles, data: renderData })[tab](body, v);
     if (keep) body.scrollTop = top;
     if (keep && searchOn) { const i = body.querySelector('input[type=search]'); if (i) i.focus(); }
   }
@@ -8359,7 +8360,7 @@ DLK 23/12 = DLK
   const cr = (n) => num(n) + ' Credits';
   const MEASURES = {
     plus: ['Einnahmen', (r) => sumDay(r).plus, cr], minus: ['Ausgaben', (r) => sumDay(r).minus, cr], net: ['Saldo', (r) => sumDay(r).net, cr],
-    missions: ['Einsätze', (r) => sumDay(r).missions, (n) => num(n) + ' Einsätze'], avg: ['Credits pro Einsatz', (r) => { const s = sumDay(r); return [s.missionCr, s.missions]; }, cr, true],
+    missions: ['Einsätze', (r) => sumDay(r).missions, (n) => num(n) + ' Einsätze'], patients: ['Patienten', (r) => sumDay(r).patients, (n) => num(n) + ' Patienten'], avg: ['Credits pro Einsatz', (r) => { const s = sumDay(r); return [s.missionCr, s.missions]; }, cr, true],
   };
 
   function renderOver(body, v) {
@@ -8371,7 +8372,8 @@ DLK 23/12 = DLK
       tile('Ausgaben', short(s.minus), delta(s.minus, p && p.minus) || perDay(s.minus), cr(s.minus)),
       tile('Saldo', short(s.net), perDay(s.net), cr(s.net)),
       tile('Einsätze', num(s.missions), delta(s.missions, p && p.missions) || perDay(s.missions)),
-      tile('Credits pro Einsatz', num(avg), delta(avg, p && p.missions ? p.missionCr / p.missions : null))));
+      tile('Credits pro Einsatz', num(avg), delta(avg, p && p.missions ? p.missionCr / p.missions : null)),
+      tile('Patienten', num(s.patients), delta(s.patients, p && p.patients) || perDay(s.patients), cr(s.patientCr))));
     const m = MEASURES[S.measure] || MEASURES.plus;
     const items = buckets(v, m[1], m[3]);
     body.append(h('div', { class: 'lst-row' }, h('h4', null, 'Verlauf'),
@@ -8415,6 +8417,38 @@ DLK 23/12 = DLK
       select([['all', 'Alle Arten'], ['own', 'Eigene'], ['alliance', 'Verband'], ['fa', 'Fehlalarme']], ui.kind, (x) => { ui.kind = x; drawTable(); }, 'Art')),
     h('p', { class: 'muted' }, 'Klick auf einen Einsatz zeigt seinen Verlauf im Diagramm.'), tbl);
     drawChart(); drawTable();
+  }
+
+  // Patienten stehen als eigene Buchungen in der Tagesübersicht, je nach Art der Versorgung
+  function renderPatients(body, v) {
+    const rows = byDesc(v.days).filter((e) => e.cat === 'patients' || e.cat === 'patientsAlliance');
+    const own = rows.filter((e) => e.cat === 'patients');
+    const add = (list, k) => list.reduce((a, e) => a + e[k], 0);
+    const n = add(own, 'n'), total = add(own, 'total'), moved = own.filter((e) => /Transport/i.test(e.desc));
+    const guests = rows.filter((e) => e.cat === 'patientsAlliance'), sum = add(rows, 'total');
+    rows.forEach((e) => { e.avg = e.n ? e.total / e.n : 0; e.share = sum ? e.total / sum : 0; });
+    const p = v.prev;
+    body.append(h('div', { class: 'lst-tiles' },
+      tile('Patienten', num(n), delta(n, p && p.patients) || (v.days.length > 1 ? 'Ø ' + num(n / v.days.length) + ' pro Tag' : null)),
+      tile('Davon mit Transport', num(add(moved, 'n')), n ? pct(add(moved, 'n') / n) + ' der Patienten' : null),
+      tile('Credits aus Patienten', short(total), delta(total, p && p.patientCr), cr(total)),
+      tile('Credits pro Patient', num(n ? total / n : 0)),
+      tile('Verband in deinen Krankenhäusern', num(add(guests, 'n')), cr(add(guests, 'total')))));
+    const chart = h('div');
+    const drawChart = () => {
+      chart.innerHTML = '';
+      const one = ui.patient, k = ui.patientBy === 'cr' ? 1 : 2;
+      const items = buckets(v, (r) => r.rows.reduce((a, x) => a + ((one ? x[0] === one : catOf(x[0]) === 'patients') ? x[k] : 0), 0));
+      const name = k === 1 ? 'Credits' : 'Anzahl', f = k === 1 ? cr : (x) => num(x) + (x === 1 ? ' Patient' : ' Patienten');
+      chart.append(h('div', { class: 'lst-row' }, h('h4', null, one || 'Alle Patienten'), one && h('button', { class: 'lst-btn', onclick: () => { ui.patient = null; render(true); } }, 'Alle anzeigen'),
+        select([['n', 'Anzahl'], ['cr', 'Credits']], ui.patientBy, (x) => { ui.patientBy = x; drawChart(); }, 'Wert im Diagramm'), groupSel()),
+      columns(items, f, 'var(--c1)', name), asTable(items, name, f));
+    };
+    if (ui.patient && !rows.some((e) => e.desc === ui.patient)) ui.patient = null;
+    body.append(chart, h('h4', null, 'Nach Art der Versorgung'), h('p', { class: 'muted' }, 'Klick auf eine Zeile zeigt ihren Verlauf im Diagramm. Die Anzahl ist die, die das Spiel in der Tagesübersicht nennt.'),
+      table('patients', [{ k: 'desc', name: 'Art', l: true }, { k: 'n', name: 'Anzahl', f: num }, { k: 'total', name: 'Credits', f: num }, { k: 'avg', name: 'Ø Credits', f: num }, { k: 'share', name: 'Anteil', f: pct, title: 'Anteil an allen Credits in dieser Tabelle' }], rows,
+        { sort: 'n', sel: (e) => e.desc === ui.patient, click: (e, redraw) => { ui.patient = ui.patient === e.desc ? null : e.desc; drawChart(); redraw(); } }));
+    drawChart();
   }
 
   function renderCredits(body, v) {
