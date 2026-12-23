@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbildungs-Filter
 // @namespace    lss-ausbildungs-filter
-// @version      0.3.0
+// @version      0.4.0
 // @description  Blendet beim Ausbilden alle Wachen aus, deren Personal die gewählte Ausbildung schon komplett hat (oder gerade macht), und zeigt bei den übrigen an, wie viele noch offen sind. Nutzt auf Wunsch den Bedarf aus der Personal-Übersicht.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,12 +11,15 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.3.0';
+  const VERSION = '0.4.0';
 
   /*
    * Wichtig: Dieses Script filtert nur die Anzeige auf der Ausbildungsseite einer Schule.
-   * Es wählt kein Personal aus und startet keine Ausbildung. Es liest nur die
-   * Ausbildungs-Zahlen je Wache ab (dieselbe Abfrage, die das Spiel beim Scrollen macht).
+   * Es wählt kein Personal aus und startet keine Ausbildung. Die Zahlen je Wache kommen zuerst
+   * aus den schon abgerufenen Daten der Personal-Übersicht (keine Serveranfrage), dann aus dem,
+   * was das Spiel selbst anzeigt. Fehlt beides, fragt es nur die gerade sichtbaren Wachen ab,
+   * eine nach der anderen mit Pause (wie das Spiel beim Scrollen). Keine Massenabfragen
+   * (Forenregel zu Skripten: keine Massenaktionen mit vielen Serveranfragen).
    */
 
   if (!/^\/(buildings|schoolings)\/\d+\/?$/.test(location.pathname)) return;
@@ -28,8 +31,8 @@
     countInEdu: true,     // „in Ausbildung“ zählt als fertig
     minOpen: 1,           // ausblenden, wenn weniger als X Personen offen sind
     hideEmpty: true,      // Wachen ohne Personal ausblenden
-    autoFetch: true,      // Zahlen für alle Wachen selbst abrufen (nicht nur die sichtbaren)
-    parallel: 3,          // so viele Abfragen gleichzeitig
+    fetchVisible: true,   // fehlende Zahlen für sichtbare Wachen nachladen (eine Anfrage nach der anderen)
+    usePU: true,          // abgerufene Zahlen der Personal-Übersicht nutzen (ohne Serveranfrage)
     showHidden: false,    // ausgeblendete nur abdunkeln statt verstecken
     useNeed: true,        // Bedarf aus der Personal-Übersicht nutzen (nur so viele ausbilden wie benötigt)
   };
@@ -64,6 +67,18 @@
     // Schlüssel des Spiels (z. B. „gw_gefahrgut“) mit dem Namen der Ausbildung vergleichen
     if (edu.key) { const k = normName(edu.key); for (const tr of trs) if (normName(tr) === k) return tr; }
     return null;
+  }
+  // Abgerufene Zahlen der Personal-Übersicht: PU[buildingId] = { t, n, u, e: { Ausbildung: Anzahl } }
+  const PU_STORE = 'lssPersonalUebersicht.daten.v1';
+  let PU = null;
+  function loadPU() { try { PU = JSON.parse(localStorage.getItem(PU_STORE)) || null; } catch (e) { PU = null; } }
+  loadPU();
+  window.addEventListener('storage', (e) => { if (e.key === PU_STORE) { loadPU(); scheduleRefresh(); } });
+  function fromPU(id, tr) {
+    if (!S.usePU || !PU || !tr) return null;
+    const d = PU[id];
+    if (!d || !d.e) return null;
+    return { done: d.e[tr] || 0, inEdu: 0, pu: true, t: d.t || 0, n: d.n };
   }
   function needFor(id, tr) { return NEED && NEED.st && NEED.st[id] ? (NEED.st[id][tr] || 0) : 0; }
   const needActive = (edu) => !!(S.useNeed && trainingFor(edu));
@@ -224,39 +239,57 @@
     (cache[edu.raw] = cache[edu.raw] || {})[id] = { done: c.done || 0, inEdu: c.inEdu || 0 };
   }
 
-  /* ---------- eigene Abfrage für alle Wachen (nur lesen) ---------- */
+  /* ---------- fehlende Zahlen nur für sichtbare Wachen nachladen (nur lesen) ---------- */
+  // Eine Anfrage nach der anderen, mit Pause, nur für Wachen, die gerade im Bild sind und für die es
+  // weder Zahlen vom Spiel noch aus der Personal-Übersicht gibt. So wie das Spiel selbst beim Scrollen lädt.
+  const PAUSE_MS = 400;
   let gen = 0;
   const queue = [];
-  let running = 0;
+  let running = false;
   const failed = {};
+  const inflight = new Set();
 
+  function knownFor(edu, id) {
+    return !!((cache[edu.raw] && cache[edu.raw][id]) || fromPU(id, trainingFor(edu)));
+  }
+  function inView(el) {
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.bottom > 0 && r.top < (window.innerHeight || document.documentElement.clientHeight);
+  }
   function startFetchAll(edu) {
     gen++;
     queue.length = 0;
-    if (!S.autoFetch || !fetchSchoolId || !edu || !edu.id) return;
+    if (!S.fetchVisible || !fetchSchoolId || !edu || !edu.id) return;
     const myGen = gen;
     headings().forEach((h) => {
       const id = h.getAttribute('building_id');
-      if (!(cache[edu.raw] && cache[edu.raw][id])) queue.push({ id, edu, gen: myGen });
+      if (knownFor(edu, id) || failed[id] || inflight.has(id) || !inView(h)) return;
+      queue.push({ id, edu, gen: myGen });
     });
     pump();
   }
 
   function pump() {
-    while (running < Math.max(1, S.parallel) && queue.length) {
-      const job = queue.shift();
-      if (job.gen !== gen) continue;
-      if (cache[job.edu.raw] && cache[job.edu.raw][job.id]) continue;
-      running++;
-      fetch('/buildings/' + fetchSchoolId + '/schoolingEducationCheck?education=' + encodeURIComponent(job.edu.id) + '&only_building_id=' + encodeURIComponent(job.id), { credentials: 'include' })
-        .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
-        .then((text) => {
-          const c = parseCounts(text);
-          (cache[job.edu.raw] = cache[job.edu.raw] || {})[job.id] = { done: c.done || 0, inEdu: c.inEdu || 0, unsure: c.done === null && c.inEdu === null };
-        })
-        .catch((e) => { failed[job.id] = true; console.warn('[Ausbildungs-Filter] Wache ' + job.id + ':', e.message); })
-        .finally(() => { running--; scheduleRefresh(); pump(); });
-    }
+    if (running) return;
+    let job;
+    while ((job = queue.shift()) && (job.gen !== gen || knownFor(job.edu, job.id))) { /* überspringen */ }
+    if (!job) return;
+    running = true;
+    inflight.add(job.id);
+    fetch('/buildings/' + fetchSchoolId + '/schoolingEducationCheck?education=' + encodeURIComponent(job.edu.id) + '&only_building_id=' + encodeURIComponent(job.id), { credentials: 'include' })
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then((text) => {
+        const c = parseCounts(text);
+        (cache[job.edu.raw] = cache[job.edu.raw] || {})[job.id] = { done: c.done || 0, inEdu: c.inEdu || 0, unsure: c.done === null && c.inEdu === null };
+      })
+      .catch((e) => { failed[job.id] = true; console.warn('[Ausbildungs-Filter] Wache ' + job.id + ':', e.message); })
+      .finally(() => { inflight.delete(job.id); scheduleRefresh(); setTimeout(() => { running = false; if (queue.length) pump(); else onScroll(); }, PAUSE_MS); });
+  }
+
+  let scrollTimer = null;
+  function onScroll() {
+    if (scrollTimer) clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => { scrollTimer = null; startFetchAll(currentEdu()); }, 300);
   }
 
   /* ------------------------------------------------------------------ *
@@ -278,25 +311,26 @@
   function refresh() {
     const edu = currentEdu();
     const list = headings();
-    stats = { total: list.length, hidden: 0, known: 0, open: 0 };
+    stats = { total: list.length, hidden: 0, known: 0, open: 0, pu: 0, puT: 0 };
     let needApi = false;
     list.forEach((h) => {
       const panel = h.closest('.panel') || h.parentElement;
       const id = h.getAttribute('building_id');
       if (!edu) { setHidden(panel, false); const b = h.querySelector('.lwf-badge'); if (b) b.remove(); return; }
       readGameCounts(h, edu);
-      const c = cache[edu.raw] && cache[edu.raw][id];
+      const c = (cache[edu.raw] && cache[edu.raw][id]) || fromPU(id, trainingFor(edu));
       const staff = staffOf(h);
       if (isNaN(staff)) needApi = true;
       const b = badgeFor(h);
       if (!c || isNaN(staff)) {
         b.className = 'lwf-badge label lwf-wait';
         b.textContent = failed[id] ? 'Zahl fehlt' : '…';
-        b.title = 'Ausbildungs-Filter: Zahlen werden noch geladen';
+        b.title = 'Ausbildungs-Filter: noch keine Zahlen. Sie kommen, sobald die Wache im Bild ist, oder nach einem Abruf in der Personal-Übersicht.';
         setHidden(panel, false);
         return;
       }
       stats.known++;
+      if (c.pu) { stats.pu++; if (!stats.puT || c.t < stats.puT) stats.puT = c.t; }
       const trained = c.done + (S.countInEdu ? c.inEdu : 0);
       const tr = needActive(edu) ? trainingFor(edu) : null;
       const want = tr ? Math.min(staff, needFor(id, tr)) : staff;
@@ -310,7 +344,8 @@
       }
       if (picked && picked >= open && open > 0) b.textContent = open + ' benötigt, ' + picked + ' gewählt ✓';
       b.title = 'Ausbildungs-Filter: ' + staff + ' Angestellte, ' + c.done + ' ausgebildet, ' + c.inEdu + ' in Ausbildung' +
-        (tr ? ', Bedarf laut Personal-Übersicht: ' + needFor(id, tr) : '') + (c.unsure ? ' (Antwort des Spiels nicht erkannt, als 0 gezählt)' : '');
+        (tr ? ', Bedarf laut Personal-Übersicht: ' + needFor(id, tr) : '') + (c.unsure ? ' (Antwort des Spiels nicht erkannt, als 0 gezählt)' : '') +
+        (c.pu ? '. Zahlen aus der Personal-Übersicht, Stand ' + (c.t ? new Date(c.t).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : 'unbekannt') + ' (laufende Lehrgänge darin nicht mitgezählt)' : '');
       b.className = 'lwf-badge label ' + (open > 0 ? (open < 10 ? 'lwf-few' : 'lwf-many') : 'lwf-none');
       let hide = S.enabled && (staff === 0 ? S.hideEmpty : open < (tr ? 1 : Math.max(1, S.minOpen)));
       // nie ausblenden, wenn dort schon jemand angehakt ist
@@ -320,6 +355,8 @@
     });
     if (needApi) ensureApiStaff();
     renderStatus(edu);
+    // durch Ausblenden rücken neue Wachen ins Bild: deren Zahlen ebenfalls holen
+    if (edu && S.fetchVisible && !running && stats.known < stats.total) onScroll();
   }
 
   function setHidden(panel, hide) {
@@ -381,7 +418,8 @@
         <label><input type="checkbox" data-k="countInEdu"> „in Ausbildung“ zählt als fertig</label>
         <label>Ausblenden unter <input type="number" min="1" max="999" data-k="minOpen"> offenen</label>
         <label><input type="checkbox" data-k="hideEmpty"> Wachen ohne Personal ausblenden</label>
-        <label><input type="checkbox" data-k="autoFetch"> Alle Wachen gleich prüfen</label>
+        <label title="Nutzt die in der Personal-Übersicht abgerufenen Ausbildungen je Wache, ohne neue Anfragen"><input type="checkbox" data-k="usePU"> Zahlen aus Personal-Übersicht</label>
+        <label title="Für sichtbare Wachen ohne Zahlen einzeln beim Spiel nachfragen, wie das Spiel beim Scrollen"><input type="checkbox" data-k="fetchVisible"> Sichtbare Wachen nachladen</label>
         <label><input type="checkbox" data-k="showHidden"> Ausgeblendete nur abdunkeln</label>
         <label title="Nur so viele Leute je Wache ausbilden, wie Fahrzeuge und Sollwerte der Personal-Übersicht brauchen"><input type="checkbox" data-k="useNeed"> Bedarf aus Personal-Übersicht</label>
         <label>Darstellung <select data-k="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
@@ -397,7 +435,7 @@
         else S[k] = el.value;
         saveSettings();
         panelEl.className = themeClass();
-        if (k === 'autoFetch' && S.autoFetch) startFetchAll(currentEdu());
+        if (k === 'fetchVisible' || k === 'usePU') startFetchAll(currentEdu());
         refresh();
       });
     });
@@ -421,8 +459,10 @@
     }
     add(String(stats.hidden), true); add(' von ' + stats.total + ' Wachen ausgeblendet, zusammen '); add(String(stats.open), true); add(needActive(edu) ? ' Personen noch benötigt' : ' Personen noch offen');
     if (loading) {
-      add(' (' + stats.known + ' von ' + stats.total + ' Wachen geprüft' + (S.autoFetch && fetchSchoolId && edu.id ? '' : ', der Rest lädt beim Scrollen') + ')');
+      add(' (' + stats.known + ' von ' + stats.total + ' Wachen bekannt, der Rest lädt, wenn du hinscrollst)');
     }
+    if (stats.pu) add('. ' + stats.pu + ' Wachen nach Daten der Personal-Übersicht' + (stats.puT ? ' (ältester Stand ' + new Date(stats.puT).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + ')' : ''));
+    else if (S.usePU && !PU && loading) add('. Tipp: Ruf in der Personal-Übersicht einmal alle Wachen ab, dann sind die Zahlen hier sofort da');
     add('. ');
     if (Object.keys(failed).length) {
       const btn = document.createElement('button');
@@ -476,6 +516,8 @@
       if (t && t.classList && t.classList.contains('schooling_checkbox')) scheduleRefresh();
     }, true);
     document.addEventListener('ausbildungs-mausschoner:buildings-appended', onDomChange);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     // Zahlen, die das Spiel nachlädt, und neue Wachen-Panels beobachten
     const mo = new MutationObserver((muts) => {
       for (const m of muts) {
