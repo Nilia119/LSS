@@ -4,7 +4,7 @@ Ein Tampermonkey-Skript, das alle eigenen LSS-Skripte als Module enthält und si
 
 ## Installieren
 
-1. In Tampermonkey die Einzelskripte (Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer) **ausschalten**. Sonst laufen sie doppelt.
+1. In Tampermonkey die Einzelskripte (Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik) **ausschalten**. Sonst laufen sie doppelt.
 2. `LSS-Skriptzentrale.user.js` als neues Skript in Tampermonkey einfügen und speichern.
 3. Leitstellenspiel neu laden. Im Profil-Menü steht jetzt **Skriptzentrale** (direkt unter „Erweiterungs-Manager“, falls vorhanden).
 
@@ -13,7 +13,7 @@ Die Einstellungen der Module bleiben erhalten, weil die Module dieselben Speiche
 ## Was die Skriptzentrale kann
 
 - **Module**: jedes Modul ein-/ausschalten (wirkt nach dem Neuladen), Einstellungen des Moduls öffnen, Modul auf Grundeinstellungen zurücksetzen, Status sehen (läuft, aus, Fehler, läuft doppelt als Einzelskript).
-- **Sicherung**: Einstellungen aller Module als JSON-Datei speichern oder in die Zwischenablage kopieren und wieder importieren. Beim Import werden nur Schlüssel der eigenen Module übernommen.
+- **Sicherung**: Einstellungen aller Module als JSON-Datei speichern oder in die Zwischenablage kopieren und wieder importieren. Beim Import werden nur Schlüssel der eigenen Module übernommen. Die gesammelten Zahlen der Statistik sind nicht dabei, sie haben eine eigene Sicherung (Statistik → Daten & Einstellungen).
 - **Darstellung**: Farbschema der Skriptzentrale, auf Wunsch für alle Module gleichzeitig.
 
 Module mit `const LSZ_MENU_VISIBLE = true` (z. B. die Personal-Übersicht) behalten ihren eigenen Eintrag im Profil-Menü; in der Skriptzentrale heißt ihr Knopf dann „Öffnen“ statt „Einstellungen“.
