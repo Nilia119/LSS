@@ -20,6 +20,12 @@ Module mit `const LSZ_MENU_VISIBLE = true` (z. B. die Personal-Übersicht) behal
 
 Die Skriptzentrale selbst klickt nichts im Spiel. Was ein Modul tut, bleibt genau wie im Einzelskript.
 
+## Automatische Sicherung
+
+Das Zusatzskript [`sicherung/LSS-Sicherung.user.js`](https://raw.githubusercontent.com/Nilia119/LSS/main/lss-skriptzentrale/sicherung/LSS-Sicherung.user.js) bewahrt alle Daten im Speicher von Tampermonkey auf. Nach dem Löschen von Cookies und Websitedaten stellt die Skriptzentrale sie beim nächsten Laden wieder her, bevor die Module starten. Es ist ein eigenes Skript, weil die nötigen `@grant`-Rechte die Module vom Spiel abschotten würden.
+
+Gesichert wird jeder localStorage-Eintrag, dessen Schlüssel mit `lss` und einem Großbuchstaben beginnt (`lssMeinModul.v1`). Neue Module sind damit von selbst dabei. Kurzlebige Einträge gehören in den sessionStorage oder in die Liste `SKIP` in `src/kern.js`. Eine eigene IndexedDB wird **nicht** mitgesichert, das macht nur die Statistik selbst.
+
 ## Gemeinsame Datenbasis
 
 Die Skriptzentrale lädt Wachen (`/api/buildings`), Fahrzeuge (`/api/vehicles`), Verbandsgebäude und AAO nur einmal und gibt sie an alle Module weiter. Der Zwischenspeicher liegt im Arbeitsspeicher (Einsatz- und Fahrzeugfenster nutzen den der Hauptseite mit) und in der IndexedDB des Browsers, übersteht also das Neuladen. Wachen und Fahrzeuge gelten 15 Minuten als frisch, Verbandsgebäude und AAO 60 Minuten. Ein erzwungenes Neuladen innerhalb von 30 Sekunden nach dem letzten Abruf nutzt die eben geholten Daten. Im Reiter **Daten** sieht man den Stand und kann neu laden oder den Speicher leeren.
