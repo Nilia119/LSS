@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Verbandsschul-Lehrgänge
 // @namespace    lss-verbandsschul-lehrgaenge
-// @version      0.3.0
+// @version      0.3.1
 // @description  Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
 
   /*
    * Ablauf im Spiel (Stand Dezember 2026):
@@ -61,7 +61,16 @@
   const S = loadSettings();
   function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
 
-  const LOG = (...a) => console.log('[Verbandsschul-Lehrgänge]', ...a);
+  // Protokoll der letzten Schritte (zur Fehlersuche): localStorage['lssVerbandsLehrgaenge.protokoll']
+  const LOG = (...a) => {
+    console.log('[Verbandsschul-Lehrgänge]', ...a);
+    try {
+      const k = 'lssVerbandsLehrgaenge.protokoll';
+      const list = JSON.parse(localStorage.getItem(k) || '[]');
+      list.push(new Date().toLocaleTimeString('de-DE') + ' ' + location.pathname + (window.top !== window ? ' (Fenster)' : '') + ': ' + a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
+      localStorage.setItem(k, JSON.stringify(list.slice(-40)));
+    } catch (e) { /* egal */ }
+  };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Gemeinsame Datenbasis der Skriptzentrale nutzen, sonst selbst laden
   const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
@@ -406,9 +415,11 @@
         } else if (pending.people && pending.people.length) {
           setSession(QUEUE_SS, { at: Date.now(), fresh: true, key: pending.key, next: list[0].id, courses: [], people: pending.people, step: 0, total: Math.max(1, pending.rooms || 1) });
         }
+        LOG('Sprung zum neuen Lehrgang', list[0].id);
         location.href = '/schoolings/' + list[0].id;
         return;
       }
+      LOG('kein neuer Lehrgang gefunden', pending.key);
       msg.textContent = 'Keinen neuen offenen Lehrgang gefunden. Schau unter Verband → Lehrgänge nach.';
       msg.className = 'warn';
     } catch (e) {
@@ -587,6 +598,7 @@
     // „Ausbilden“: nur diesen Lehrgang abschicken, den Rest für den nächsten merken
     form.addEventListener('submit', (e) => {
       if (!ready) {
+        LOG('Ausbilden zu früh, abgefangen');
         // zu schnell geklickt: erst laden lassen, sonst ginge der Rest verloren
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -598,6 +610,7 @@
         setSession(QUEUE_SS, null);
         if (notReached.length) setPlan(Object.assign(plan, { phase: 'next', people: notReached, step: plan.step + 1, at: Date.now() }));
         else setPlan(null);
+        LOG('Ausbilden im Lehrgang', checked().length + ' abgeschickt, ' + notReached.length + ' für den nächsten');
         return;
       }
       const all = checked();
@@ -632,6 +645,7 @@
         return true;
       }
       banner(anchor, [el('span', { class: 'lvl-title', text: 'Verbandsschul-Lehrgänge: ' }), el('span', { class: 'ok', text: 'zurück zur Schule für den nächsten Lehrgang …' })]);
+      LOG('zurück zur Schule', pl.school);
       location.href = '/buildings/' + pl.school;
       return true;
     }
@@ -662,6 +676,7 @@
    * ------------------------------------------------------------------ */
   const mB = location.pathname.match(/^\/buildings\/(\d+)(?:\/education)?\/?$/);
   const mS = location.pathname.match(/^\/schoolings\/(\d+)\/?$/);
+  if (/^\/(schoolings|buildings)(\/|$)/.test(location.pathname)) { const pl = getPlan(); LOG('Seite geladen', pl ? 'Plan: ' + pl.phase + ', ' + pl.people.length + ' Leute, Schule ' + pl.school : 'kein Plan'); }
   if (continueQueue()) return;
   if (mB) initSchoolPage(mB[1]);
   else if (mS) initCoursePage(mS[1]);
