@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         LSS Verbandsschul-Lehrgänge
 // @namespace    lss-verbandsschul-lehrgaenge
-// @version      0.1.0
-// @description  Verbandsschulen fast wie eigene Schulen: Nach dem Start mehrerer Räume geht es direkt zur Personal-Auswahl, dort wählst du Personal für alle gleichen Verbandslehrgänge in einer Ansicht aus. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.
+// @version      0.2.0
+// @description  Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
 
   /*
    * Ablauf im Spiel (Stand Dezember 2026):
@@ -53,6 +53,8 @@
 
   const LOG = (...a) => console.log('[Verbandsschul-Lehrgänge]', ...a);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Gemeinsame Datenbasis der Skriptzentrale nutzen, sonst selbst laden
+  const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
   const getSession = (k) => { try { return JSON.parse(sessionStorage.getItem(k)); } catch (e) { return null; } };
   const setSession = (k, v) => { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); };
   const fmtTime = (ms) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -169,17 +171,149 @@
     banner(anchor, [
       el('div', { class: 'lvl-head' }, [el('span', { class: 'lvl-title', text: 'Verbandsschul-Lehrgänge' }), el('span', { class: 'lvl-ver', text: 'v' + VERSION })]),
       el('div', { class: 'lvl-status', text: S.autoJump
-        ? 'Nach „Ausbilden“ öffnet sich der erste neue Lehrgang. Dort kannst du Personal für ' + (rooms ? 'alle gestarteten Räume' : 'alle gleichen Lehrgänge') + ' auf einmal anhaken.'
+        ? 'Personal unten wie bei eigenen Schulen anhaken. Nach „Ausbilden“ öffnet sich der erste neue Lehrgang mit deiner Auswahl; jeden Lehrgang schickst du dort mit „Ausbilden“ ab.'
         : 'Unter Verband → Lehrgänge kannst du in einem der neuen Lehrgänge Personal für alle gleichen Lehrgänge auf einmal anhaken.' }),
       settingsRow(),
     ]);
+    const preview = S.autoJump ? buildPreview(schoolId, form, rooms) : null;
 
     form.addEventListener('submit', () => {
       const sel = form.querySelector('#education_select');
       const v = sel ? String(sel.value || '') : '';
       if (!v.includes(':') || !S.autoJump) return;
-      setSession(PENDING_SS, { school: schoolId, key: v.split(':')[0], rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now() });
+      setSession(PENDING_SS, { school: schoolId, key: v.split(':')[0], rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now(), people: preview ? preview.people() : [] });
     });
+  }
+
+  /* ---------- Vorschau: Wachen und Personal schon an der Verbandsschule ---------- */
+  // Welche eigenen Wachen zu welcher Schule passen (Komplexe immer)
+  const WACHEN_FUER_SCHULE = { 1: [0, 18], 3: [2, 20, 5, 12, 15, 21, 25], 8: [6, 19, 11, 13, 17, 24, 29], 10: [9], 27: [26, 28, 15] };
+  const KOMPLEXE = [22, 23];
+
+  function buildPreview(schoolId, form, rooms) {
+    const eduSel = form.querySelector('#education_select');
+    const freeEl = document.getElementById('schooling_free');
+    const eduKey = () => { const v = String((eduSel && eduSel.value) || ''); return v.includes(':') ? v.split(':')[0] : null; };
+    const capacity = () => 10 * (rooms ? parseInt(rooms.value, 10) || 1 : 1);
+    // Die Auswahl liegt bewusst außerhalb des Formulars: das Spiel bekommt beim Starten nur Räume und Lehrgang
+    const wrap = el('div', { id: 'lvl-preview' });
+    const acc = el('div', { id: 'accordion' });
+    const search = el('input', { type: 'search', class: 'form-control', placeholder: 'Wache suchen …', style: 'max-width:320px;margin-bottom:8px' });
+    wrap.append(el('h3', { text: 'Personal auswählen' }), search, acc);
+    form.after(wrap);
+
+    const all = () => Array.from(acc.querySelectorAll('input.schooling_checkbox'));
+    const checked = () => all().filter((c) => c.checked);
+    function sync() {
+      if (freeEl) { const want = String(capacity() - checked().length); if (freeEl.textContent.trim() !== want) freeEl.textContent = want; }
+    }
+    function disableTrained() {
+      const k = eduKey();
+      all().forEach((c) => {
+        const has = !!k && c.getAttribute(k) === 'true';
+        if (has) c.checked = false;
+        c.disabled = has || c.hasAttribute('data-lvl-off');
+      });
+      sync();
+    }
+    if (freeEl) new MutationObserver(sync).observe(freeEl, { childList: true, characterData: true, subtree: true });
+    if (rooms) rooms.addEventListener('change', () => { while (checked().length > capacity()) checked().pop().checked = false; sync(); });
+    if (eduSel) eduSel.addEventListener('change', disableTrained);
+    search.addEventListener('input', () => {
+      const q = search.value.toLowerCase();
+      acc.querySelectorAll(':scope > .panel').forEach((p) => p.classList.toggle('building-filtered-by-search', !!q && !(p.getAttribute('search_attribute') || '').toLowerCase().includes(q)));
+    });
+
+    acc.addEventListener('click', (e) => {
+      const t = e.target;
+      const head = t.closest && t.closest('.personal-select-heading');
+      if (head && acc.contains(head) && !t.closest('.pull-right .btn')) { toggle(head); return; }
+      if (t.classList && t.classList.contains('schooling_checkbox')) {
+        if (t.checked && checked().length > capacity()) t.checked = false;
+        setTimeout(sync, 0);
+        return;
+      }
+      const sel = t.closest && t.closest('.schooling_select_available, .schooling_select_available_without_education');
+      if (sel && acc.contains(sel)) {
+        e.preventDefault();
+        e.stopPropagation();
+        const without = sel.classList.contains('schooling_select_available_without_education');
+        const b = sel.getAttribute('building_id');
+        acc.querySelectorAll('input.schooling_checkbox[building_id="' + b + '"]').forEach((c) => {
+          if (c.checked || c.disabled || checked().length >= capacity()) return;
+          if (without) { const ed = document.getElementById('school_personal_education_' + c.value); if (ed && ed.textContent.trim() !== '') return; }
+          c.checked = true;
+        });
+        sync();
+      }
+    }, true);
+
+    async function toggle(head) {
+      const b = head.getAttribute('building_id');
+      const body = acc.querySelector('.panel-body[building_id="' + b + '"]');
+      if (!body) return;
+      const show = body.classList.contains('hidden');
+      body.classList.toggle('hidden', !show);
+      if (!show || body.dataset.loaded) return;
+      body.dataset.loaded = '1';
+      try {
+        const r = await fetch(head.getAttribute('href'), { credentials: 'include' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        body.innerHTML = await r.text();
+        // Verbandsschule: Spiel-Buttons (Dropdown) bekommen keine Bootstrap-Handler, also das Menü sichtbar machen
+        body.querySelectorAll('.dropdown-menu').forEach((m) => { m.style.position = 'static'; m.style.display = 'inline-block'; m.style.border = '0'; m.style.boxShadow = 'none'; m.style.background = 'transparent'; m.style.minWidth = '0'; });
+        body.querySelectorAll('.dropdown-toggle').forEach((x) => x.remove());
+        // „mit Ausbildung X auswählen“ braucht Spiel-Funktionen, die es hier nicht gibt
+        body.querySelectorAll('.schooling_select_available_with_education').forEach((x) => (x.closest('li') || x).remove());
+        body.querySelectorAll('input.schooling_checkbox').forEach((c) => { if (c.disabled) c.setAttribute('data-lvl-off', ''); c.removeAttribute('name'); });
+        disableTrained();
+      } catch (e) {
+        body.dataset.loaded = '';
+        body.textContent = 'Personal konnte nicht geladen werden: ' + e.message;
+      }
+    }
+
+    (async () => {
+      acc.append(el('p', { class: 'muted', text: 'Lade deine Wachen …' }));
+      try {
+        let type = parseInt((document.querySelector('h1[building_type]') || { getAttribute: () => '' }).getAttribute('building_type'), 10);
+        if (isNaN(type)) {
+          const ally = await lssJson('/api/alliance_buildings');
+          const me = (Array.isArray(ally) ? ally : []).find((x) => String(x.id) === String(schoolId));
+          type = me ? me.building_type : NaN;
+        }
+        const types = (WACHEN_FUER_SCHULE[type] || []).concat(KOMPLEXE);
+        const list = (await lssJson('/api/buildings')).filter((x) => types.includes(x.building_type) && (x.personal_count || 0) > 0)
+          .sort((a, b) => String(a.caption).localeCompare(String(b.caption), 'de', { numeric: true }));
+        acc.innerHTML = '';
+        if (!list.length) { acc.append(el('p', { class: 'muted', text: 'Keine passenden Wachen mit Personal gefunden.' })); return; }
+        list.forEach((x) => {
+          const panel = el('div', { class: 'building_list buildings_searchable panel panel-default', search_attribute: x.caption, building_type_id: String(x.building_type), building_id: String(x.id) }, [
+            el('div', { class: 'panel-heading personal-select-heading', building_id: String(x.id), href: '/buildings/' + x.id + '/schooling_personal_select', style: 'cursor:pointer' }, [
+              x.caption + ' ',
+              el('div', { class: 'pull-right' }, [
+                el('span', { id: 'personal-select-heading-building-' + x.id, class: 'personal-select-heading-building', building_id: String(x.id) }),
+                ' ', el('span', { class: 'label label-default', text: x.personal_count + ' Angestellte' }),
+              ]),
+            ]),
+            el('div', { class: 'panel-body hidden', building_id: String(x.id) }, [el('img', { src: '/images/ajax-loader.gif', class: 'ajaxLoader' })]),
+          ]);
+          acc.append(panel);
+        });
+        if (!document.getElementById('lvl-preview-style')) {
+          const st = document.createElement('style');
+          st.id = 'lvl-preview-style';
+          st.textContent = '#lvl-preview .building-filtered-by-search{display:none !important}#lvl-preview{margin-bottom:80px}';
+          document.head.append(st);
+        }
+        sync();
+      } catch (e) {
+        acc.innerHTML = '';
+        acc.append(el('p', { class: 'err', text: 'Wachen konnten nicht geladen werden: ' + e.message }));
+      }
+    })();
+
+    return { people: () => checked().map((c) => ({ id: c.value, b: c.getAttribute('building_id') })) };
   }
 
   async function jumpToNewCourse(pending, form) {
@@ -191,6 +325,9 @@
       if (list.length) {
         msg.textContent = 'öffne den ersten neuen Lehrgang …';
         msg.className = 'ok';
+        if (pending.people && pending.people.length) {
+          setSession(QUEUE_SS, { at: Date.now(), fresh: true, next: list[0].id, courses: [], people: pending.people, step: 0, total: Math.max(1, pending.rooms || 1) });
+        }
         location.href = '/schoolings/' + list[0].id;
         return;
       }
@@ -297,7 +434,11 @@
           .sort((a, b) => (sameStart(b) - sameStart(a)) || (a.end - b.end));
         targets = [own].concat(others);
         loaded = true;
-        if (queue) {
+        if (queue && queue.fresh) {
+          // direkt nach dem Start: Leute aus der Vorschau der Schule, Lehrgänge wie sonst vorauswählen
+          applyDefaultChoice();
+          preselect(queue.people);
+        } else if (queue) {
           // Reihenfolge und Auswahl aus dem vorigen Lehrgang übernehmen
           const rest = queue.courses.filter((id) => others.some((o) => o.id === id));
           rest.forEach((id) => chosen.add(id));
@@ -334,7 +475,7 @@
       }
       if (typeof window.update_costs === 'function') { try { window.update_costs(); } catch (e) { /* nur Anzeige */ } }
       syncFree();
-      statusEl.prepend(el('div', { class: missing ? 'warn' : 'ok', text: done + ' Personen aus dem vorigen Lehrgang wieder angehakt' + (missing ? ', ' + missing + ' nicht mehr verfügbar.' : '.') + ' Prüfen und auf „Ausbilden“ klicken.' }));
+      statusEl.prepend(el('div', { class: missing ? 'warn' : 'ok', text: done + ' Personen aus ' + (queue && queue.fresh ? 'deiner Auswahl an der Schule' : 'dem vorigen Lehrgang') + ' angehakt' + (missing ? ', ' + missing + ' nicht mehr verfügbar.' : '.') + ' Prüfen und auf „Ausbilden“ klicken.' }));
       const first = form.querySelector('input.schooling_checkbox:checked');
       if (first) first.closest('.panel').scrollIntoView({ block: 'center' });
     }
