@@ -263,6 +263,8 @@
         // Verbandsschule: Spiel-Buttons (Dropdown) bekommen keine Bootstrap-Handler, also das Menü sichtbar machen
         body.querySelectorAll('.dropdown-menu').forEach((m) => { m.style.position = 'static'; m.style.display = 'inline-block'; m.style.border = '0'; m.style.boxShadow = 'none'; m.style.background = 'transparent'; m.style.minWidth = '0'; });
         body.querySelectorAll('.dropdown-toggle').forEach((x) => x.remove());
+        // „mit Ausbildung X auswählen“ braucht Spiel-Funktionen, die es hier nicht gibt
+        body.querySelectorAll('.schooling_select_available_with_education').forEach((x) => (x.closest('li') || x).remove());
         body.querySelectorAll('input.schooling_checkbox').forEach((c) => { if (c.disabled) c.setAttribute('data-lvl-off', ''); c.removeAttribute('name'); });
         disableTrained();
       } catch (e) {
