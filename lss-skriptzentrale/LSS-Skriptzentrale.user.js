@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612241534
-// @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
+// @version      1.0.0.202612241537
+// @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik, Heatmap, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T15:34:51.804Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T15:37:47.229Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612241534';
+  const VERSION = '1.0.0.202612241537';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -5226,11 +5226,11 @@ DLK 23/12 = DLK
   if (mB || mS) LOG('v' + VERSION + ' aktiv');
 })();
     } }),
-    /* ===== Modul: Personal-Übersicht 0.13.0 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
-    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.13.0","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
+    /* ===== Modul: Personal-Übersicht 0.14.0 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
+    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.14.0","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.13.0';
+  const VERSION = '0.14.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -5717,7 +5717,7 @@ DLK 23/12 = DLK
           h('h3', null, 'Personal-Übersicht ', h('span', { class: 'muted', style: { fontSize: '12px', fontWeight: 'normal' } }, 'v' + VERSION)),
           h('button', { class: 'lpu-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
         h('div', { id: 'lpu-tabs' },
-          [['table', 'Wachen'], ['suggest', 'Vorschläge'], ['targets', 'Sollwerte'], ['station', 'Wachen-Sollwerte'], ['settings', 'Einstellungen']].map(([k, l]) =>
+          [['table', 'Wachen'], ['suggest', 'Vorschläge'], ['courses', 'Lehrgänge'], ['targets', 'Sollwerte'], ['station', 'Wachen-Sollwerte'], ['settings', 'Einstellungen']].map(([k, l]) =>
             h('button', { 'data-tab': k, onclick: () => { tab = k; render(); } }, l))),
         h('div', { id: 'lpu-status' }),
         h('div', { id: 'lpu-bar' }),
@@ -5768,7 +5768,7 @@ DLK 23/12 = DLK
       bar.innerHTML = '';
       bar.style.display = 'none';
       body.innerHTML = '';
-      if (tab === 'targets') renderTargets(body); else if (tab === 'suggest') renderSuggest(body); else if (tab === 'station') renderStation(body); else renderSettings(body);
+      if (tab === 'targets') renderTargets(body); else if (tab === 'suggest') renderSuggest(body); else if (tab === 'courses') renderCourses(body); else if (tab === 'station') renderStation(body); else renderSettings(body);
       return;
     }
     bar.style.display = '';
@@ -5979,10 +5979,16 @@ DLK 23/12 = DLK
     const ext = Array.isArray(b.extensions) ? b.extensions : [];
     return 1 + ext.filter((e) => /Klassenraum/i.test(e.caption || '') && e.available !== false && e.enabled !== false).length;
   }
-  // Belegte Räume: falls die API laufende Lehrgänge mitliefert
-  function busyOf(b) {
+  // Belegte Räume: aus /api/schoolings bzw. /api/alliance_schoolings (ein Lehrgang belegt einen Raum, bis er endet)
+  function busyOf(b, running) {
+    if (running) return running.filter((c) => c.building_id === b.id && c.end > Date.now()).length;
     if (Array.isArray(b.schoolings)) return b.schoolings.filter((s) => !s.finish_time || new Date(s.finish_time) > new Date()).length;
     return null;
+  }
+  // Lehrgänge aus der API: { result: [{ id, education_title, running, open_spaces, finish_time, building_id }] }
+  function apiSchoolings(u) {
+    return fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status))))
+      .then((d) => (Array.isArray(d) ? d : (d && Array.isArray(d.result) ? d.result : [])));
   }
   // Lehrgangsname -> Ausbildung (wie in der Personal-Liste)
   function trainingOfCourse(text) {
@@ -6029,10 +6035,25 @@ DLK 23/12 = DLK
       lssJson('/api/alliance_buildings', { force }).catch((e) => { errors.push('Verbandsgebäude: ' + e.message); return []; }),
       fetch('/schoolings', { credentials: 'include' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('/schoolings: HTTP ' + r.status))))
         .then(parseSchoolings).catch((e) => { errors.push('Lehrgänge: ' + e.message); return []; }),
-    ]).then(([own, ally, courses]) => {
+      apiSchoolings('/api/schoolings').catch((e) => { errors.push('Eigene Lehrgänge: ' + e.message); return null; }),
+      apiSchoolings('/api/alliance_schoolings').catch(() => []),
+    ]).then(([own, ally, courses, mine, allyRun]) => {
+      // laufende Lehrgänge (eigene zuerst, doppelte aus der Verbandsliste weg)
+      let running = null;
+      if (mine) {
+        const seen = new Set();
+        running = mine.map((c) => Object.assign({ mine: true }, c)).concat(allyRun.map((c) => Object.assign({ mine: false }, c)))
+          .filter((c) => c && c.id != null && !seen.has(c.id) && seen.add(c.id))
+          .map((c) => ({ id: c.id, title: String(c.education_title || ''), training: trainingOfCourse(c.education_title), running: c.running !== false,
+            free: Number.isFinite(Number(c.open_spaces)) ? Number(c.open_spaces) : null, end: c.finish_time ? new Date(c.finish_time).getTime() : 0,
+            building_id: c.building_id, mine: c.mine }))
+          .filter((c) => c.end > Date.now())
+          .sort((a, b) => a.end - b.end);
+      }
       const schools = (list, alliance) => (Array.isArray(list) ? list : []).filter((b) => SCHOOL_TYPES.includes(b.building_type))
-        .map((b) => ({ id: b.id, caption: b.caption, type: b.building_type, rooms: roomsOf(b), busy: busyOf(b), alliance }));
-      SCH = { own: schools(own, false), alliance: schools(ally, true), courses, errors, at: Date.now() };
+        .map((b) => ({ id: b.id, caption: b.caption, type: b.building_type, rooms: roomsOf(b), busy: busyOf(b, running), alliance,
+          ends: running ? running.filter((c) => c.building_id === b.id).map((c) => c.end) : [] }));
+      SCH = { own: schools(own, false), alliance: schools(ally, true), courses, running, errors, at: Date.now() };
       return SCH;
     }).finally(() => { schLoading = null; });
     return schLoading;
@@ -6095,7 +6116,7 @@ DLK 23/12 = DLK
     body.append(h('div', { class: 'row', style: { marginTop: '10px' } },
       h('span', { class: 'muted' }, SCH.own.length + ' eigene Schulen, ' + SCH.alliance.length + ' Verbandsschulen, ' + SCH.courses.filter((c) => c.alliance).length + ' offene Verbandslehrgänge erkannt.'),
       h('button', { class: 'lpu-btn', onclick: () => { SCH = null; render(); } }, 'Schulen neu laden')),
-      SCH.errors.length ? h('p', { class: 'warn' }, SCH.errors.join(' · ')) : null);
+      h('div', null, SCH.errors.length ? h('p', { class: 'warn' }, SCH.errors.join(' · ')) : null));
     if (!groups.length) {
       body.append(h('p', { class: 'muted' }, staffBuildings().some((b) => DATA[b.id]) ? 'Keine Lücken gefunden. Alles ausgebildet!' : 'Lade zuerst die Wachen im Reiter „Wachen“.'));
       return;
@@ -6121,6 +6142,81 @@ DLK 23/12 = DLK
     body.append(h('p', { class: 'muted' }, 'Je Schulart die Lehrgänge mit den meisten fehlenden Personen zuerst. Ein Lehrgang hat ' + SEATS + ' Plätze pro Klassenraum; gezeigt werden höchstens ' + MAX_SCHOOLS + ' Schulen, eigene zuerst. ' +
       (busyKnown ? '' : 'Ob ein Klassenraum gerade belegt ist, liefert das Spiel hier nicht mit; gezählt werden alle vorhandenen Räume. ') +
       'Gestartet wird nichts: die Links öffnen nur die Seiten.'));
+  }
+
+  /* ---------- Lehrgänge: laufende Lehrgänge, freie Räume, was als Nächstes ---------- */
+  const fmtLeft = (ms) => {
+    const m = Math.max(0, Math.round(ms / 60000)), d = Math.floor(m / 1440), hh = Math.floor((m % 1440) / 60), mm = m % 60;
+    return d ? d + ' T ' + hh + ' Std' : hh ? hh + ' Std ' + mm + ' Min' : mm + ' Min';
+  };
+  const fmtEnd = (t) => {
+    const dt = new Date(t), hm = dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return (dt.toDateString() === new Date().toDateString() ? 'heute' : dt.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })) + ' ' + hm;
+  };
+  function renderCourses(body) {
+    if (!SCH) {
+      body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Lade Schulen, Klassenräume und Lehrgänge …'));
+      loadSchools().then(() => { if (tab === 'courses') render(); }).catch((e) => { body.append(h('p', { class: 'err' }, e.message)); });
+      return;
+    }
+    const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+    const now = Date.now();
+    const run = SCH.running || [];
+    const schoolName = (id) => { const sc = SCH.own.concat(SCH.alliance).find((x) => x.id === id); return sc ? sc.caption : 'Schule ' + id; };
+    const freeOf = (sc) => (sc.busy == null ? sc.rooms : Math.max(0, sc.rooms - sc.busy));
+    const nextFree = (sc) => (freeOf(sc) > 0 ? 0 : (sc.ends.length ? Math.min(...sc.ends) : 0));
+    body.append(h('div', { class: 'row', style: { marginTop: '10px' } },
+      h('span', { class: 'muted' }, 'Stand ' + new Date(SCH.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' · ' + run.filter((c) => c.mine).length + ' eigene Lehrgänge laufen.'),
+      h('button', { class: 'lpu-btn', onclick: () => { SCH = null; render(); } }, 'Neu laden')),
+      h('div', null, SCH.errors.length ? h('p', { class: 'warn' }, SCH.errors.join(' · ')) : null,
+        SCH.running == null ? h('p', { class: 'warn' }, 'Die laufenden Lehrgänge ließen sich nicht abrufen. Belegte Räume sind deshalb unbekannt.') : null));
+
+    // 1. Als Nächstes ausbilden: je Schulart die Ausbildung mit den meisten fehlenden Personen
+    const groups = suggestions().filter((g) => g.kind && g.items.length);
+    const KIND_TYPE = SCHOOL_OF;
+    body.append(h('fieldset', null, h('legend', null, 'Als Nächstes ausbilden'),
+      groups.length ? h('table', { class: 'lpu-sug' }, h('tbody', null, groups.map((g) => {
+        const mine = SCH.own.filter((sc) => sc.type === KIND_TYPE[g.kind]);
+        const free = mine.filter((sc) => freeOf(sc) > 0).sort((a, b) => freeOf(b) - freeOf(a));
+        const soon = mine.map(nextFree).filter((t) => t > now).sort((a, b) => a - b)[0];
+        const top = g.items.slice(0, 3);
+        return h('tr', null,
+          h('td', { class: 'l' }, h('b', null, g.typeName)),
+          h('td', { class: 'l' }, top.map((x, i) => {
+            const going = run.filter((c) => c.training === x.tr);
+            return h('div', null, i ? h('span', { class: 'muted' }, (i + 1) + '. ') : h('b', null, '→ '), i ? x.tr : h('b', null, x.tr), ' – ' + x.missing + (x.missing === 1 ? ' fehlt' : ' fehlen'),
+              x.days ? h('span', { class: 'muted' }, ', ' + x.days + ' Tag' + (x.days > 1 ? 'e' : '')) : null,
+              going.length ? h('span', { class: 'muted' }, ' · läuft schon ' + going.length + '×, bis ' + fmtEnd(going[going.length - 1].end)) : null);
+          })),
+          h('td', { class: 'l' }, !mine.length ? h('span', { class: 'muted' }, 'keine eigene Schule')
+            : free.length ? [h('span', { class: 'ok' }, free.reduce((n, sc) => n + freeOf(sc), 0) + ' Raum/Räume frei: '), free.slice(0, 3).map((sc, k) => [k ? ', ' : '', link('/buildings/' + sc.id, sc.caption), ' (' + freeOf(sc) + ')'])]
+              : h('span', { class: 'warn' }, 'alles belegt' + (soon ? ', nächster Raum frei ' + fmtEnd(soon) + ' (in ' + fmtLeft(soon - now) + ')' : ''))));
+      }))) : h('p', { class: 'muted' }, staffBuildings().some((b) => DATA[b.id]) ? 'Keine Lücken gefunden. Alles ausgebildet!' : 'Lade zuerst die Wachen im Reiter „Wachen“.'),
+      h('p', { class: 'muted' }, 'Reihenfolge wie im Reiter „Vorschläge“ (meiste fehlende Personen zuerst). Personen, die gerade im Lehrgang sind, zählen erst nach dem Ende.')));
+
+    // 2. Schulen und freie Räume
+    const own = SCH.own.slice().sort((a, b) => a.type - b.type || freeOf(b) - freeOf(a) || String(a.caption).localeCompare(String(b.caption), 'de'));
+    body.append(h('fieldset', null, h('legend', null, 'Eigene Schulen – ' + own.reduce((n, sc) => n + freeOf(sc), 0) + ' von ' + own.reduce((n, sc) => n + sc.rooms, 0) + ' Klassenräumen frei'),
+      own.length ? h('table', { class: 'lpu-sug' }, h('tbody', null, own.map((sc) => {
+        const nf = nextFree(sc), f = freeOf(sc);
+        return h('tr', null,
+          h('td', { class: 'l' }, link('/buildings/' + sc.id, sc.caption)),
+          h('td', { class: 'l muted' }, typeName(sc.type)),
+          h('td', null, h('span', { class: f ? 'ok' : 'warn' }, f + ' von ' + sc.rooms + ' frei')),
+          h('td', { class: 'l muted' }, sc.ends.length ? 'nächstes Ende ' + fmtEnd(Math.min(...sc.ends)) + (nf ? ' (in ' + fmtLeft(nf - now) + ')' : '') : ''));
+      }))) : h('p', { class: 'muted' }, 'Keine eigenen Schulen gefunden.')));
+
+    // 3. Laufende Lehrgänge
+    body.append(h('fieldset', null, h('legend', null, 'Laufende Lehrgänge (' + run.length + ')'),
+      run.length ? h('table', { class: 'lpu-sug' }, h('tbody', null,
+        h('tr', null, ['Ende', 'Noch', 'Lehrgang', 'Schule', 'Freie Plätze'].map((t) => h('td', { class: 'l muted' }, t))),
+        run.map((c) => h('tr', null,
+          h('td', { class: 'l' }, fmtEnd(c.end)),
+          h('td', { class: 'l' }, fmtLeft(c.end - now)),
+          h('td', { class: 'l' }, link('/schoolings/' + c.id, c.title || c.training || 'Lehrgang'), c.mine ? null : h('span', { class: 'muted' }, ' (Verband)')),
+          h('td', { class: 'l' }, link('/buildings/' + c.building_id, schoolName(c.building_id))),
+          h('td', null, c.free == null ? '' : String(c.free)))))) : h('p', { class: 'muted' }, SCH.running == null ? 'Unbekannt.' : 'Gerade läuft kein Lehrgang.'),
+      h('p', { class: 'muted' }, 'Eigene Lehrgänge und offene Lehrgänge im Verband, nach Endzeit sortiert. Gestartet wird nichts: die Links öffnen nur die Seiten.')));
   }
 
   /* ---------- Sollwerte ---------- */
@@ -6430,17 +6526,18 @@ DLK 23/12 = DLK
   window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
 })();
     } }),
-    /* ===== Modul: Ausbau-Planer 0.8.1 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
-    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.8.1","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
+    /* ===== Modul: Ausbau-Planer 0.9.1 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.9.1","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.8.1';
+  const VERSION = '0.9.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
   /*
    * Wichtig: Dieses Script liest nur. Es ruft /api/buildings und /api/vehicles ab (zwei Abfragen
-   * beim Öffnen bzw. bei „Neu laden“). Es kauft keine Fahrzeuge oder Erweiterungen, baut nichts aus
+   * beim Öffnen bzw. bei „Neu laden“), für die Sparziele dazu den Kontostand (/api/userinfo)
+   * und die im Browser gespeicherten Tageswerte des Moduls Statistik. Es kauft keine Fahrzeuge oder Erweiterungen, baut nichts aus
    * und verschiebt keine Fahrzeuge. Links führen nur auf die passende Seite im Spiel.
    */
 
@@ -6473,6 +6570,9 @@ DLK 23/12 = DLK
     showNoPlan: false,
     sort: 'cost',
     smallShare: true,         // Kleinwachen nutzen auch die Regeln der normalen Wache
+    goals: [],                // Sparziele in Kaufreihenfolge, siehe goalItems()
+    goalMode: 'plus',         // 'plus' = Einnahmen, 'net' = Einnahmen minus Ausgaben, 'own' = goalRate
+    goalDays: 30, goalRate: 0, goalReserve: 0,
     limits: '',               // eigene Höchstzahlen: „THW: 2x GKW“ je Zeile
   };
   function newRuleId() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
@@ -6482,6 +6582,10 @@ DLK 23/12 = DLK
     s = Object.assign({}, DEFAULTS, s || {});
     if (!Array.isArray(s.rules)) s.rules = [];
     if (!s.st || typeof s.st !== 'object') s.st = {};
+    s.goals = (Array.isArray(s.goals) ? s.goals : []).filter((g) => g && typeof g.ref === 'string' && (!g.ref.startsWith('own:') || g.cost > 0));
+    if (!['plus', 'net', 'own'].includes(s.goalMode)) s.goalMode = DEFAULTS.goalMode;
+    if (![7, 30, 90].includes(s.goalDays)) s.goalDays = DEFAULTS.goalDays;
+    s.goalRate = Math.max(0, +s.goalRate || 0); s.goalReserve = Math.max(0, +s.goalReserve || 0);
     if (s.numRe === '(\\d+)\\s*\\|') s.numRe = DEFAULTS.numRe;
     for (const ex of Object.values(s.st)) {
       if (!ex || typeof ex !== 'object') continue;
@@ -7070,6 +7174,141 @@ DLK 23/12 = DLK
   }
 
   /* ------------------------------------------------------------------ *
+   * Sparziele: wann reichen die Credits für eine Anschaffung?
+   * ------------------------------------------------------------------ *
+   * Ziel: { ref, label, name?, cost? }. ref sagt, was gekauft werden soll:
+   *   st:<Wache>:all | st:<Wache>:lvl | st:<Wache>:e:<Erweiterung> | st:<Wache>:v:<Fahrzeug>
+   *   veh:<Fahrzeug> (alle fehlenden dieses Typs) | own:<Nr> (eigener Betrag in cost)
+   * Kosten kommen immer frisch aus dem Plan: Was gekauft ist, fällt aus dem Ziel heraus.
+   */
+  const addDays = (k, n) => new Date(Date.parse(k + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  // „1.500.000“, „1,5 Mio“, „500k“ → Zahl, sonst null
+  function parseCr(t) {
+    const m = String(t || '').trim().match(/^([\d.,\s\u00a0]+?)\s*(k|tsd\.?|m|mio\.?|mrd\.?)?\s*(?:cr|credits)?\.?$/i);
+    if (!m) return null;
+    let s = m[1].replace(/[\s\u00a0]/g, '');
+    const u = (m[2] || '').toLowerCase();
+    if (/^\d{1,3}([.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g, '');   // Tausenderpunkte
+    else s = s.replace(',', '.');
+    const v = Number(s) * (!u ? 1 : u[0] === 'k' || u[0] === 't' ? 1e3 : u.startsWith('mrd') ? 1e9 : 1e6);
+    return s && Number.isFinite(v) ? Math.round(v) : null;
+  }
+
+  // Tageswerte des Moduls Statistik lesen. Die Datenbank wird nie angelegt oder verändert.
+  function readStats() {
+    return new Promise((ok) => {
+      let r;
+      try { r = indexedDB.open('lssStatistik'); } catch (e) { ok(null); return; }
+      r.onupgradeneeded = () => r.transaction.abort();   // gibt es noch nicht: Statistik legt sie selbst an
+      r.onerror = () => ok(null);
+      r.onsuccess = () => {
+        const d = r.result, out = {};
+        const done = (v) => { d.close(); ok(v); };
+        try {
+          const t = d.transaction(['days', 'snaps'], 'readonly');
+          const today = todayKey();
+          const q = t.objectStore('days').getAll(IDBKeyRange.bound(addDays(today, -90), addDays(today, -1)));
+          q.onsuccess = () => { out.days = q.result; };
+          const c = t.objectStore('snaps').openCursor(null, 'prev');
+          c.onsuccess = () => { out.snap = c.result && c.result.value; };
+          t.oncomplete = () => done(out);
+          t.onerror = t.onabort = () => done(null);
+        } catch (e) { done(null); }
+      };
+    });
+  }
+  // Rückerstattungen und Verkäufe sind keine laufenden Einnahmen
+  const REFUND = /^Abbrechen:|Rückerstattung|abgerissen|verkauft/i;
+  let MONEY = null, moneyLoading = null;   // { at, cur, curAt, days: [{ d, plus, net }] }
+  function loadMoney() {
+    if (moneyLoading) return moneyLoading;
+    const load = (u) => fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status))));
+    const account = load('/api/userinfo').catch(() => load('/api/credits')).catch(() => null);
+    moneyLoading = Promise.all([account, readStats()]).then(([u, st]) => {
+      const live = u && typeof u.credits_user_current === 'number';
+      const snap = st && st.snap;
+      // nur abgeschlossene Tage: ein halber Tag würde den Schnitt drücken
+      const days = ((st && st.days) || []).filter((x) => x.final && Array.isArray(x.rows)).map((x) => ({
+        d: x.d,
+        plus: x.rows.reduce((s, r) => s + (r[1] > 0 && !REFUND.test(r[0]) ? r[1] : 0), 0),
+        net: x.rows.reduce((s, r) => s + r[1], 0),
+      }));
+      MONEY = { at: Date.now(), cur: live ? u.credits_user_current : snap ? snap.cur : null, curAt: live ? null : snap ? snap.t : null, days };
+    }).finally(() => { moneyLoading = null; if (tab === 'goals') render(true); });
+    return moneyLoading;
+  }
+  // Credits pro Tag nach den Einstellungen: { perDay, n } (n = ausgewertete Tage)
+  function income() {
+    if (S.goalMode === 'own') return { perDay: S.goalRate, n: 0 };
+    const from = addDays(todayKey(), -S.goalDays);
+    const l = MONEY ? MONEY.days.filter((x) => x.d >= from) : [];
+    return { perDay: l.length ? l.reduce((s, x) => s + x[S.goalMode], 0) / l.length : 0, n: l.length };
+  }
+
+  // Einzelposten einer Wache, die laut Plan fehlen
+  function partsOf(p) {
+    const bt = p.b.building_type, out = [];
+    if (p.missLevel != null) out.push({ part: 'lvl', cost: p.costLevel, text: 'Stufe ' + p.level + ' → ' + p.missLevel });
+    for (const [k, n] of Object.entries(p.missExt)) {
+      const slots = (EXT[bt] && EXT[bt][k] && EXT[bt][k].slots) || [], hv = (p.built[k] || 0) + (p.inBau[k] || 0);
+      let cost = 0;
+      for (let i = hv; i < hv + n; i++) cost += slots[Math.min(i, slots.length - 1)] || 0;
+      out.push({ part: 'e:' + k, cost, text: (n > 1 ? n + '× ' : '') + extName(k, bt) });
+    }
+    for (const [k, n] of Object.entries(p.missVeh)) out.push({ part: 'v:' + k, cost: n * keyPrice(k), text: n + '× ' + keyName(k), n });
+    return out.map((x) => Object.assign(x, { id: p.b.id + '|' + x.part }));
+  }
+  // Was gehört heute noch zu diesem Ziel? { title, b?, items: [{ id, cost, text }], gone? }
+  function goalItems(g) {
+    let m;
+    if ((m = g.ref.match(/^st:(\d+):(.+)$/))) {
+      const p = plan()[m[1]];
+      if (!p) return { title: g.label, items: [], gone: true };
+      const items = partsOf(p).filter((x) => m[2] === 'all' || x.part === m[2]);
+      return { title: m[2] === 'all' ? 'Alles Fehlende' : items.length ? items[0].text : g.label, b: p.b, items };
+    }
+    if ((m = g.ref.match(/^veh:(.+)$/))) {
+      const items = Object.values(plan()).flatMap((p) => partsOf(p).filter((x) => x.part === 'v:' + m[1]));
+      const n = items.reduce((s, x) => s + x.n, 0);
+      return { title: 'Alle fehlenden ' + keyName(m[1]) + (n ? ' (' + n + '×)' : ''), items };
+    }
+    return { title: g.name, items: [{ id: g.ref, cost: g.cost, text: g.name }] };
+  }
+  /*
+   * Die Ziele werden der Reihe nach erfüllt: Das Guthaben (ohne Reserve) füllt erst das oberste.
+   * Posten, die schon in einem Ziel darüber stecken, zählen nicht doppelt (shared).
+   */
+  function forecast() {
+    const inc = income(), seen = new Set();
+    let left = Math.max(0, ((MONEY && MONEY.cur) || 0) - S.goalReserve), sum = 0;
+    const start = ((MONEY && MONEY.cur) || 0) - S.goalReserve;
+    const list = S.goals.map((g) => {
+      const it = goalItems(g);
+      const full = it.items.reduce((s, x) => s + x.cost, 0);
+      const cost = it.items.filter((x) => !seen.has(x.id)).reduce((s, x) => s + x.cost, 0);
+      it.items.forEach((x) => seen.add(x.id));
+      const saved = Math.min(left, cost);
+      left -= saved; sum += cost;
+      const open = Math.max(0, sum - start);
+      return Object.assign(it, { g, cost, shared: full - cost, saved, open, days: open <= 0 ? 0 : inc.perDay > 0 ? Math.ceil(open / inc.perDay) : null });
+    });
+    return { inc, list, sum };
+  }
+
+  const hasGoal = (ref) => S.goals.some((g) => g.ref === ref);
+  function toggleGoal(ref, label) {
+    if (hasGoal(ref)) S.goals = S.goals.filter((g) => g.ref !== ref);
+    else S.goals.push({ ref, label });
+    save(); render(true);
+  }
+  function goalBtn(ref, label, text) {
+    const on = hasGoal(ref);
+    return h('button', { class: 'lap-btn sm', title: on ? 'Aus den Sparzielen entfernen' : 'Als Sparziel merken: Der Reiter „Sparziele“ zeigt, wann die Credits reichen', 'aria-pressed': String(on),
+      onclick: (e) => { e.stopPropagation(); toggleGoal(ref, label); } }, (on ? '✓ ' : '+ ') + (text || 'Sparziel'));
+  }
+
+  /* ------------------------------------------------------------------ *
    * Oberfläche
    * ------------------------------------------------------------------ */
   function h(tag, attrs, ...kids) {
@@ -7147,6 +7386,14 @@ DLK 23/12 = DLK
   .lap-types{display:flex;flex-wrap:wrap;gap:2px 10px;max-height:72px;overflow:auto}
   #lap-box fieldset{border:1px solid var(--line);border-radius:6px;margin:12px 0;padding:8px 12px}
   #lap-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  .lap-goaladd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+  .lap-goal{display:flex;gap:16px;align-items:flex-start}
+  .lap-goal .main{flex:1;min-width:0}
+  .lap-goal .when{text-align:right;white-space:nowrap}
+  .lap-goal .when b{font-size:15px}
+  .lap-goal .act{display:flex;gap:4px}
+  .lap-prog{height:8px;border-radius:4px;background:var(--bg3);overflow:hidden;margin:6px 0 4px}
+  .lap-prog i{display:block;height:100%;background:var(--ok)}
   .lap-help{font-size:12px;margin:6px 0}
   .lap-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .lap-mini{width:100%;border-collapse:collapse;font-size:12px}
@@ -7180,7 +7427,7 @@ DLK 23/12 = DLK
           h('button', { class: 'lap-btn', title: 'Wachen und Fahrzeuge neu vom Spiel holen', onclick: () => reload('hard') }, 'Neu laden'),
           h('button', { class: 'lap-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
         h('div', { id: 'lap-tabs' },
-          [['plan', 'Ausbau'], ['dist', 'Verteilung'], ['rules', 'Regeln'], ['st', 'Ausnahmen'], ['settings', 'Einstellungen']].map(([k, l]) =>
+          [['plan', 'Ausbau'], ['dist', 'Verteilung'], ['goals', 'Sparziele'], ['rules', 'Regeln'], ['st', 'Ausnahmen'], ['settings', 'Einstellungen']].map(([k, l]) =>
             h('button', { 'data-tab': k, onclick: () => { tab = k; render(); } }, l))),
         h('div', { id: 'lap-bar' }),
         h('div', { id: 'lap-body' })));
@@ -7196,6 +7443,7 @@ DLK 23/12 = DLK
     if (force === undefined) force = true;
     const st = document.getElementById('lap-status');
     if (st) st.textContent = 'lädt …';
+    MONEY = null;
     loadData(force).then(() => { invalidate(); render(); });
   }
   function renderStatus() {
@@ -7221,6 +7469,7 @@ DLK 23/12 = DLK
     else if (!BUILDINGS) body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, loadError ? 'Daten konnten nicht geladen werden.' : 'Lade Wachen und Fahrzeuge …'));
     else if (tab === 'plan') renderPlan(body, bar);
     else if (tab === 'dist') renderDist(body, bar);
+    else if (tab === 'goals') renderGoals(body, bar);
     else if (tab === 'st') renderStations(body, bar);
     if (keep) body.scrollTop = top;
   }
@@ -7350,16 +7599,18 @@ DLK 23/12 = DLK
       return h('td', { class: 'r muted', title: shared.length ? 'Plätze geteilt mit: ' + shared.map(vehName).join(', ') : 'eigene reservierte Plätze' },
         lotCount(p.lotsNow, t) + ' (max. ' + lotCount(lotsAll, t) + ')' + (shared.length ? ' geteilt' : ''));
     };
+    const goal = (part, label) => goalBtn('st:' + b.id + ':' + part, label);
     const vehRows = Object.entries(p.soll.veh).map(([k, n]) => h('tr', null, h('td', null, keyName(k)), h('td', { class: 'r' }, n), h('td', { class: 'r' }, p.have[k] || 0),
       k.startsWith('v:') ? maxCell(k.slice(2)) : h('td', null, ''),
-      h('td', { class: 'r ' + (p.missVeh[k] ? 'err' : 'ok') }, p.missVeh[k] ? '−' + p.missVeh[k] : '✓')));
+      h('td', { class: 'r ' + (p.missVeh[k] ? 'err' : 'ok') }, p.missVeh[k] ? ['−' + p.missVeh[k] + ' ', goal('v:' + k, keyName(k))] : '✓')));
     Object.entries(p.surplus).forEach(([id, l]) => vehRows.push(h('tr', null, h('td', null, vehName(id)), h('td', { class: 'r muted' }, '–'), h('td', { class: 'r' }, istBy[id]),
       maxCell(id), h('td', { class: 'r info' }, '+' + l.length))));
     const extRows = Object.entries(p.soll.ext).map(([k, n]) => h('tr', null, h('td', null, extName(k, bt)), h('td', { class: 'r' }, n), h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] ? ' (+' + p.inBau[k] + ' im Bau)' : '')),
-      h('td', { class: 'r ' + (p.missExt[k] ? 'warn' : 'ok') }, p.missExt[k] ? '−' + p.missExt[k] : '✓')));
+      h('td', { class: 'r ' + (p.missExt[k] ? 'warn' : 'ok') }, p.missExt[k] ? ['−' + p.missExt[k] + ' ', goal('e:' + k, extName(k, bt))] : '✓')));
     Object.entries(p.autoExt).filter(([k]) => !p.soll.ext[k]).forEach(([k, n]) => extRows.push(h('tr', null, h('td', null, extName(k, bt), h('span', { class: 'muted' }, ' (für Stellplätze)')),
-      h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] || 0) + n), h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] ? ' (+' + p.inBau[k] + ' im Bau)' : '')), h('td', { class: 'r warn' }, '−' + n))));
+      h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] || 0) + n), h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] ? ' (+' + p.inBau[k] + ' im Bau)' : '')), h('td', { class: 'r warn' }, '−' + n + ' ', goal('e:' + k, extName(k, bt))))));
     return h('div', null,
+      p.cost ? h('div', { style: { marginBottom: '8px' } }, goalBtn('st:' + b.id + ':all', 'Alles Fehlende', 'Alles Fehlende als Sparziel (' + fmtCr(p.cost) + ')')) : null,
       h('div', { class: 'lap-grid2' },
         h('div', null,
           h('b', null, 'Fahrzeuge'),
@@ -7369,13 +7620,109 @@ DLK 23/12 = DLK
           h('b', null, 'Erweiterungen und Ausbau'),
           h('table', { class: 'lap-mini' }, h('tr', null, h('th', null, ''), h('th', { class: 'r' }, 'Soll'), h('th', { class: 'r' }, 'Ist'), h('th', { class: 'r' }, '')), extRows,
             p.park != null ? h('tr', null, h('td', null, 'Ausbaustufe'), h('td', { class: 'r' }, p.missLevel != null ? p.missLevel : (p.soll.level ?? '–')), h('td', { class: 'r' }, p.level),
-              h('td', { class: 'r ' + (p.missLevel != null ? 'warn' : 'ok') }, p.missLevel != null ? fmtCr(p.costLevel) : '✓')) : null,
+              h('td', { class: 'r ' + (p.missLevel != null ? 'warn' : 'ok') }, p.missLevel != null ? [fmtCr(p.costLevel) + ' ', goal('lvl', 'Ausbaustufe')] : '✓')) : null,
                         p.capNow != null ? h('tr', null, h('td', null, 'Stellplätze heute / höchstens'), h('td', { class: 'r' }, ''), h('td', { class: 'r' }, p.nVeh + ' Fz / ' + p.capNow), h('td', { class: 'r muted' }, 'max. ' + p.capMax)) : null,
             p.park != null ? h('tr', null, h('td', { class: 'muted' }, 'Stellplätze (ca.) nach Ausbau'), h('td', { class: 'r muted' }, p.parkNeed), h('td', { class: 'r muted' }, p.park), h('td', null, '')) : null),
           h('div', { style: { marginTop: '6px' } }, h('a', { href: '/buildings/' + b.id, target: '_blank', rel: 'noopener' }, '→ Wache öffnen (Ausbau und Erweiterungen)')))),
       h('div', { class: 'lap-help muted' }, 'Regeln: ', p.soll.mode === 'own' ? 'eigenes Soll dieser Wache' : p.soll.rules.length ? p.soll.rules.map((r) => h('span', { class: 'lap-chip rule' }, r.name)) : 'keine',
         ' · Nummer: ', numbers()[b.id] ?? 'keine'),
       exceptionEditor(b));
+  }
+
+  /* ---------- Reiter: Sparziele ---------- */
+  const draft = { name: '', cost: '' };   // Eingabe für ein eigenes Ziel, übersteht Neuzeichnen
+  function whenReached(days) {
+    if (days == null) return ['–', ''];
+    if (days <= 0) return ['Jetzt möglich', ''];
+    if (days > 3650) return ['in über 10 Jahren', ''];
+    const d = new Date(addDays(todayKey(), days) + 'T12:00:00Z');
+    return [d.toLocaleDateString('de-DE', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }), days === 1 ? 'morgen' : 'in ' + fmt(days) + ' Tagen'];
+  }
+  function renderGoals(body, bar) {
+    if (!moneyLoading && (!MONEY || Date.now() - MONEY.at > 5 * 60e3)) loadMoney();
+    if (!MONEY) { body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Lade Kontostand und Einnahmen …')); return; }
+    const sel = (list, val, fn) => h('select', { onchange: (e) => { fn(e.target.value); save(); render(true); } }, list.map(([v, l]) => h('option', { value: String(v), selected: String(v) === String(val) }, l)));
+    const crInput = (val, fn) => h('input', { type: 'text', value: val ? fmt(val) : '', placeholder: '0', style: { width: '110px' }, onchange: (e) => { const v = e.target.value.trim() ? parseCr(e.target.value) : 0; if (v != null) { fn(v); save(); } render(true); } });
+    bar.append(
+      h('label', { title: 'Einnahmen: alles, was reinkommt, ohne Rückerstattungen. Übrig: Einnahmen minus alle Ausgaben, also dein bisheriges Spartempo.' }, 'Rechnen mit ',
+        sel([['plus', 'Einnahmen (nichts anderes kaufen)'], ['net', 'was nach Ausgaben übrig blieb'], ['own', 'eigenem Wert']], S.goalMode, (v) => { S.goalMode = v; })),
+      S.goalMode === 'own' ? h('label', null, crInput(S.goalRate, (v) => { S.goalRate = v; }), 'Cr pro Tag')
+        : h('label', null, 'Schnitt aus ', sel([[7, '7 Tagen'], [30, '30 Tagen'], [90, '90 Tagen']], S.goalDays, (v) => { S.goalDays = Number(v); })),
+      h('label', { title: 'So viel soll immer auf dem Konto bleiben' }, 'Reserve ', crInput(S.goalReserve, (v) => { S.goalReserve = v; }), 'Cr'));
+
+    const f = forecast(), inc = f.inc;
+    body.append(h('p', { style: { marginTop: '10px' } },
+      'Kontostand: ', h('b', null, MONEY.cur == null ? 'nicht lesbar' : fmtCr(MONEY.cur)),
+      MONEY.curAt ? h('span', { class: 'muted' }, ' (Stand ' + new Date(MONEY.curAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + ')') : null,
+      ' · ', S.goalMode === 'net' ? 'Übrig pro Tag: ' : 'Einnahmen pro Tag: ', h('b', null, S.goalMode === 'own' || inc.n ? fmtCr(inc.perDay) : 'unbekannt'),
+      S.goalMode !== 'own' && inc.n ? h('span', { class: 'muted' }, ' (Schnitt aus ' + (inc.n === 1 ? '1 erfassten Tag' : inc.n + ' erfassten Tagen') + ')') : null));
+    if (S.goalMode !== 'own' && !inc.n) body.append(h('p', { class: 'warn' }, 'Es gibt noch keine abgeschlossenen Tage aus der Statistik. Schalte das Modul „Statistik“ ein und lass das Spiel kurz offen, oder rechne mit einem eigenen Wert.'));
+    else if (inc.perDay <= 0) body.append(h('p', { class: 'warn' }, S.goalMode === 'own' ? 'Trage oben ein, wie viele Credits du pro Tag sparen willst.' : 'In diesem Zeitraum hast du so viel ausgegeben wie eingenommen. Ein Termin lässt sich damit nicht berechnen. Stelle oben auf „Einnahmen“ um.'));
+
+    // Ziel hinzufügen
+    const stations = Object.values(plan()).filter((p) => p.cost > 0 && !hasGoal('st:' + p.b.id + ':all')).sort((a, c) => String(a.b.caption).localeCompare(String(c.b.caption), 'de'));
+    const byVeh = {};
+    Object.values(plan()).forEach((p) => { for (const [k, n] of Object.entries(p.missVeh)) byVeh[k] = (byVeh[k] || 0) + n; });
+    const vehs = Object.entries(byVeh).filter(([k]) => !hasGoal('veh:' + k)).sort((a, c) => keyName(a[0]).localeCompare(keyName(c[0]), 'de'));
+    const add = (ref, label) => { if (ref && !hasGoal(ref)) toggleGoal(ref, label); };
+    const msg = h('span', { class: 'err' });
+    const name = h('input', { type: 'text', value: draft.name, placeholder: 'z. B. 2x HLF 20 oder Neue Feuerwache', 'aria-label': 'Eigenes Ziel', style: { width: '260px' } });
+    const cost = h('input', { type: 'text', value: draft.cost, placeholder: 'Credits', 'aria-label': 'Kosten des eigenen Ziels', style: { width: '110px' } });
+    // Preis erkannter Fahrzeuge vorschlagen, z. B. „2x HLF 20“
+    const guess = () => {
+      const p = parseItems(name.value, PLAN_TYPES);
+      if (p.bad.length || Object.keys(p.ext).length || p.level != null) return null;
+      const sum = Object.entries(p.veh).reduce((s, [k, n]) => s + Math.max(0, n) * keyPrice(k), 0);
+      return sum || null;
+    };
+    const hint = () => { const g = guess(); cost.placeholder = g ? fmt(g) : 'Credits'; };
+    hint();
+    name.addEventListener('input', () => { draft.name = name.value; hint(); });
+    cost.addEventListener('input', () => { draft.cost = cost.value; });
+    const addOwn = () => {
+      const c = cost.value.trim() ? parseCr(cost.value) : guess();
+      if (!name.value.trim()) { msg.textContent = 'Bitte einen Namen eingeben.'; return; }
+      if (!c) { msg.textContent = 'Bitte die Kosten eingeben, z. B. 1.500.000 oder 1,5 Mio.'; return; }
+      S.goals.push({ ref: 'own:' + newRuleId(), label: name.value.trim(), name: name.value.trim(), cost: c });
+      draft.name = draft.cost = '';
+      save(); render(true);
+    };
+    [name, cost].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') addOwn(); }));
+    body.append(h('fieldset', null, h('legend', null, 'Sparziel hinzufügen'),
+      h('div', { class: 'lap-goaladd' },
+        h('select', { 'aria-label': 'Alles Fehlende einer Wache', style: { maxWidth: '340px' }, onchange: (e) => add('st:' + e.target.value + ':all', 'Alles Fehlende') },
+          h('option', { value: '' }, stations.length ? 'Alles Fehlende einer Wache …' : 'Keine Wache mit Lücken'),
+          stations.map((p) => h('option', { value: String(p.b.id) }, p.b.caption + ' · ' + fmtCr(p.cost)))),
+        h('select', { 'aria-label': 'Alle fehlenden Fahrzeuge eines Typs', style: { maxWidth: '300px' }, onchange: (e) => add('veh:' + e.target.value, 'Alle fehlenden ' + keyName(e.target.value)) },
+          h('option', { value: '' }, vehs.length ? 'Alle fehlenden Fahrzeuge eines Typs …' : 'Keine fehlenden Fahrzeuge'),
+          vehs.map(([k, n]) => h('option', { value: k }, keyName(k) + ' (' + n + '×) · ' + fmtCr(n * keyPrice(k)))))),
+      h('div', { class: 'lap-goaladd' }, name, cost, h('button', { class: 'lap-btn', onclick: addOwn }, 'Eigenes Ziel hinzufügen'), msg),
+      h('div', { class: 'lap-help muted' }, 'Einzelne Fahrzeuge, Erweiterungen oder Ausbaustufen einer Wache: im Reiter „Ausbau“ die Wache aufklappen und „+ Sparziel“ drücken.')));
+
+    if (!f.list.length) { body.append(h('p', { class: 'muted' }, 'Noch keine Sparziele.')); return; }
+    const move = (i, d) => { const [g] = S.goals.splice(i, 1); S.goals.splice(i + d, 0, g); save(); render(true); };
+    f.list.forEach((x, i) => {
+      const done = !x.items.length;
+      const pct = x.cost ? Math.floor(x.saved / x.cost * 100) : 100;
+      const [date, rel] = whenReached(MONEY.cur == null ? null : x.days);
+      const shown = x.items.slice(0, 12);
+      body.append(h('div', { class: 'lap-card lap-goal' + (done ? ' off' : '') },
+        h('div', { class: 'main' },
+          h('div', null, h('b', null, (i + 1) + '. ' + x.title), x.b ? [' · ', link(x.b)] : null),
+          done ? h('div', { class: x.gone ? 'warn' : 'ok' }, x.gone ? 'Diese Wache gibt es im Planer nicht mehr.' : '✓ Erledigt: Laut Planer fehlt hier nichts mehr.')
+            : [
+              h('div', { class: 'lap-prog', role: 'progressbar', 'aria-label': 'Gespart', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct }, h('i', { style: { width: pct + '%' } })),
+              h('div', { class: 'muted' }, x.cost ? fmt(x.saved) + ' von ' + fmtCr(x.cost) + ' (' + pct + ' %)' : 'Komplett in den Zielen darüber enthalten',
+                x.shared && x.cost ? ' · weitere ' + fmtCr(x.shared) + ' stecken schon in Zielen darüber' : ''),
+              x.b && x.items.length > 1 ? h('div', null, shown.map((t) => h('span', { class: 'lap-chip' }, t.text)), x.items.length > shown.length ? h('span', { class: 'muted' }, '+' + (x.items.length - shown.length) + ' weitere') : null) : null,
+            ]),
+        done ? null : h('div', { class: 'when' }, h('b', { class: x.days === 0 && MONEY.cur != null ? 'ok' : '' }, date), h('div', { class: 'muted' }, rel)),
+        h('div', { class: 'act' },
+          h('button', { class: 'lap-btn sm', disabled: i === 0, title: 'Früher kaufen', 'aria-label': 'Früher kaufen', onclick: () => move(i, -1) }, '↑'),
+          h('button', { class: 'lap-btn sm', disabled: i === f.list.length - 1, title: 'Später kaufen', 'aria-label': 'Später kaufen', onclick: () => move(i, 1) }, '↓'),
+          h('button', { class: 'lap-btn sm danger', title: 'Sparziel entfernen', 'aria-label': 'Sparziel entfernen', onclick: () => toggleGoal(x.g.ref) }, '×'))));
+    });
+    body.append(h('p', { class: 'muted lap-help' }, 'Zusammen ' + fmtCr(f.sum) + '. Die Ziele werden von oben nach unten gekauft, spätere Ziele warten auf die früheren. Der Termin ist eine Schätzung aus deinem Tagesschnitt. Gekaufte Teile fallen nach „Neu laden“ von selbst aus dem Ziel.'));
   }
 
   /* ---------- Ausnahmen je Wache ---------- */
@@ -9027,6 +9374,619 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 
   // Für Tests ohne Spiel
   window.__lssStatistik = { open: openUI, sync, flushAlarms, parseDaily, mergeDay, addDistances, importJson, exportJson, exportCsv, catOf, putDay, getAll, VERSION };
+})();
+    } }),
+    /* ===== Modul: Heatmap 0.1.0 (lss-heatmap/LSS-Heatmap.user.js) ===== */
+    Object.assign({"id":"heatmap","name":"Heatmap","version":"0.1.0","description":"Heatmap auf der Spielkarte für alle Gebäudetypen, Erweiterungen und Fahrzeugtypen: zeigt, wie viele davon im Umkreis stehen, und in der Lücken-Ansicht, wo im Gebiet deiner Wachen eine Art fehlt. Mit Legende in echten Zahlen und Anzeige unter dem Mauszeiger.","storeKeys":["lssHeatmap.v1"],"themeKey":"lssHeatmap.v1","launchIds":["lhm-nav"],"hook":"__lssHeatmap","menuVisible":false,"source":"lss-heatmap/LSS-Heatmap.user.js"}, { run: function () {
+(function () {
+  'use strict';
+  const VERSION = '0.1.0';
+
+  /*
+   * Wichtig: Dieses Script liest nur. Es ruft /api/buildings und /api/vehicles ab, auf Wunsch auch
+   * /api/alliance_buildings, und zeichnet eine eigene Ebene auf die Karte. Es klickt und ändert nichts im Spiel.
+   */
+  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+
+  const STORE_KEY = 'lssHeatmap.v1';
+  const DEFAULTS = {
+    theme: 'dark',
+    on: false,
+    mode: 'b',                         // b = Gebäude, e = Erweiterungen, v = Fahrzeuge
+    view: 'heat',                      // heat = Anzahl im Umkreis, gap = Lücken
+    sel: { b: [], e: [], v: [] },      // gewählte Arten je Modus
+    radius: { b: 10, e: 10, v: 10 },   // km
+    full: { b: 0, e: 0, v: 0 },        // volle Farbe ab dieser Anzahl, 0 = automatisch
+    opacity: 75,                       // Prozent
+    alliance: false,                   // Verbandsgebäude mitzählen (Gebäude und Erweiterungen)
+    pos: 'bottomleft',
+  };
+  const POSITIONS = [['bottomleft', 'Unten links'], ['bottomright', 'Unten rechts'], ['topleft', 'Oben links'], ['topright', 'Oben rechts']];
+  const MODES = [['b', 'Gebäude'], ['e', 'Erweiterungen'], ['v', 'Fahrzeuge']];
+  const MODE_KEYS = MODES.map((m) => m[0]);
+  const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+  const clamp = (x, a, b, d) => { const n = Number(x); return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : d; };
+
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+    s = Object.assign({}, DEFAULTS, isObj(s) ? s : {});
+    const per = (k, fn) => { const o = isObj(s[k]) ? s[k] : {}; s[k] = Object.fromEntries(MODE_KEYS.map((m) => [m, fn(o[m])])); };
+    per('sel', (x) => (Array.isArray(x) ? x.map(String) : []));
+    per('radius', (x) => clamp(x == null ? 10 : x, 1, 100, 10));
+    per('full', (x) => Math.round(clamp(x || 0, 0, 9999, 0)));
+    s.opacity = clamp(s.opacity, 20, 100, DEFAULTS.opacity);
+    if (!MODE_KEYS.includes(s.mode)) s.mode = 'b';
+    if (s.view !== 'gap') s.view = 'heat';
+    if (!POSITIONS.some((p) => p[0] === s.pos)) s.pos = DEFAULTS.pos;
+    return s;
+  }
+  let S = loadSettings();
+  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* Speicher voll: Einstellungen gelten bis zum Neuladen */ } }
+
+  /*
+   * Namen (Quelle: LSS-Manager V.4, de_DE, Stand Dezember 2026). Arten, die hier fehlen, erscheinen trotzdem, sobald du sie besitzt.
+   * BLD: Gebäudetyp: [Name, [Erweiterungen]]   VEH: Fahrzeugtyp: Name
+   */
+  const BLD = {"0":["Feuerwache",["Rettungsdienst","Abrollbehälter-Stellplatz","Wasserrettung","Flughafenfeuerwehr","Großwache","Werkfeuerwehr","Netzersatzanlage 50","Netzersatzanlage 200","Großlüfter","Drohneneinheit","Verpflegungsdienst","Anhänger-Stellplatz","Bahnrettung","Tierrettung","Wald- und Vegetationsbrandbekämpfung"]],"1":["Feuerwehrschule",["Weiterer Klassenraum"]],"2":["Rettungswache",["Großwache"]],"3":["Rettungsschule",["Weiterer Klassenraum"]],"4":["Krankenhaus",["Allgemeine Innere","Allgemeine Chirurgie","Gynäkologie","Urologie","Unfallchirurgie","Neurologie","Neurochirurgie","Kardiologie","Kardiochirurgie","Großkrankenhaus"]],"5":["Rettungshubschrauber-Station",["Windenrettung"]],"6":["Polizeiwache",["Zelle","Diensthundestaffel","Kriminalpolizei","Dienstgruppenleitung","Motorradstaffel","Großwache","Großgewahrsam","Autobahnpolizei"]],"7":["Leitstelle",[]],"8":["Polizeischule",["Weiterer Klassenraum"]],"9":["THW",["1. Technischer Zug: Fachgruppe Notversorgung/Notinstandsetzung","1. Technischer Zug: Zugtrupp","Fachgruppe Räumen","Fachgruppe Wassergefahren","2. Technischer Zug - Bergungsgruppe","2. Technischer Zug: Fachgruppe Notversorgung/Notinstandsetzung","2. Technischer Zug: Zugtrupp","Fachgruppe Ortung","Fachgruppe Wasserschaden/Pumpen","Fachgruppe Schwere Bergung","Fachgruppe Elektroversorgung","Ortsverbands-Mannschaftstransportwagen","Trupp Unbemannte Luftfahrtsysteme","Fachzug Führung und Kommunikation","Fachgruppe Logistik-Verpflegung","Fachgruppe Brückenbau"]],"10":["THW Bundesschule",["Weiterer Klassenraum"]],"11":["Bereitschaftspolizei",["2. Zug der 1. Hundertschaft","3. Zug der 1. Hundertschaft","Sonderfahrzeug: Gefangenenkraftwagen","Technischer Zug: Wasserwerfer","SEK: 1. Zug","SEK: 2. Zug","MEK: 1. Zug","MEK: 2. Zug","Diensthundestaffel","Reiterstaffel","Sonderfahrzeug: Lautsprecherkraftwagen"]],"12":["Schnelleinsatzgruppe (SEG)",["Führung","Sanitätsdienst","Wasserrettung","Rettungshundestaffel","SEG Drohne","Betreuungs- und Verpflegungsdienst","Technik und Sicherheit"]],"13":["Polizeihubschrauberstation",["Außenlastbehälter","Windenrettung"]],"14":["Bereitstellungsraum",[]],"15":["Wasserrettung",[]],"16":["Verbandszellen",["Zelle","Großgewahrsam"]],"17":["Polizei-Sondereinheiten",["SEK: 1. Zug","SEK: 2. Zug","MEK: 1. Zug","MEK: 2. Zug","Diensthundestaffel"]],"18":["Feuerwache (Kleinwache)",["Rettungsdienst","Abrollbehälter-Stellplatz","Wasserrettung","Flughafenfeuerwehr","Werkfeuerwehr","Netzersatzanlage 50","Großlüfter","Drohneneinheit","Verpflegungsdienst","Anhänger-Stellplatz","Bahnrettung","Tierrettung","Wald- und Vegetationsbrandbekämpfung"]],"19":["Polizeiwache (Kleinwache)",["Zelle","Diensthundestaffel","Kriminalpolizei","Dienstgruppenleitung","Motorradstaffel","Autobahnpolizei"]],"20":["Rettungswache (Kleinwache)",[]],"21":["Rettungshundestaffel",[]],"22":["Großer Komplex",[]],"23":["Kleiner Komplex",[]],"24":["Reiterstaffel",["Reiterstaffel"]],"25":["Bergrettungswache",["Höhenrettung","Drohneneinheit","Rettungshundestaffel","Rettungsdienst"]],"26":["Seenotrettungswache",[]],"27":["Schule für Seefahrt und Seenotrettung",["Weiterer Klassenraum"]],"28":["Hubschrauberstation (Seenotrettung)",[]],"29":["Autobahnpolizei",["Zelle"]]};
+  const VEH = {"0":"LF 20","1":"LF 10","2":"DLK 23","3":"ELW 1","4":"RW","5":"GW-A","6":"LF 8/6","7":"LF 20/16","8":"LF 10/6","9":"LF 16-TS","10":"GW-Öl","11":"GW-L2-Wasser","12":"GW-Messtechnik","13":"SW 1000","14":"SW 2000","15":"SW 2000-Tr","16":"SW-Kats","17":"TLF 2000","18":"TLF 3000","19":"TLF 8/8","20":"TLF 8/18","21":"TLF 16/24-Tr","22":"TLF 16/25","23":"TLF 16/45","24":"TLF 20/40","25":"TLF 20/40-SL","26":"TLF 16","27":"GW-Gefahrgut","28":"RTW","29":"NEF","30":"HLF 20","31":"RTH","32":"FuStW","33":"GW-Höhenrettung","34":"ELW 2","35":"leBefKw","36":"MTW","37":"TSF-W","38":"KTW","39":"GKW","40":"MTW-TZ","41":"MzGW (FGr N)","42":"LKW K 9","43":"BRmG R","44":"Anh DLE","45":"MLW 5","46":"WLF","47":"AB-Rüst","48":"AB-Atemschutz","49":"AB-Öl","50":"GruKw","51":"FüKW (Polizei)","52":"GefKw","53":"Dekon-P","54":"AB-Dekon-P","55":"KdoW-LNA","56":"KdoW-OrgL","57":"FwK","58":"KTW Typ B","59":"ELW 1 (SEG)","60":"GW-San","61":"Polizeihubschrauber","62":"AB-Schlauch","63":"GW-Taucher","64":"GW-Wasserrettung","65":"LKW 7 Lkr 19 tm","66":"Anh MzB","67":"Anh SchlB","68":"Anh MzAB","69":"Tauchkraftwagen","70":"MZB","71":"AB-MZB","72":"WaWe 10","73":"GRTW","74":"NAW","75":"FLF","76":"Rettungstreppe","77":"AB-Gefahrgut","78":"AB-Einsatzleitung","79":"SEK - ZF","80":"SEK - MTF","81":"MEK - ZF","82":"MEK - MTF","83":"GW-Werkfeuerwehr","84":"ULF mit Löscharm","85":"TM 50","86":"Turbolöscher","87":"TLF 4000","88":"KLF","89":"MLF","90":"HLF 10","91":"Rettungshundefahrzeug","92":"Anh Hund","93":"MTW-O","94":"DHuFüKW","95":"Polizeimotorrad","96":"Außenlastbehälter (allgemein)","97":"ITW","98":"Zivilstreifenwagen","100":"MLW 4","101":"Anh SwPu","102":"Anh 7","103":"FuStW (DGL)","104":"GW-L1","105":"GW-L2","106":"MTF-L","107":"LF-L","108":"AB-L","109":"MzGW SB","110":"NEA50","111":"NEA50","112":"NEA200","113":"NEA200","114":"GW-Lüfter","115":"Anh Lüfter","116":"AB-Lüfter","117":"AB-Tank","118":"Kleintankwagen","119":"AB-Lösch","120":"Tankwagen","121":"GTLF","122":"LKW 7 Lbw (FGr E)","123":"LKW 7 Lbw (FGr WP)","124":"MTW-OV","125":"MTW-Tr UL","126":"MTF Drohne","127":"GW-UAS","128":"ELW Drohne","129":"ELW 2 Drohne","130":"GW-Bt","131":"Bt-Kombi","132":"FKH","133":"Bt LKW","134":"Pferdetransporter klein","135":"Pferdetransporter groß","136":"Anh Pferdetransport","137":"Zugfahrzeug Pferdetransport","138":"GW-Verpflegung","139":"GW-Küche","140":"MTW-Verpflegung","141":"FKH","142":"AB-Küche","143":"Anh Schlauch","144":"FüKW (THW)","145":"FüKomKW","146":"Anh FüLa","147":"FmKW","148":"MTW-FGr K","149":"GW-Bergrettung (NEF)","150":"GW-Bergrettung","151":"ELW Bergrettung","152":"ATV","153":"Hundestaffel (Bergrettung)","154":"Schneefahrzeug","155":"Anh Höhenrettung (Bergrettung)","156":"Polizeihubschrauber mit verbauter Winde","157":"RTH Winde","158":"GW-Höhenrettung (Bergrettung)","159":"Seenotrettungskreuzer","160":"Seenotrettungsboot","161":"Hubschrauber (Seenotrettung)","162":"RW-Schiene","163":"HLF Schiene","164":"AB-Schiene","165":"LauKw","166":"PTLF 4000","167":"SLF","168":"Anh Sonderlöschmittel","169":"AB-Sonderlöschmittel","170":"AB-Wasser/Schaum","171":"GW-TeSi","172":"LKW Technik (Notstrom)","173":"MTW-TeSi","174":"Anh TeSi","175":"Anh NEA 50","176":"LKW 7 Lbw (FGr Log-V)","177":"MTW-FGr Log-V","178":"Anh 12 Lbw (FGr Log-V)","179":"AB-NEA50","180":"AB-NEA200","181":"MzGW (FGr BrB)","182":"Mobilkran","183":"Anh Plattform (FGr BrB)","184":"FuStW (AP)","185":"GW-Tierrettung","186":"Anh Tierrettung","187":"TLF 3000 W","188":"TLF 5000 W","189":"GTLF 10000 W","190":"GW-Waldbrand","191":"Anh Waldbrand","192":"AB-Waldbrand","193":"ITH"};
+  // Kleinwachen meldet die API als Typ 0/2/6 mit small_building. Hier zählen sie als 18/20/19.
+  const SMALL_OF = { 0: 18, 2: 20, 6: 19 };
+  const typeOf = (b) => (b.small_building && SMALL_OF[b.building_type] != null ? SMALL_OF[b.building_type] : b.building_type);
+  const bldName = (t) => (BLD[t] ? BLD[t][0] : 'Gebäudetyp ' + t);
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else if (k === 'checked' || k === 'selected' || k === 'disabled' || k === 'value') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    return el;
+  }
+  const num = (n) => Math.round(n).toLocaleString('de-DE');
+  const km = (d) => (d < 10 ? d.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : num(d)) + ' km';
+
+  /* ------------------------------------------------------------------ *
+   * Daten
+   * ------------------------------------------------------------------ */
+  const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
+  const asList = (d) => (Array.isArray(d) ? d : (d && Array.isArray(d.result) ? d.result : []));
+  let D = null;            // { own, all, vehicles, alliance }
+  let loading = null, loadError = '';
+  const place = (b) => ({ id: b.id, name: String(b.caption || bldName(typeOf(b))), type: String(typeOf(b)), lat: Number(b.latitude), lng: Number(b.longitude), ext: (Array.isArray(b.extensions) ? b.extensions : []).filter((e) => e && e.available !== false).map((e) => String(e.caption)) });
+  const located = (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && (p.lat !== 0 || p.lng !== 0);
+
+  function loadData(force) {
+    if (loading) return loading;
+    if (D && !force && (!S.alliance || D.alliance)) return Promise.resolve();
+    loadError = '';
+    const o = { force: !!force };
+    const withAlliance = S.alliance;
+    loading = Promise.all([lssJson('/api/buildings', o), lssJson('/api/vehicles', o), withAlliance ? lssJson('/api/alliance_buildings', o) : null])
+      .then(([bl, vl, al]) => {
+        const own = asList(bl).map(place).filter(located);
+        const ids = new Set(own.map((p) => p.id));
+        D = { own, all: own.concat(asList(al).map(place).filter((p) => located(p) && !ids.has(p.id))), vehicles: asList(vl), alliance: withAlliance };
+        cache = {};
+      })
+      .catch((e) => { loadError = 'Daten konnten nicht geladen werden (' + (e.message || e) + ').'; })
+      .finally(() => { loading = null; });
+    return loading;
+  }
+
+  /* ---------- Arten und Standorte ---------- */
+  let cache = {};
+  const cached = (key, fn) => (key in cache ? cache[key] : (cache[key] = fn()));
+  const places = () => (S.alliance && D.alliance ? D.all : D.own);
+  const vehKeys = (v) => (v.vehicle_type_caption ? [String(v.vehicle_type), 'c:' + v.vehicle_type_caption] : [String(v.vehicle_type)]);
+
+  function keyName(mode, key) {
+    if (mode === 'b') return bldName(key);
+    if (mode === 'v') return key.startsWith('c:') ? key.slice(2) + ' (eigene Klasse)' : VEH[key] || 'Fahrzeugtyp ' + key;
+    const i = key.indexOf(':');
+    return bldName(key.slice(0, i)) + ' – ' + key.slice(i + 1);
+  }
+  // Alle Arten eines Modus mit Anzahl: vorhandene zuerst, dann alphabetisch
+  function kinds(mode) {
+    return cached('kinds|' + mode + '|' + S.alliance, () => {
+      const n = {};
+      const add = (k) => { n[k] = (n[k] || 0) + 1; };
+      if (mode === 'v') { Object.keys(VEH).forEach((k) => { n[k] = 0; }); D.vehicles.forEach((v) => vehKeys(v).forEach(add)); }
+      else if (mode === 'b') { Object.keys(BLD).forEach((k) => { n[k] = 0; }); places().forEach((p) => add(p.type)); }
+      else {
+        Object.entries(BLD).forEach(([t, b]) => b[1].forEach((x) => { n[t + ':' + x] = 0; }));
+        places().forEach((p) => p.ext.forEach((x) => add(p.type + ':' + x)));
+      }
+      return Object.entries(n).map(([key, count]) => ({ key, count, name: keyName(mode, key) }))
+        .sort((a, b) => (b.count > 0) - (a.count > 0) || a.name.localeCompare(b.name, 'de', { numeric: true }));
+    });
+  }
+  // Standorte der gewählten Arten: [{ lat, lng, n, name }]
+  function points() {
+    const sel = S.sel[S.mode];
+    return cached('pts|' + S.mode + '|' + S.alliance + '|' + JSON.stringify(sel), () => {
+      const set = new Set(sel), out = [];
+      if (!set.size) return out;
+      if (S.mode === 'v') {
+        const n = new Map();
+        D.vehicles.forEach((v) => { if (vehKeys(v).some((k) => set.has(k))) n.set(v.building_id, (n.get(v.building_id) || 0) + 1); });
+        D.own.forEach((p) => { if (n.has(p.id)) out.push({ lat: p.lat, lng: p.lng, name: p.name, n: n.get(p.id) }); });
+      } else {
+        places().forEach((p) => {
+          const c = S.mode === 'b' ? (set.has(p.type) ? 1 : 0) : p.ext.filter((x) => set.has(p.type + ':' + x)).length;
+          if (c) out.push({ lat: p.lat, lng: p.lng, name: p.name, n: c });
+        });
+      }
+      return out;
+    });
+  }
+
+  /* ---------- Rechnen ---------- */
+  const RAD = Math.PI / 180, KM_DEG = 111.195, EARTH_KM = 40075.017;
+  // Entfernung in km, für die hier nötigen Strecken genau genug und schnell
+  function dist(a, b) {
+    const x = (a.lng - b.lng) * Math.cos((a.lat + b.lat) / 2 * RAD), y = a.lat - b.lat;
+    return Math.sqrt(x * x + y * y) * KM_DEG;
+  }
+  function around(at, pts, radius) {
+    let n = 0, best = null, bd = Infinity;
+    for (const p of pts) {
+      const d = dist(at, p);
+      if (d <= radius) n += p.n;
+      if (d < bd) { bd = d; best = p; }
+    }
+    return { n, nearest: best, d: bd };
+  }
+  const ptsKey = () => S.mode + '|' + S.alliance + '|' + S.radius[S.mode] + '|' + JSON.stringify(S.sel[S.mode]);
+  // Automatische Skala: 95 % der Standorte liegen darunter, damit einzelne Ballungen nicht alles andere blass machen
+  function autoFull() {
+    return cached('full|' + ptsKey(), () => {
+      const pts = points();
+      if (!pts.length) return 1;
+      const step = Math.max(1, Math.floor(pts.length / 1500)), v = [];
+      for (let i = 0; i < pts.length; i += step) v.push(around(pts[i], pts, S.radius[S.mode]).n);
+      v.sort((a, b) => a - b);
+      return Math.max(1, v[Math.floor((v.length - 1) * 0.95)]);
+    });
+  }
+  const fullAt = () => S.full[S.mode] || autoFull();
+  // Eigene Standorte ohne die gewählte Art im Umkreis; benachbarte werden zu einer Lücke zusammengefasst
+  function gaps() {
+    return cached('gaps|' + ptsKey(), () => {
+      const pts = points(), r = S.radius[S.mode];
+      if (!pts.length) return { missing: D.own.length, list: [] };
+      const far = D.own.map((p) => ({ p, a: around(p, pts, r) })).filter((x) => x.a.d > r).sort((a, b) => b.a.d - a.a.d);
+      const list = [];
+      for (const x of far) {
+        if (list.length >= 8) break;
+        if (!list.some((y) => dist(x.p, y.p) <= r)) list.push(x);
+      }
+      return { missing: far.length, list };
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Ebene auf der Karte
+   * ------------------------------------------------------------------ */
+  // Je eine Farbe von hell nach dunkel: Violett = Anzahl, Rot = Lücke. Beide heben sich von der Karte ab.
+  const RAMP = {
+    heat: [[186, 146, 246], [150, 98, 222], [112, 50, 180], [62, 10, 115]],
+    gap: [[250, 180, 160], [235, 110, 85], [195, 40, 35], [110, 5, 15]],
+  };
+  const ALPHA = [0.5, 1];
+  function color(ramp, t) {
+    const x = Math.min(1, Math.max(0, t)) * (ramp.length - 1), i = Math.min(ramp.length - 2, Math.floor(x)), f = x - i;
+    return ramp[i].map((c, k) => Math.round(c + (ramp[i + 1][k] - c) * f));
+  }
+  const alphaAt = (t) => ALPHA[0] + (ALPHA[1] - ALPHA[0]) * Math.min(1, Math.max(0, t));
+  function lut(view) {
+    const out = new Uint8ClampedArray(256 * 4);
+    for (let i = 0; i < 256; i++) out.set([...color(RAMP[view], i / 255), Math.round(255 * alphaAt(i / 255))], i * 4);
+    return out;
+  }
+  const LUT = { heat: lut('heat'), gap: lut('gap') };
+  const GAP_SPAN = 3;     // Lücke: hellste Farbe ab Umkreis, dunkelste ab dem 3-Fachen
+  const MIN_PX = 9;       // weit herausgezoomt: Punkte bleiben sichtbar
+  const PAD = 0.2;        // Rand um den Kartenausschnitt, damit beim Schieben nichts fehlt
+
+  let map = null, canvas = null, corner = null;
+  const isLeaflet = (m) => !!(m && typeof m.getPanes === 'function' && typeof m.latLngToLayerPoint === 'function' && window.L);
+  const world = (lat, lng, size) => {
+    const s = Math.sin(Math.min(85, Math.max(-85, lat)) * RAD);
+    return [(lng + 180) / 360 * size, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * size];
+  };
+  const pxPerKm = (lat, size) => size / (EARTH_KM * Math.cos(lat * RAD));
+
+  function pane() {
+    if (typeof map.createPane !== 'function') return map.getPanes().overlayPane;
+    let p = map.getPane('lssHeatmapPane');
+    if (!p) {
+      p = map.createPane('lssHeatmapPane');
+      p.style.zIndex = 350;            // über den Kacheln (200), unter Linien (400) und Symbolen (600)
+      p.style.pointerEvents = 'none';
+    }
+    return p;
+  }
+  // Für jede Zelle im Umkreis (in px) eines Punkts fn(Index, Abstand²) aufrufen
+  function splat(g, x, y, r, fn) {
+    const c = g.cell, r2 = r * r;
+    const x0 = Math.max(0, Math.ceil((x - r) / c - 0.5)), x1 = Math.min(g.w - 1, Math.floor((x + r) / c - 0.5));
+    const y0 = Math.max(0, Math.ceil((y - r) / c - 0.5)), y1 = Math.min(g.h - 1, Math.floor((y + r) / c - 0.5));
+    for (let j = y0; j <= y1; j++) {
+      const dy = (j + 0.5) * c - y;
+      for (let i = x0; i <= x1; i++) {
+        const dx = (i + 0.5) * c - x, d2 = dx * dx + dy * dy;
+        if (d2 <= r2) fn(j * g.w + i, d2);
+      }
+    }
+  }
+  function draw() {
+    if (!map) return;
+    if (!S.on || !D) { if (canvas) canvas.style.display = 'none'; return; }
+    const size = map.getSize();
+    if (!size.x || !size.y) return;
+    if (!canvas) {
+      canvas = h('canvas', { id: 'lhm-canvas', class: 'leaflet-zoom-animated', 'aria-hidden': 'true' });
+      pane().append(canvas);
+    }
+    const zoom = map.getZoom(), ws = 256 * Math.pow(2, zoom);
+    const pad = [Math.round(size.x * PAD), Math.round(size.y * PAD)];
+    const nw = map.containerPointToLatLng([-pad[0], -pad[1]]);
+    const [ox, oy] = world(nw.lat, nw.lng, ws);
+    const radius = S.radius[S.mode], ctr = map.getCenter();
+    const rPx = radius * pxPerKm(ctr.lat, ws);
+    const pts = points();
+    // Feine Zellen, solange das Rechnen flüssig bleibt; bei sehr vielen Standorten und großem Umkreis gröbere
+    const reach = S.view === 'gap' ? GAP_SPAN * rPx : rPx, areaPx = (size.x + 2 * pad[0]) * (size.y + 2 * pad[1]);
+    const work = pts.length * Math.min(areaPx, Math.PI * reach * reach) + (S.view === 'gap' ? D.own.length * Math.min(areaPx, Math.PI * rPx * rPx) : 0);
+    const cell = [3, 4, 5, 6, 8].find((c) => work / (c * c) < 5e7) || 10;
+    const g = { cell, w: Math.ceil((size.x + 2 * pad[0]) / cell), h: Math.ceil((size.y + 2 * pad[1]) / cell) };
+    const cells = g.w * g.h;
+    const img = new ImageData(g.w, g.h), px = img.data;
+    const put = (i, view, t) => { const k = Math.min(255, Math.max(0, Math.round(t * 255))) * 4, L = LUT[view]; px[i * 4] = L[k]; px[i * 4 + 1] = L[k + 1]; px[i * 4 + 2] = L[k + 2]; px[i * 4 + 3] = L[k + 3]; };
+    const each = (list, fn) => { for (const p of list) { const [x, y] = world(p.lat, p.lng, ws); fn(p, x - ox, y - oy, pxPerKm(p.lat, ws)); } };
+
+    if (S.view === 'heat' && pts.length) {
+      // Anzahl im Umkreis: innen voll gezählt, am Rand weich auslaufend
+      const v = new Float32Array(cells), full = fullAt();
+      each(pts, (p, x, y, ppk) => {
+        const r = Math.max(MIN_PX, radius * ppk), r2 = r * r;
+        splat(g, x, y, r, (i, d2) => { const q = d2 / r2; v[i] += q < 0.5 ? p.n : p.n * (1 - q) * 2; });
+      });
+      for (let i = 0; i < cells; i++) {
+        if (!v[i]) continue;
+        put(i, 'heat', full > 1 ? (v[i] - 1) / (full - 1) : 1);
+        if (v[i] < 1) px[i * 4 + 3] *= v[i];
+      }
+    } else if (S.view === 'gap' && S.sel[S.mode].length) {
+      // Lücke: ein eigener Standort ist im Umkreis, die gewählte Art aber nicht
+      const near = new Float32Array(cells).fill(Infinity), area = new Uint8Array(cells);
+      each(D.own, (p, x, y, ppk) => splat(g, x, y, Math.max(MIN_PX, radius * ppk), (i) => { area[i] = 1; }));
+      each(pts, (p, x, y, ppk) => {
+        const k = 1 / (ppk * ppk);
+        // Mindestens so groß wie die Fläche der Standorte, sonst sähe weit herausgezoomt alles nach Lücke aus
+        const min = radius * ppk < MIN_PX ? MIN_PX : 0;
+        splat(g, x, y, Math.max(min, radius * GAP_SPAN * ppk), (i, d2) => { const d = min && d2 <= min * min ? 0 : d2 * k; if (d < near[i]) near[i] = d; });
+      });
+      for (let i = 0; i < cells; i++) {
+        if (!area[i]) continue;
+        const t = (Math.sqrt(near[i]) / radius - 1) / (GAP_SPAN - 1);
+        if (t > 0) put(i, 'gap', t);
+      }
+    }
+    canvas.width = g.w; canvas.height = g.h;
+    canvas.getContext('2d').putImageData(img, 0, 0);
+    Object.assign(canvas.style, { display: '', width: g.w * cell + 'px', height: g.h * cell + 'px', opacity: S.opacity / 100 });
+    canvas._nw = nw; canvas._zoom = zoom;
+    window.L.DomUtil.setPosition(canvas, map.latLngToLayerPoint(nw));
+  }
+  // Beim Zoomen mit der Karte mitwachsen, danach wird neu gerechnet
+  function onZoomAnim(e) {
+    if (!canvas || canvas.style.display === 'none' || !canvas._nw) return;
+    if (typeof map._latLngToNewLayerPoint !== 'function' || !window.L.DomUtil.setTransform) { canvas.style.display = 'none'; return; }
+    window.L.DomUtil.setTransform(canvas, map._latLngToNewLayerPoint(canvas._nw, e.zoom, e.center), Math.pow(2, e.zoom - canvas._zoom));
+  }
+  let frame = 0;
+  function redraw() { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); }
+
+  /* ------------------------------------------------------------------ *
+   * Knopf und Legende auf der Karte
+   * ------------------------------------------------------------------ */
+  let ui = { q: '', own: false };
+  const unit = (n) => (S.mode === 'v' ? (n === 1 ? 'Fahrzeug' : 'Fahrzeuge') : S.mode === 'b' ? 'Gebäude' : n === 1 ? 'Erweiterung' : 'Erweiterungen');
+  const selText = () => { const s = S.sel[S.mode].map((k) => keyName(S.mode, k)); return s.length > 2 ? s.slice(0, 2).join(', ') + ' und ' + (s.length - 2) + ' weitere' : s.join(', '); };
+  const gradient = (view) => 'linear-gradient(90deg,' + [0, 0.25, 0.5, 0.75, 1].map((t) => 'rgba(' + color(RAMP[view], t).join(',') + ',' + alphaAt(t) + ') ' + t * 100 + '%').join(',') + ')';
+
+  function addControl() {
+    if (corner) corner.remove();
+    const C = window.L.Control.extend({
+      options: { position: S.pos },
+      onAdd: () => {
+        const el = h('div', { id: 'lhm-ctl', class: 'leaflet-control' });
+        window.L.DomEvent.disableClickPropagation(el);
+        if (window.L.DomEvent.disableScrollPropagation) window.L.DomEvent.disableScrollPropagation(el);
+        return el;
+      },
+    });
+    const c = new C();
+    map.addControl(c);
+    corner = { remove: () => map.removeControl(c) };
+    renderControl();
+  }
+  function renderControl() {
+    const el = document.getElementById('lhm-ctl');
+    if (!el) return;
+    el.className = 'leaflet-control lhm' + (S.theme === 'light' ? ' light' : '');
+    el.innerHTML = '';
+    const r = S.radius[S.mode], sel = S.sel[S.mode];
+    let body = null;
+    if (S.on) {
+      if (loadError) body = h('div', { class: 'err' }, loadError);
+      else if (!D) body = h('div', { class: 'muted' }, 'Lädt …');
+      else if (!sel.length) body = h('div', { class: 'muted' }, 'Noch keine Art gewählt.');
+      else {
+        const f = fullAt(), gap = S.view === 'gap';
+        body = [h('div', { class: 'lhm-title' }, gap ? 'Lücken: ' + selText() : selText()),
+          h('div', { class: 'lhm-bar', style: { background: gradient(S.view) + ',#e9ecd9' } }),
+          h('div', { class: 'lhm-scale' }, h('span', null, gap ? 'über ' + km(r) : '1'), h('span', null, gap ? 'ab ' + km(r * GAP_SPAN) + ' entfernt' : f > 1 ? 'ab ' + num(f) : '')),
+          h('div', { class: 'muted' }, gap ? 'Entfernung zum nächsten Standort' : unit(2) + ' im Umkreis von ' + km(r)),
+          h('div', { id: 'lhm-read', 'aria-live': 'off' }, 'Maus über die Karte bewegen')];
+      }
+    }
+    el.append(h('div', { class: 'lhm-btns' },
+      h('button', { type: 'button', class: 'lhm-btn', title: 'Heatmap einstellen', onclick: togglePanel }, 'Heatmap'),
+      h('button', { type: 'button', class: 'lhm-btn' + (S.on ? ' on' : ''), 'aria-pressed': String(S.on), title: S.on ? 'Heatmap ausblenden' : 'Heatmap einblenden', onclick: () => setOn(!S.on) }, S.on ? 'An' : 'Aus')));
+    if (body) el.append(h('div', { class: 'lhm-legend' }, body));
+  }
+  let readFrame = 0;
+  function onMouse(e) {
+    if (!S.on || !D || !e.latlng) return;
+    cancelAnimationFrame(readFrame);
+    readFrame = requestAnimationFrame(() => {
+      const el = document.getElementById('lhm-read');
+      if (!el || !D) return;
+      const pts = points();
+      if (!pts.length) { el.textContent = 'Davon gibt es noch keinen Standort.'; return; }
+      const a = around(e.latlng, pts, S.radius[S.mode]);
+      el.innerHTML = '';
+      el.append(h('b', null, num(a.n) + ' ' + unit(a.n)), ' hier im Umkreis', h('br'), 'Nächster Standort: ' + km(a.d) + ', ' + a.nearest.name);
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Einstellungsfenster (verschiebbar, verdeckt die Karte nicht)
+   * ------------------------------------------------------------------ */
+  let liveTimer = 0;
+  function changed(what) {
+    save();
+    clearTimeout(liveTimer);
+    if (what !== 'live') { redraw(); renderControl(); renderPanel(); return; }
+    // Beim Ziehen am Regler erst rechnen, wenn er kurz stillsteht
+    liveTimer = setTimeout(() => { redraw(); renderControl(); renderInfo(); }, 80);
+  }
+  function refresh(force) {
+    const p = loadData(force);
+    renderControl(); renderPanel();
+    return p.then(() => { redraw(); renderControl(); renderPanel(); });
+  }
+  function setOn(on) {
+    S.on = on; save();
+    if (on) { refresh(); if (!S.sel[S.mode].length) openPanel(); } else { redraw(); renderControl(); renderPanel(); }
+  }
+  const panel = () => document.getElementById('lhm-panel');
+  function togglePanel() { if (panel()) panel().remove(); else openPanel(); }
+  function openPanel() {
+    if (panel()) return;
+    const box = h('div', { id: 'lhm-panel', class: 'lhm', role: 'dialog', 'aria-label': 'Heatmap' },
+      h('header', { onpointerdown: drag }, h('b', null, 'Heatmap'), h('span', { class: 'muted' }, 'v' + VERSION),
+        h('button', { type: 'button', class: 'lhm-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: () => box.remove() }, '×')),
+      h('div', { id: 'lhm-body' }));
+    document.body.append(box);
+    const m = map && map.getContainer().getBoundingClientRect();
+    const w = box.offsetWidth;
+    // Neben der Karte ist oft kein Platz: rechts oben auf die Karte, ganz im Fenster
+    box.style.left = Math.max(8, Math.min(innerWidth - w - 8, (m ? m.right : innerWidth) - w - 12)) + 'px';
+    box.style.top = Math.max(8, Math.min(innerHeight - 420, (m ? m.top : 60) + 12)) + 'px';
+    box.style.maxHeight = Math.max(260, innerHeight - parseFloat(box.style.top) - 8) + 'px';
+    renderPanel();
+    if (map) refresh();
+  }
+  function drag(e) {
+    if (e.target.closest('button')) return;
+    const box = panel(), r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    e.preventDefault();
+    const move = (ev) => {
+      box.style.left = Math.max(0, Math.min(innerWidth - 80, ev.clientX - dx)) + 'px';
+      box.style.top = Math.max(0, Math.min(innerHeight - 40, ev.clientY - dy)) + 'px';
+    };
+    const up = () => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+  }
+  const seg = (list, cur, fn, label) => h('div', { class: 'lhm-seg', role: 'group', 'aria-label': label }, list.map(([k, l]) =>
+    h('button', { type: 'button', class: k === cur ? 'on' : '', 'aria-pressed': String(k === cur), onclick: () => fn(k) }, l)));
+  // Regler mit Zahlenfeld
+  function slider(label, value, min, max, suffix, fn) {
+    const a = h('input', { type: 'range', min, max, step: 1, value, 'aria-label': label });
+    const b = h('input', { type: 'number', min, max, step: 1, value, 'aria-label': label + ' als Zahl' });
+    a.addEventListener('input', () => { b.value = a.value; fn(Number(a.value)); });
+    b.addEventListener('change', () => { const x = Math.round(clamp(b.value || min, min, max, min)); a.value = b.value = x; fn(x); });
+    return h('div', { class: 'lhm-row' }, h('span', { class: 'lhm-lab' }, label), a, b, h('span', null, suffix));
+  }
+
+  function renderPanel() {
+    const box = panel();
+    if (!box) return;
+    box.className = 'lhm' + (S.theme === 'light' ? ' light' : '');
+    const body = document.getElementById('lhm-body'), scroll = body.scrollTop;
+    const listTop = (document.getElementById('lhm-list') || {}).scrollTop || 0;
+    body.innerHTML = '';
+    if (!map) {
+      body.append(h('p', null, 'Die Heatmap braucht die normale Spielkarte (OpenStreetMap). Auf dieser Seite wurde sie nicht gefunden. Nutzt du die Apple-Karte, stelle sie in den Spieleinstellungen um.'));
+      return;
+    }
+    const mode = S.mode;
+    body.append(
+      h('div', { class: 'lhm-row' },
+        h('label', null, h('input', { type: 'checkbox', checked: S.on, onchange: (e) => setOn(e.target.checked) }), ' Auf der Karte zeigen'),
+        h('button', { type: 'button', class: 'lhm-btn', style: { marginLeft: 'auto' }, disabled: !!loading, title: 'Gebäude und Fahrzeuge neu vom Spiel laden', onclick: () => refresh(true) }, loading ? 'Lädt …' : 'Daten neu laden')),
+      seg(MODES, mode, (k) => { S.mode = k; ui.q = ''; changed(); }, 'Was zeigen'),
+      seg([['heat', 'Anzahl im Umkreis'], ['gap', 'Lücken']], S.view, (k) => { S.view = k; changed(); }, 'Ansicht'));
+    if (loadError) body.append(h('p', { class: 'err' }, loadError));
+    if (!D) { if (!loadError) body.append(h('p', { class: 'muted' }, 'Gebäude und Fahrzeuge werden geladen …')); return; }
+
+    // Auswahl
+    const sel = S.sel[mode];
+    const toggle = (k, on) => { S.sel[mode] = on ? [...sel.filter((x) => x !== k), k] : sel.filter((x) => x !== k); if (on && !S.on) S.on = true; changed(); };
+    const list = h('div', { id: 'lhm-list' });
+    const fill = () => {
+      const q = ui.q.trim().toLowerCase();
+      const rows = kinds(mode).filter((x) => (!ui.own || x.count || sel.includes(x.key)) && (!q || x.name.toLowerCase().includes(q)));
+      list.innerHTML = '';
+      list.append(...rows.map((x) => h('label', { class: x.count ? '' : 'muted' },
+        h('input', { type: 'checkbox', checked: sel.includes(x.key), onchange: (e) => toggle(x.key, e.target.checked) }), h('span', null, x.name), h('span', { class: 'n' }, num(x.count)))));
+      if (!rows.length) list.append(h('p', { class: 'muted' }, 'Nichts gefunden.'));
+    };
+    fill();
+    body.append(
+      h('div', { class: 'lhm-row' },
+        h('input', { type: 'search', placeholder: 'Suchen …', 'aria-label': 'Art suchen', value: ui.q, oninput: (e) => { ui.q = e.target.value; fill(); } }),
+        h('label', null, h('input', { type: 'checkbox', checked: ui.own, onchange: (e) => { ui.own = e.target.checked; fill(); } }), ' nur vorhandene')),
+      sel.length ? h('div', { class: 'lhm-chips' }, sel.map((k) => h('button', { type: 'button', title: 'Abwählen', onclick: () => toggle(k, false) }, keyName(mode, k) + ' ×')),
+        sel.length > 1 && h('button', { type: 'button', class: 'plain', onclick: () => { S.sel[mode] = []; changed(); } }, 'Alle abwählen')) : '',
+      list,
+      slider('Umkreis', S.radius[mode], 1, 100, 'km', (x) => { S.radius[mode] = x; changed('live'); }));
+    if (mode !== 'v') body.append(h('div', { class: 'lhm-row' }, h('label', null, h('input', { type: 'checkbox', checked: S.alliance, onchange: (e) => { S.alliance = e.target.checked; save(); refresh(); } }), ' Verbandsgebäude mitzählen')));
+    body.append(h('div', { id: 'lhm-info' }));
+    body.append(h('details', { open: ui.more, ontoggle: (e) => { ui.more = e.target.open; } }, h('summary', null, 'Darstellung'),
+      S.view === 'heat' && h('div', { class: 'lhm-row' }, h('span', { class: 'lhm-lab' }, 'Dunkelste Farbe ab'),
+        h('input', { type: 'number', min: 1, max: 9999, placeholder: 'auto', value: S.full[mode] || '', 'aria-label': 'Dunkelste Farbe ab dieser Anzahl', onchange: (e) => { S.full[mode] = Math.round(clamp(e.target.value || 0, 0, 9999, 0)); e.target.value = S.full[mode] || ''; changed('live'); } }),
+        h('span', { class: 'muted' }, 'leer = automatisch')),
+      slider('Deckkraft', S.opacity, 20, 100, '%', (x) => { S.opacity = x; save(); if (canvas) canvas.style.opacity = x / 100; }),
+      h('div', { class: 'lhm-row' }, h('span', { class: 'lhm-lab' }, 'Knopf auf der Karte'), h('select', { 'aria-label': 'Position des Knopfs', onchange: (e) => { S.pos = e.target.value; save(); addControl(); } }, POSITIONS.map(([k, l]) => h('option', { value: k, selected: S.pos === k }, l)))),
+      h('div', { class: 'lhm-row' }, h('span', { class: 'lhm-lab' }, 'Farbschema'), h('select', { 'aria-label': 'Farbschema', onchange: (e) => { S.theme = e.target.value; changed(); } }, [['dark', 'Dunkel'], ['light', 'Hell']].map(([k, l]) => h('option', { value: k, selected: S.theme === k }, l))))));
+    renderInfo();
+    body.scrollTop = scroll; list.scrollTop = listTop;
+  }
+  // Zusammenfassung und die größten Lücken
+  function renderInfo() {
+    const el = document.getElementById('lhm-info');
+    if (!el || !D) return;
+    el.innerHTML = '';
+    if (!S.sel[S.mode].length) { el.append(h('p', { class: 'muted' }, 'Wähle oben eine oder mehrere Arten. Mehrere werden zusammengezählt.')); return; }
+    const pts = points(), r = S.radius[S.mode], total = pts.reduce((s, p) => s + p.n, 0);
+    if (!pts.length) { el.append(h('p', null, 'Davon hast du noch nichts.')); return; }
+    if (S.view === 'heat') { el.append(h('p', { class: 'muted' }, num(total) + ' ' + unit(total) + ' an ' + num(pts.length) + (pts.length === 1 ? ' Standort.' : ' Standorten.'))); return; }
+    const g = gaps();
+    el.append(h('p', null, g.missing
+      ? num(g.missing) + ' von ' + num(D.own.length) + ' eigenen Gebäuden haben im Umkreis von ' + km(r) + ' nichts davon.'
+      : 'Keine Lücke: Alle deine Gebäude haben im Umkreis von ' + km(r) + ' mindestens einen Standort.'));
+    if (g.list.length) {
+      el.append(h('p', { class: 'muted' }, 'Größte Lücken (Klick springt hin):'),
+        h('ol', null, g.list.map((x) => h('li', null, h('button', { type: 'button', class: 'plain', title: 'Nächster Standort: ' + x.a.nearest.name, onclick: () => jump(x.p) }, x.p.name), h('span', { class: 'n' }, km(x.a.d))))));
+    }
+  }
+  function jump(p) {
+    if (!S.on) setOn(true);
+    // Zoomstufe, bei der die Lücke samt Umgebung in die Karte passt
+    const size = map.getSize(), want = Math.min(size.x, size.y) / (6 * S.radius[S.mode]);
+    map.setView([p.lat, p.lng], Math.round(clamp(Math.log2(want / pxPerKm(p.lat, 256)), 5, 14, 10)));
+  }
+
+  /* ---------- Stil ---------- */
+  const CSS = `
+  .lhm{--bg:#1e2126;--bg2:#262a30;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-line:#4a505a;--btn:#33383f;--accent:#8b5fd0;--err:#ff7b72;background:var(--bg);color:var(--fg);font:12px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif;border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+  .lhm.light{--bg:#fff;--bg2:#f6f6f6;--fg:#222;--fg2:#666;--line:#d5d5d5;--in-bg:#fff;--in-line:#c4c4c4;--btn:#f0f0f0;--accent:#7032b4;--err:#c9302c}
+  .lhm *{box-sizing:border-box}
+  .lhm label,.lhm span,.lhm b,.lhm p,.lhm li,.lhm summary{color:var(--fg);font-size:12px}
+  .lhm .muted,.lhm .muted span{color:var(--fg2)}
+  .lhm .err{color:var(--err)}
+  .lhm p{margin:4px 0}
+  .lhm label{margin:0;font-weight:normal;cursor:pointer}
+  .lhm input[type=checkbox]{margin:0;vertical-align:-2px}
+  .lhm-btn{border:1px solid var(--in-line);background:var(--btn);color:var(--fg);border-radius:4px;padding:3px 9px;cursor:pointer;font:inherit}
+  .lhm-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .lhm-btn:disabled{opacity:.6;cursor:default}
+  .lhm button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  #lhm-ctl{padding:4px;max-width:230px}
+  .lhm-btns{display:flex;gap:4px}
+  .lhm-legend{padding:6px 4px 2px;width:210px}
+  .lhm-title{font-weight:600;overflow-wrap:anywhere}
+  .lhm-bar{height:10px;border-radius:3px;margin:4px 0 2px;box-shadow:inset 0 0 0 1px var(--line)}
+  .lhm-scale{display:flex;justify-content:space-between}
+  #lhm-read{margin-top:4px;padding-top:4px;border-top:1px solid var(--line);min-height:54px;overflow-wrap:anywhere}
+  #lhm-panel{position:fixed;z-index:9000;width:330px;max-width:calc(100vw - 16px);display:flex;flex-direction:column}
+  #lhm-panel header{display:flex;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);cursor:move;touch-action:none;user-select:none}
+  #lhm-panel header b{font-size:14px}
+  .lhm-x{margin-left:auto;border:0;background:none;color:var(--fg2);font-size:20px;line-height:1;cursor:pointer}
+  #lhm-body{overflow:auto;padding:8px 10px}
+  .lhm-row{display:flex;gap:6px;align-items:center;margin:6px 0}
+  .lhm-lab{flex:0 0 74px}
+  .lhm details .lhm-lab{flex-basis:118px}
+  .lhm input[type=range]{flex:1;min-width:0;accent-color:var(--accent);margin:0}
+  .lhm input[type=search]{flex:1;min-width:0}
+  .lhm input[type=search],.lhm input[type=number],.lhm select{height:26px;border:1px solid var(--in-line);border-radius:3px;padding:2px 6px;background:var(--in-bg);color:var(--fg);font:inherit}
+  .lhm input[type=number]{width:58px}
+  .lhm-seg{display:flex;margin:6px 0;border:1px solid var(--in-line);border-radius:4px;overflow:hidden}
+  .lhm-seg button{flex:1;border:0;background:var(--btn);color:var(--fg);padding:4px 6px;cursor:pointer;font:inherit}
+  .lhm-seg button+button{border-left:1px solid var(--in-line)}
+  .lhm-seg button.on{background:var(--accent);color:#fff}
+  #lhm-list{height:170px;overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--bg2);padding:2px 0}
+  #lhm-list label{display:flex;gap:7px;align-items:flex-start;padding:2px 8px}
+  #lhm-list label:hover{background:var(--btn)}
+  #lhm-list p{padding:0 8px}
+  #lhm-list input{margin-top:2px}
+  .lhm .n{margin-left:auto;padding-left:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .lhm-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0;max-height:80px;overflow:auto}
+  .lhm-chips button:not(.plain){border:1px solid var(--accent);background:none;color:var(--fg);border-radius:10px;padding:1px 8px;cursor:pointer;font:inherit}
+  .lhm .plain{border:0;background:none;padding:1px 0;color:var(--fg);text-decoration:underline;cursor:pointer;font:inherit;text-align:left}
+  .lhm ol{margin:2px 0;padding-left:20px}
+  .lhm li{padding:1px 0}
+  .lhm li button{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+  .lhm li .n{float:right}
+  .lhm details{border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+  .lhm summary{cursor:pointer;display:list-item}
+  #lhm-canvas{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;max-width:none}
+  `;
+  document.head.append(h('style', { id: 'lhm-style' }, CSS));
+
+  /* ---------- Start: warten, bis das Spiel die Karte angelegt hat ---------- */
+  function start(tries) {
+    // window.map ist vor dem Start der Karte das HTML-Element #map
+    if (!isLeaflet(window.map)) { if (tries < 60) setTimeout(() => start(tries + 1), 500); return; }
+    map = window.map;
+    map.on('moveend', redraw);
+    map.on('resize', redraw);
+    map.on('zoomanim', onZoomAnim);
+    map.on('mousemove', onMouse);
+    map.on('click', onMouse);       // Tippen auf dem Handy
+    addControl();
+    if (S.on) refresh(); else renderPanel();
+  }
+  start(0);
+
+  /* ---------- Eintrag im Profil-Menü ---------- */
+  function addProfileEntry(tries) {
+    if (document.getElementById('lhm-nav')) return;
+    const item = () => h('li', { id: 'lhm-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openPanel(); } },
+        h('span', { class: 'glyphicon glyphicon-map-marker', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }), 'Heatmap'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const anchor = document.getElementById('lsz-nav') || (links.find((a) => /Erweiterungs-Manager/i.test(a.textContent)) || {}).parentElement;
+    if (anchor && anchor.tagName === 'LI') { anchor.after(item()); return; }
+    if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); }
+  }
+  addProfileEntry(0);
+
+  // Für Tests ohne Spiel
+  window.__lssHeatmap = { open: openPanel, draw, points, gaps, kinds, around, dist, autoFull, settings: () => S, refresh, VERSION };
 })();
     } }),
     /* ===== Modul: Auslastung 0.1.0 (lss-auslastung/LSS-Auslastung.user.js) ===== */
