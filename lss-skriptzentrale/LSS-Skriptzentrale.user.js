@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612241537
+// @version      1.0.0.202612241538
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik, Landkreise. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T15:37:14.761Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T15:38:29.400Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612241537';
+  const VERSION = '1.0.0.202612241538';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -9589,7 +9589,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     const z = map.getZoom(), view = map.getBounds().pad(0.05);
     const add = (at, text, cls) => {
       if (!at || !view.contains([at[1], at[0]])) return;
-      labelGroup.addLayer(L.marker([at[1], at[0]], { pane: 'lkrPane', interactive: false, keyboard: false, icon: L.divIcon({ className: 'lkr-label ' + cls, iconSize: [0, 0], html: h('span', null, text) }) }));
+      labelGroup.addLayer(L.marker([at[1], at[0]], { pane: 'lkrLabelPane', interactive: false, keyboard: false, icon: L.divIcon({ className: 'lkr-label ' + cls, iconSize: [0, 0], html: h('span', null, text) }) }));
     };
     if (S.show.kreis && z >= KREIS_LABEL_ZOOM) for (const a of kreise.areas) add(a.at, a.name, 'lkr-kreis');
     if (S.show.gemeinde && z >= GEM_LABEL_ZOOM) {
@@ -9709,6 +9709,9 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     // Eigene Ebene zwischen Overlays (400, z. B. Heatmap) und Markern (600), lässt alle Klicks durch
     map.createPane('lkrPane').classList.add('leaflet-lkr-pane');
     map.getPane('lkrPane').style.zIndex = 410;
+    // Namen über den Markern, sonst verschwinden sie in dicht bebauten Gegenden
+    map.createPane('lkrLabelPane').classList.add('leaflet-lkr-pane');
+    map.getPane('lkrLabelPane').style.zIndex = 610;
     renderer = L.canvas({ pane: 'lkrPane', padding: 0.3 });
     group = L.layerGroup().addTo(map);
     labelGroup = L.layerGroup().addTo(map);

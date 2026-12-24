@@ -222,7 +222,7 @@
     const z = map.getZoom(), view = map.getBounds().pad(0.05);
     const add = (at, text, cls) => {
       if (!at || !view.contains([at[1], at[0]])) return;
-      labelGroup.addLayer(L.marker([at[1], at[0]], { pane: 'lkrPane', interactive: false, keyboard: false, icon: L.divIcon({ className: 'lkr-label ' + cls, iconSize: [0, 0], html: h('span', null, text) }) }));
+      labelGroup.addLayer(L.marker([at[1], at[0]], { pane: 'lkrLabelPane', interactive: false, keyboard: false, icon: L.divIcon({ className: 'lkr-label ' + cls, iconSize: [0, 0], html: h('span', null, text) }) }));
     };
     if (S.show.kreis && z >= KREIS_LABEL_ZOOM) for (const a of kreise.areas) add(a.at, a.name, 'lkr-kreis');
     if (S.show.gemeinde && z >= GEM_LABEL_ZOOM) {
@@ -342,6 +342,9 @@
     // Eigene Ebene zwischen Overlays (400, z. B. Heatmap) und Markern (600), lässt alle Klicks durch
     map.createPane('lkrPane').classList.add('leaflet-lkr-pane');
     map.getPane('lkrPane').style.zIndex = 410;
+    // Namen über den Markern, sonst verschwinden sie in dicht bebauten Gegenden
+    map.createPane('lkrLabelPane').classList.add('leaflet-lkr-pane');
+    map.getPane('lkrLabelPane').style.zIndex = 610;
     renderer = L.canvas({ pane: 'lkrPane', padding: 0.3 });
     group = L.layerGroup().addTo(map);
     labelGroup = L.layerGroup().addTo(map);
