@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612241402
+// @version      1.0.0.202612241531
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T14:02:43.143Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T15:31:41.856Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612241402';
+  const VERSION = '1.0.0.202612241531';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -6430,17 +6430,18 @@ DLK 23/12 = DLK
   window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
 })();
     } }),
-    /* ===== Modul: Ausbau-Planer 0.8.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
-    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.8.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
+    /* ===== Modul: Ausbau-Planer 0.9.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.9.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.8.0';
+  const VERSION = '0.9.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
   /*
    * Wichtig: Dieses Script liest nur. Es ruft /api/buildings und /api/vehicles ab (zwei Abfragen
-   * beim Öffnen bzw. bei „Neu laden“). Es kauft keine Fahrzeuge oder Erweiterungen, baut nichts aus
+   * beim Öffnen bzw. bei „Neu laden“), für die Sparziele dazu den Kontostand (/api/userinfo)
+   * und die im Browser gespeicherten Tageswerte des Moduls Statistik. Es kauft keine Fahrzeuge oder Erweiterungen, baut nichts aus
    * und verschiebt keine Fahrzeuge. Links führen nur auf die passende Seite im Spiel.
    */
 
@@ -6473,6 +6474,9 @@ DLK 23/12 = DLK
     showNoPlan: false,
     sort: 'cost',
     smallShare: true,         // Kleinwachen nutzen auch die Regeln der normalen Wache
+    goals: [],                // Sparziele in Kaufreihenfolge, siehe goalItems()
+    goalMode: 'plus',         // 'plus' = Einnahmen, 'net' = Einnahmen minus Ausgaben, 'own' = goalRate
+    goalDays: 30, goalRate: 0, goalReserve: 0,
     limits: '',               // eigene Höchstzahlen: „THW: 2x GKW“ je Zeile
   };
   function newRuleId() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
@@ -6482,6 +6486,10 @@ DLK 23/12 = DLK
     s = Object.assign({}, DEFAULTS, s || {});
     if (!Array.isArray(s.rules)) s.rules = [];
     if (!s.st || typeof s.st !== 'object') s.st = {};
+    s.goals = (Array.isArray(s.goals) ? s.goals : []).filter((g) => g && typeof g.ref === 'string' && (!g.ref.startsWith('own:') || g.cost > 0));
+    if (!['plus', 'net', 'own'].includes(s.goalMode)) s.goalMode = DEFAULTS.goalMode;
+    if (![7, 30, 90].includes(s.goalDays)) s.goalDays = DEFAULTS.goalDays;
+    s.goalRate = Math.max(0, +s.goalRate || 0); s.goalReserve = Math.max(0, +s.goalReserve || 0);
     if (s.numRe === '(\\d+)\\s*\\|') s.numRe = DEFAULTS.numRe;
     for (const ex of Object.values(s.st)) {
       if (!ex || typeof ex !== 'object') continue;
@@ -7070,6 +7078,141 @@ DLK 23/12 = DLK
   }
 
   /* ------------------------------------------------------------------ *
+   * Sparziele: wann reichen die Credits für eine Anschaffung?
+   * ------------------------------------------------------------------ *
+   * Ziel: { ref, label, name?, cost? }. ref sagt, was gekauft werden soll:
+   *   st:<Wache>:all | st:<Wache>:lvl | st:<Wache>:e:<Erweiterung> | st:<Wache>:v:<Fahrzeug>
+   *   veh:<Fahrzeug> (alle fehlenden dieses Typs) | own:<Nr> (eigener Betrag in cost)
+   * Kosten kommen immer frisch aus dem Plan: Was gekauft ist, fällt aus dem Ziel heraus.
+   */
+  const addDays = (k, n) => new Date(Date.parse(k + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  // „1.500.000“, „1,5 Mio“, „500k“ → Zahl, sonst null
+  function parseCr(t) {
+    const m = String(t || '').trim().match(/^([\d.,\s\u00a0]+?)\s*(k|tsd\.?|m|mio\.?|mrd\.?)?\s*(?:cr|credits)?\.?$/i);
+    if (!m) return null;
+    let s = m[1].replace(/[\s\u00a0]/g, '');
+    const u = (m[2] || '').toLowerCase();
+    if (/^\d{1,3}([.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g, '');   // Tausenderpunkte
+    else s = s.replace(',', '.');
+    const v = Number(s) * (!u ? 1 : u[0] === 'k' || u[0] === 't' ? 1e3 : u.startsWith('mrd') ? 1e9 : 1e6);
+    return s && Number.isFinite(v) ? Math.round(v) : null;
+  }
+
+  // Tageswerte des Moduls Statistik lesen. Die Datenbank wird nie angelegt oder verändert.
+  function readStats() {
+    return new Promise((ok) => {
+      let r;
+      try { r = indexedDB.open('lssStatistik'); } catch (e) { ok(null); return; }
+      r.onupgradeneeded = () => r.transaction.abort();   // gibt es noch nicht: Statistik legt sie selbst an
+      r.onerror = () => ok(null);
+      r.onsuccess = () => {
+        const d = r.result, out = {};
+        const done = (v) => { d.close(); ok(v); };
+        try {
+          const t = d.transaction(['days', 'snaps'], 'readonly');
+          const today = todayKey();
+          const q = t.objectStore('days').getAll(IDBKeyRange.bound(addDays(today, -90), addDays(today, -1)));
+          q.onsuccess = () => { out.days = q.result; };
+          const c = t.objectStore('snaps').openCursor(null, 'prev');
+          c.onsuccess = () => { out.snap = c.result && c.result.value; };
+          t.oncomplete = () => done(out);
+          t.onerror = t.onabort = () => done(null);
+        } catch (e) { done(null); }
+      };
+    });
+  }
+  // Rückerstattungen und Verkäufe sind keine laufenden Einnahmen
+  const REFUND = /^Abbrechen:|Rückerstattung|abgerissen|verkauft/i;
+  let MONEY = null, moneyLoading = null;   // { at, cur, curAt, days: [{ d, plus, net }] }
+  function loadMoney() {
+    if (moneyLoading) return moneyLoading;
+    const load = (u) => fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status))));
+    const account = load('/api/userinfo').catch(() => load('/api/credits')).catch(() => null);
+    moneyLoading = Promise.all([account, readStats()]).then(([u, st]) => {
+      const live = u && typeof u.credits_user_current === 'number';
+      const snap = st && st.snap;
+      // nur abgeschlossene Tage: ein halber Tag würde den Schnitt drücken
+      const days = ((st && st.days) || []).filter((x) => x.final && Array.isArray(x.rows)).map((x) => ({
+        d: x.d,
+        plus: x.rows.reduce((s, r) => s + (r[1] > 0 && !REFUND.test(r[0]) ? r[1] : 0), 0),
+        net: x.rows.reduce((s, r) => s + r[1], 0),
+      }));
+      MONEY = { at: Date.now(), cur: live ? u.credits_user_current : snap ? snap.cur : null, curAt: live ? null : snap ? snap.t : null, days };
+    }).finally(() => { moneyLoading = null; if (tab === 'goals') render(true); });
+    return moneyLoading;
+  }
+  // Credits pro Tag nach den Einstellungen: { perDay, n } (n = ausgewertete Tage)
+  function income() {
+    if (S.goalMode === 'own') return { perDay: S.goalRate, n: 0 };
+    const from = addDays(todayKey(), -S.goalDays);
+    const l = MONEY ? MONEY.days.filter((x) => x.d >= from) : [];
+    return { perDay: l.length ? l.reduce((s, x) => s + x[S.goalMode], 0) / l.length : 0, n: l.length };
+  }
+
+  // Einzelposten einer Wache, die laut Plan fehlen
+  function partsOf(p) {
+    const bt = p.b.building_type, out = [];
+    if (p.missLevel != null) out.push({ part: 'lvl', cost: p.costLevel, text: 'Stufe ' + p.level + ' → ' + p.missLevel });
+    for (const [k, n] of Object.entries(p.missExt)) {
+      const slots = (EXT[bt] && EXT[bt][k] && EXT[bt][k].slots) || [], hv = (p.built[k] || 0) + (p.inBau[k] || 0);
+      let cost = 0;
+      for (let i = hv; i < hv + n; i++) cost += slots[Math.min(i, slots.length - 1)] || 0;
+      out.push({ part: 'e:' + k, cost, text: (n > 1 ? n + '× ' : '') + extName(k, bt) });
+    }
+    for (const [k, n] of Object.entries(p.missVeh)) out.push({ part: 'v:' + k, cost: n * keyPrice(k), text: n + '× ' + keyName(k), n });
+    return out.map((x) => Object.assign(x, { id: p.b.id + '|' + x.part }));
+  }
+  // Was gehört heute noch zu diesem Ziel? { title, b?, items: [{ id, cost, text }], gone? }
+  function goalItems(g) {
+    let m;
+    if ((m = g.ref.match(/^st:(\d+):(.+)$/))) {
+      const p = plan()[m[1]];
+      if (!p) return { title: g.label, items: [], gone: true };
+      const items = partsOf(p).filter((x) => m[2] === 'all' || x.part === m[2]);
+      return { title: m[2] === 'all' ? 'Alles Fehlende' : items.length ? items[0].text : g.label, b: p.b, items };
+    }
+    if ((m = g.ref.match(/^veh:(.+)$/))) {
+      const items = Object.values(plan()).flatMap((p) => partsOf(p).filter((x) => x.part === 'v:' + m[1]));
+      const n = items.reduce((s, x) => s + x.n, 0);
+      return { title: 'Alle fehlenden ' + keyName(m[1]) + (n ? ' (' + n + '×)' : ''), items };
+    }
+    return { title: g.name, items: [{ id: g.ref, cost: g.cost, text: g.name }] };
+  }
+  /*
+   * Die Ziele werden der Reihe nach erfüllt: Das Guthaben (ohne Reserve) füllt erst das oberste.
+   * Posten, die schon in einem Ziel darüber stecken, zählen nicht doppelt (shared).
+   */
+  function forecast() {
+    const inc = income(), seen = new Set();
+    let left = Math.max(0, ((MONEY && MONEY.cur) || 0) - S.goalReserve), sum = 0;
+    const start = ((MONEY && MONEY.cur) || 0) - S.goalReserve;
+    const list = S.goals.map((g) => {
+      const it = goalItems(g);
+      const full = it.items.reduce((s, x) => s + x.cost, 0);
+      const cost = it.items.filter((x) => !seen.has(x.id)).reduce((s, x) => s + x.cost, 0);
+      it.items.forEach((x) => seen.add(x.id));
+      const saved = Math.min(left, cost);
+      left -= saved; sum += cost;
+      const open = Math.max(0, sum - start);
+      return Object.assign(it, { g, cost, shared: full - cost, saved, open, days: open <= 0 ? 0 : inc.perDay > 0 ? Math.ceil(open / inc.perDay) : null });
+    });
+    return { inc, list, sum };
+  }
+
+  const hasGoal = (ref) => S.goals.some((g) => g.ref === ref);
+  function toggleGoal(ref, label) {
+    if (hasGoal(ref)) S.goals = S.goals.filter((g) => g.ref !== ref);
+    else S.goals.push({ ref, label });
+    save(); render(true);
+  }
+  function goalBtn(ref, label, text) {
+    const on = hasGoal(ref);
+    return h('button', { class: 'lap-btn sm', title: on ? 'Aus den Sparzielen entfernen' : 'Als Sparziel merken: Der Reiter „Sparziele“ zeigt, wann die Credits reichen', 'aria-pressed': String(on),
+      onclick: (e) => { e.stopPropagation(); toggleGoal(ref, label); } }, (on ? '✓ ' : '+ ') + (text || 'Sparziel'));
+  }
+
+  /* ------------------------------------------------------------------ *
    * Oberfläche
    * ------------------------------------------------------------------ */
   function h(tag, attrs, ...kids) {
@@ -7147,6 +7290,14 @@ DLK 23/12 = DLK
   .lap-types{display:flex;flex-wrap:wrap;gap:2px 10px;max-height:72px;overflow:auto}
   #lap-box fieldset{border:1px solid var(--line);border-radius:6px;margin:12px 0;padding:8px 12px}
   #lap-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  .lap-goaladd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+  .lap-goal{display:flex;gap:16px;align-items:flex-start}
+  .lap-goal .main{flex:1;min-width:0}
+  .lap-goal .when{text-align:right;white-space:nowrap}
+  .lap-goal .when b{font-size:15px}
+  .lap-goal .act{display:flex;gap:4px}
+  .lap-prog{height:8px;border-radius:4px;background:var(--bg3);overflow:hidden;margin:6px 0 4px}
+  .lap-prog i{display:block;height:100%;background:var(--ok)}
   .lap-help{font-size:12px;margin:6px 0}
   .lap-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .lap-mini{width:100%;border-collapse:collapse;font-size:12px}
@@ -7180,7 +7331,7 @@ DLK 23/12 = DLK
           h('button', { class: 'lap-btn', title: 'Wachen und Fahrzeuge neu vom Spiel holen', onclick: () => reload('hard') }, 'Neu laden'),
           h('button', { class: 'lap-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
         h('div', { id: 'lap-tabs' },
-          [['plan', 'Ausbau'], ['dist', 'Verteilung'], ['rules', 'Regeln'], ['st', 'Ausnahmen'], ['settings', 'Einstellungen']].map(([k, l]) =>
+          [['plan', 'Ausbau'], ['dist', 'Verteilung'], ['goals', 'Sparziele'], ['rules', 'Regeln'], ['st', 'Ausnahmen'], ['settings', 'Einstellungen']].map(([k, l]) =>
             h('button', { 'data-tab': k, onclick: () => { tab = k; render(); } }, l))),
         h('div', { id: 'lap-bar' }),
         h('div', { id: 'lap-body' })));
@@ -7196,6 +7347,7 @@ DLK 23/12 = DLK
     if (force === undefined) force = true;
     const st = document.getElementById('lap-status');
     if (st) st.textContent = 'lädt …';
+    MONEY = null;
     loadData(force).then(() => { invalidate(); render(); });
   }
   function renderStatus() {
@@ -7221,6 +7373,7 @@ DLK 23/12 = DLK
     else if (!BUILDINGS) body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, loadError ? 'Daten konnten nicht geladen werden.' : 'Lade Wachen und Fahrzeuge …'));
     else if (tab === 'plan') renderPlan(body, bar);
     else if (tab === 'dist') renderDist(body, bar);
+    else if (tab === 'goals') renderGoals(body, bar);
     else if (tab === 'st') renderStations(body, bar);
     if (keep) body.scrollTop = top;
   }
@@ -7350,16 +7503,18 @@ DLK 23/12 = DLK
       return h('td', { class: 'r muted', title: shared.length ? 'Plätze geteilt mit: ' + shared.map(vehName).join(', ') : 'eigene reservierte Plätze' },
         lotCount(p.lotsNow, t) + ' (max. ' + lotCount(lotsAll, t) + ')' + (shared.length ? ' geteilt' : ''));
     };
+    const goal = (part, label) => goalBtn('st:' + b.id + ':' + part, label);
     const vehRows = Object.entries(p.soll.veh).map(([k, n]) => h('tr', null, h('td', null, keyName(k)), h('td', { class: 'r' }, n), h('td', { class: 'r' }, p.have[k] || 0),
       k.startsWith('v:') ? maxCell(k.slice(2)) : h('td', null, ''),
-      h('td', { class: 'r ' + (p.missVeh[k] ? 'err' : 'ok') }, p.missVeh[k] ? '−' + p.missVeh[k] : '✓')));
+      h('td', { class: 'r ' + (p.missVeh[k] ? 'err' : 'ok') }, p.missVeh[k] ? ['−' + p.missVeh[k] + ' ', goal('v:' + k, keyName(k))] : '✓')));
     Object.entries(p.surplus).forEach(([id, l]) => vehRows.push(h('tr', null, h('td', null, vehName(id)), h('td', { class: 'r muted' }, '–'), h('td', { class: 'r' }, istBy[id]),
       maxCell(id), h('td', { class: 'r info' }, '+' + l.length))));
     const extRows = Object.entries(p.soll.ext).map(([k, n]) => h('tr', null, h('td', null, extName(k, bt)), h('td', { class: 'r' }, n), h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] ? ' (+' + p.inBau[k] + ' im Bau)' : '')),
-      h('td', { class: 'r ' + (p.missExt[k] ? 'warn' : 'ok') }, p.missExt[k] ? '−' + p.missExt[k] : '✓')));
+      h('td', { class: 'r ' + (p.missExt[k] ? 'warn' : 'ok') }, p.missExt[k] ? ['−' + p.missExt[k] + ' ', goal('e:' + k, extName(k, bt))] : '✓')));
     Object.entries(p.autoExt).filter(([k]) => !p.soll.ext[k]).forEach(([k, n]) => extRows.push(h('tr', null, h('td', null, extName(k, bt), h('span', { class: 'muted' }, ' (für Stellplätze)')),
-      h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] || 0) + n), h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] ? ' (+' + p.inBau[k] + ' im Bau)' : '')), h('td', { class: 'r warn' }, '−' + n))));
+      h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] || 0) + n), h('td', { class: 'r' }, (p.built[k] || 0) + (p.inBau[k] ? ' (+' + p.inBau[k] + ' im Bau)' : '')), h('td', { class: 'r warn' }, '−' + n + ' ', goal('e:' + k, extName(k, bt))))));
     return h('div', null,
+      p.cost ? h('div', { style: { marginBottom: '8px' } }, goalBtn('st:' + b.id + ':all', 'Alles Fehlende', 'Alles Fehlende als Sparziel (' + fmtCr(p.cost) + ')')) : null,
       h('div', { class: 'lap-grid2' },
         h('div', null,
           h('b', null, 'Fahrzeuge'),
@@ -7369,13 +7524,109 @@ DLK 23/12 = DLK
           h('b', null, 'Erweiterungen und Ausbau'),
           h('table', { class: 'lap-mini' }, h('tr', null, h('th', null, ''), h('th', { class: 'r' }, 'Soll'), h('th', { class: 'r' }, 'Ist'), h('th', { class: 'r' }, '')), extRows,
             p.park != null ? h('tr', null, h('td', null, 'Ausbaustufe'), h('td', { class: 'r' }, p.missLevel != null ? p.missLevel : (p.soll.level ?? '–')), h('td', { class: 'r' }, p.level),
-              h('td', { class: 'r ' + (p.missLevel != null ? 'warn' : 'ok') }, p.missLevel != null ? fmtCr(p.costLevel) : '✓')) : null,
+              h('td', { class: 'r ' + (p.missLevel != null ? 'warn' : 'ok') }, p.missLevel != null ? [fmtCr(p.costLevel) + ' ', goal('lvl', 'Ausbaustufe')] : '✓')) : null,
                         p.capNow != null ? h('tr', null, h('td', null, 'Stellplätze heute / höchstens'), h('td', { class: 'r' }, ''), h('td', { class: 'r' }, p.nVeh + ' Fz / ' + p.capNow), h('td', { class: 'r muted' }, 'max. ' + p.capMax)) : null,
             p.park != null ? h('tr', null, h('td', { class: 'muted' }, 'Stellplätze (ca.) nach Ausbau'), h('td', { class: 'r muted' }, p.parkNeed), h('td', { class: 'r muted' }, p.park), h('td', null, '')) : null),
           h('div', { style: { marginTop: '6px' } }, h('a', { href: '/buildings/' + b.id, target: '_blank', rel: 'noopener' }, '→ Wache öffnen (Ausbau und Erweiterungen)')))),
       h('div', { class: 'lap-help muted' }, 'Regeln: ', p.soll.mode === 'own' ? 'eigenes Soll dieser Wache' : p.soll.rules.length ? p.soll.rules.map((r) => h('span', { class: 'lap-chip rule' }, r.name)) : 'keine',
         ' · Nummer: ', numbers()[b.id] ?? 'keine'),
       exceptionEditor(b));
+  }
+
+  /* ---------- Reiter: Sparziele ---------- */
+  const draft = { name: '', cost: '' };   // Eingabe für ein eigenes Ziel, übersteht Neuzeichnen
+  function whenReached(days) {
+    if (days == null) return ['–', ''];
+    if (days <= 0) return ['Jetzt möglich', ''];
+    if (days > 3650) return ['in über 10 Jahren', ''];
+    const d = new Date(addDays(todayKey(), days) + 'T12:00:00Z');
+    return [d.toLocaleDateString('de-DE', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }), days === 1 ? 'morgen' : 'in ' + fmt(days) + ' Tagen'];
+  }
+  function renderGoals(body, bar) {
+    if (!moneyLoading && (!MONEY || Date.now() - MONEY.at > 5 * 60e3)) loadMoney();
+    if (!MONEY) { body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Lade Kontostand und Einnahmen …')); return; }
+    const sel = (list, val, fn) => h('select', { onchange: (e) => { fn(e.target.value); save(); render(true); } }, list.map(([v, l]) => h('option', { value: String(v), selected: String(v) === String(val) }, l)));
+    const crInput = (val, fn) => h('input', { type: 'text', value: val ? fmt(val) : '', placeholder: '0', style: { width: '110px' }, onchange: (e) => { const v = e.target.value.trim() ? parseCr(e.target.value) : 0; if (v != null) { fn(v); save(); } render(true); } });
+    bar.append(
+      h('label', { title: 'Einnahmen: alles, was reinkommt, ohne Rückerstattungen. Übrig: Einnahmen minus alle Ausgaben, also dein bisheriges Spartempo.' }, 'Rechnen mit ',
+        sel([['plus', 'Einnahmen (nichts anderes kaufen)'], ['net', 'was nach Ausgaben übrig blieb'], ['own', 'eigenem Wert']], S.goalMode, (v) => { S.goalMode = v; })),
+      S.goalMode === 'own' ? h('label', null, crInput(S.goalRate, (v) => { S.goalRate = v; }), 'Cr pro Tag')
+        : h('label', null, 'Schnitt aus ', sel([[7, '7 Tagen'], [30, '30 Tagen'], [90, '90 Tagen']], S.goalDays, (v) => { S.goalDays = Number(v); })),
+      h('label', { title: 'So viel soll immer auf dem Konto bleiben' }, 'Reserve ', crInput(S.goalReserve, (v) => { S.goalReserve = v; }), 'Cr'));
+
+    const f = forecast(), inc = f.inc;
+    body.append(h('p', { style: { marginTop: '10px' } },
+      'Kontostand: ', h('b', null, MONEY.cur == null ? 'nicht lesbar' : fmtCr(MONEY.cur)),
+      MONEY.curAt ? h('span', { class: 'muted' }, ' (Stand ' + new Date(MONEY.curAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + ')') : null,
+      ' · ', S.goalMode === 'net' ? 'Übrig pro Tag: ' : 'Einnahmen pro Tag: ', h('b', null, S.goalMode === 'own' || inc.n ? fmtCr(inc.perDay) : 'unbekannt'),
+      S.goalMode !== 'own' && inc.n ? h('span', { class: 'muted' }, ' (Schnitt aus ' + (inc.n === 1 ? '1 erfassten Tag' : inc.n + ' erfassten Tagen') + ')') : null));
+    if (S.goalMode !== 'own' && !inc.n) body.append(h('p', { class: 'warn' }, 'Es gibt noch keine abgeschlossenen Tage aus der Statistik. Schalte das Modul „Statistik“ ein und lass das Spiel kurz offen, oder rechne mit einem eigenen Wert.'));
+    else if (inc.perDay <= 0) body.append(h('p', { class: 'warn' }, S.goalMode === 'own' ? 'Trage oben ein, wie viele Credits du pro Tag sparen willst.' : 'In diesem Zeitraum hast du so viel ausgegeben wie eingenommen. Ein Termin lässt sich damit nicht berechnen. Stelle oben auf „Einnahmen“ um.'));
+
+    // Ziel hinzufügen
+    const stations = Object.values(plan()).filter((p) => p.cost > 0 && !hasGoal('st:' + p.b.id + ':all')).sort((a, c) => String(a.b.caption).localeCompare(String(c.b.caption), 'de'));
+    const byVeh = {};
+    Object.values(plan()).forEach((p) => { for (const [k, n] of Object.entries(p.missVeh)) byVeh[k] = (byVeh[k] || 0) + n; });
+    const vehs = Object.entries(byVeh).filter(([k]) => !hasGoal('veh:' + k)).sort((a, c) => keyName(a[0]).localeCompare(keyName(c[0]), 'de'));
+    const add = (ref, label) => { if (ref && !hasGoal(ref)) toggleGoal(ref, label); };
+    const msg = h('span', { class: 'err' });
+    const name = h('input', { type: 'text', value: draft.name, placeholder: 'z. B. 2x HLF 20 oder Neue Feuerwache', 'aria-label': 'Eigenes Ziel', style: { width: '260px' } });
+    const cost = h('input', { type: 'text', value: draft.cost, placeholder: 'Credits', 'aria-label': 'Kosten des eigenen Ziels', style: { width: '110px' } });
+    // Preis erkannter Fahrzeuge vorschlagen, z. B. „2x HLF 20“
+    const guess = () => {
+      const p = parseItems(name.value, PLAN_TYPES);
+      if (p.bad.length || Object.keys(p.ext).length || p.level != null) return null;
+      const sum = Object.entries(p.veh).reduce((s, [k, n]) => s + Math.max(0, n) * keyPrice(k), 0);
+      return sum || null;
+    };
+    const hint = () => { const g = guess(); cost.placeholder = g ? fmt(g) : 'Credits'; };
+    hint();
+    name.addEventListener('input', () => { draft.name = name.value; hint(); });
+    cost.addEventListener('input', () => { draft.cost = cost.value; });
+    const addOwn = () => {
+      const c = cost.value.trim() ? parseCr(cost.value) : guess();
+      if (!name.value.trim()) { msg.textContent = 'Bitte einen Namen eingeben.'; return; }
+      if (!c) { msg.textContent = 'Bitte die Kosten eingeben, z. B. 1.500.000 oder 1,5 Mio.'; return; }
+      S.goals.push({ ref: 'own:' + newRuleId(), label: name.value.trim(), name: name.value.trim(), cost: c });
+      draft.name = draft.cost = '';
+      save(); render(true);
+    };
+    [name, cost].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') addOwn(); }));
+    body.append(h('fieldset', null, h('legend', null, 'Sparziel hinzufügen'),
+      h('div', { class: 'lap-goaladd' },
+        h('select', { 'aria-label': 'Alles Fehlende einer Wache', style: { maxWidth: '340px' }, onchange: (e) => add('st:' + e.target.value + ':all', 'Alles Fehlende') },
+          h('option', { value: '' }, stations.length ? 'Alles Fehlende einer Wache …' : 'Keine Wache mit Lücken'),
+          stations.map((p) => h('option', { value: String(p.b.id) }, p.b.caption + ' · ' + fmtCr(p.cost)))),
+        h('select', { 'aria-label': 'Alle fehlenden Fahrzeuge eines Typs', style: { maxWidth: '300px' }, onchange: (e) => add('veh:' + e.target.value, 'Alle fehlenden ' + keyName(e.target.value)) },
+          h('option', { value: '' }, vehs.length ? 'Alle fehlenden Fahrzeuge eines Typs …' : 'Keine fehlenden Fahrzeuge'),
+          vehs.map(([k, n]) => h('option', { value: k }, keyName(k) + ' (' + n + '×) · ' + fmtCr(n * keyPrice(k)))))),
+      h('div', { class: 'lap-goaladd' }, name, cost, h('button', { class: 'lap-btn', onclick: addOwn }, 'Eigenes Ziel hinzufügen'), msg),
+      h('div', { class: 'lap-help muted' }, 'Einzelne Fahrzeuge, Erweiterungen oder Ausbaustufen einer Wache: im Reiter „Ausbau“ die Wache aufklappen und „+ Sparziel“ drücken.')));
+
+    if (!f.list.length) { body.append(h('p', { class: 'muted' }, 'Noch keine Sparziele.')); return; }
+    const move = (i, d) => { const [g] = S.goals.splice(i, 1); S.goals.splice(i + d, 0, g); save(); render(true); };
+    f.list.forEach((x, i) => {
+      const done = !x.items.length;
+      const pct = x.cost ? Math.floor(x.saved / x.cost * 100) : 100;
+      const [date, rel] = whenReached(MONEY.cur == null ? null : x.days);
+      const shown = x.items.slice(0, 12);
+      body.append(h('div', { class: 'lap-card lap-goal' + (done ? ' off' : '') },
+        h('div', { class: 'main' },
+          h('div', null, h('b', null, (i + 1) + '. ' + x.title), x.b ? [' · ', link(x.b)] : null),
+          done ? h('div', { class: x.gone ? 'warn' : 'ok' }, x.gone ? 'Diese Wache gibt es im Planer nicht mehr.' : '✓ Erledigt: Laut Planer fehlt hier nichts mehr.')
+            : [
+              h('div', { class: 'lap-prog', role: 'progressbar', 'aria-label': 'Gespart', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct }, h('i', { style: { width: pct + '%' } })),
+              h('div', { class: 'muted' }, x.cost ? fmt(x.saved) + ' von ' + fmtCr(x.cost) + ' (' + pct + ' %)' : 'Komplett in den Zielen darüber enthalten',
+                x.shared && x.cost ? ' · weitere ' + fmtCr(x.shared) + ' stecken schon in Zielen darüber' : ''),
+              x.b && x.items.length > 1 ? h('div', null, shown.map((t) => h('span', { class: 'lap-chip' }, t.text)), x.items.length > shown.length ? h('span', { class: 'muted' }, '+' + (x.items.length - shown.length) + ' weitere') : null) : null,
+            ]),
+        done ? null : h('div', { class: 'when' }, h('b', { class: x.days === 0 && MONEY.cur != null ? 'ok' : '' }, date), h('div', { class: 'muted' }, rel)),
+        h('div', { class: 'act' },
+          h('button', { class: 'lap-btn sm', disabled: i === 0, title: 'Früher kaufen', 'aria-label': 'Früher kaufen', onclick: () => move(i, -1) }, '↑'),
+          h('button', { class: 'lap-btn sm', disabled: i === f.list.length - 1, title: 'Später kaufen', 'aria-label': 'Später kaufen', onclick: () => move(i, 1) }, '↓'),
+          h('button', { class: 'lap-btn sm danger', title: 'Sparziel entfernen', 'aria-label': 'Sparziel entfernen', onclick: () => toggleGoal(x.g.ref) }, '×'))));
+    });
+    body.append(h('p', { class: 'muted lap-help' }, 'Zusammen ' + fmtCr(f.sum) + '. Die Ziele werden von oben nach unten gekauft, spätere Ziele warten auf die früheren. Der Termin ist eine Schätzung aus deinem Tagesschnitt. Gekaufte Teile fallen nach „Neu laden“ von selbst aus dem Ziel.'));
   }
 
   /* ---------- Ausnahmen je Wache ---------- */
