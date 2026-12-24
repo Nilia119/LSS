@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612240830
+// @version      1.0.0.202612240837
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T08:30:30.626Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T08:37:54.353Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612240830';
+  const VERSION = '1.0.0.202612240837';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -7696,11 +7696,11 @@ DLK 23/12 = DLK
     trainReady: () => S.numFrom !== 'order' || !!BUILDINGS, load: () => loadData() };
 })();
     } }),
-    /* ===== Modul: Statistik 0.2.0 (lss-statistik/LSS-Statistik.user.js) ===== */
-    Object.assign({"id":"statistik","name":"Statistik","version":"0.2.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
+    /* ===== Modul: Statistik 0.2.1 (lss-statistik/LSS-Statistik.user.js) ===== */
+    Object.assign({"id":"statistik","name":"Statistik","version":"0.2.1","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -8040,7 +8040,7 @@ DLK 23/12 = DLK
     ['event', 'Verbands-Events', /Verbands-Event/],
     ['cancelled', 'Abgebrochene Einsätze', / - abgebrochen$/i],
     ['false', 'Fehlalarme', /Fehlalarm/i],
-    ['mission', 'Eigene Einsätze', (d) => missionNames.has(baseName(d))],
+    ['mission', 'Eigene Einsätze', (d) => { const b = baseName(d); return b === TRANSFER || missionNames.has(b); }],
     ['patients', 'Patienten', /^Patient(en)?\b|Patienten? Behandlung/i],
     ['patientsAlliance', 'Krankenhaus: Verbandseinlieferung', /^Krankenhaus - Verband/],
     ['prisonersAlliance', 'Polizei: Verbandseinlieferung', /^Polizei - Verband/],
@@ -8056,7 +8056,12 @@ DLK 23/12 = DLK
   ];
   const CAT_NAME = Object.fromEntries(CATS.map((c) => [c[0], c[1]]).concat([['other', 'Sonstiges']]));
   const MISSION_CATS = ['mission', 'alliance', 'false'];
-  function baseName(d) { return norm(d.replace(/^\[Verband\]\s*/, '').replace(/ - (Fehlalarm|abgebrochen)$/i, '').replace(/ \(Brandmeldeanlage\)$/, '')); }
+  // Das Spiel bucht Intensivverlegungen je Fahrzeug: „Intensivverlegung (Fahrzeugname)“. Hier zählen alle als ein Einsatztyp.
+  const TRANSFER = 'Intensivverlegung';
+  function baseName(d) {
+    const b = norm(d.replace(/^\[Verband\]\s*/, '').replace(/ - (Fehlalarm|abgebrochen)$/i, '').replace(/ \(Brandmeldeanlage\)$/, ''));
+    return b.startsWith(TRANSFER + ' (') ? TRANSFER : b;
+  }
   let catCache = new Map();
   function catOf(d) {
     let c = catCache.get(d);
