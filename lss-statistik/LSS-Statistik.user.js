@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statistik
 // @namespace    lss-statistik
-// @version      0.4.0
+// @version      0.5.0
 // @description  Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.4.0';
+  const VERSION = '0.5.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -867,13 +867,19 @@
       h('div', null, h('h4', null, 'Wofür du Credits ausgegeben hast'), exp.length ? hbars(exp, 'var(--c2)') : h('p', { class: 'muted' }, 'Keine Ausgaben in diesem Zeitraum.'))));
   }
 
+  // Anteil an allen Einnahmen im Zeitraum, Ausgaben sind nicht abgezogen
+  function shareTile(v, part, sub) {
+    const plus = addSums(v.days.map(sumDay)).plus, of = (x) => (plus ? pct(x / plus) : '–');
+    return tile('Anteil am Gesamtverdienst', of(part), sub ? sub(of) : 'von ' + short(plus) + ' Einnahmen', cr(part) + ' von ' + cr(plus) + ' Einnahmen');
+  }
+
   function renderMissions(body, v) {
     const all = byMission(byDesc(v.days));
     const sum = all.reduce((a, r) => a + r.total, 0);
     all.forEach((r) => { r.share = sum ? r.total / sum : 0; });
     const own = all.reduce((a, r) => a + r.own, 0), al = all.reduce((a, r) => a + r.alliance, 0), fa = all.reduce((a, r) => a + r.fa, 0);
     body.append(h('div', { class: 'lst-tiles' },
-      tile('Einsätze', num(own + al + fa), all.length + ' verschiedene Typen'), tile('Eigene', num(own)), tile('Verband', num(al)), tile('Fehlalarme', num(fa)), tile('Credits aus Einsätzen', short(sum), null, cr(sum))));
+      tile('Einsätze', num(own + al + fa), all.length + ' verschiedene Typen'), tile('Eigene', num(own)), tile('Verband', num(al)), tile('Fehlalarme', num(fa)), tile('Credits aus Einsätzen', short(sum), null, cr(sum)), shareTile(v, sum)));
     const chart = h('div'), tbl = h('div');
     const drawChart = () => {
       chart.innerHTML = '';
@@ -952,7 +958,8 @@
       tile('Davon mit Transport', num(add(moved, 'n')), n ? pct(add(moved, 'n') / n) + ' der Patienten' : null),
       tile('Credits aus Patienten', short(total), n ? 'Ø ' + num(total / n) + ' pro Patient' : null, cr(total)),
       tile('Verbandseinlieferungen', num(add(guests, 'n')), cr(add(guests, 'total'))),
-      ['Krankentransport', TRANSFER].map((k) => { const t = trips.filter((o) => o.key.startsWith(k)); return tile(k === TRANSFER ? 'Intensivverlegungen' : 'Krankentransporte', num(add(t, 'n')), cr(add(t, 'total'))); })));
+tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === 'Krankentransport'), 'n')) + ' Kranken-, ' + num(add(trips.filter((o) => o.key !== 'Krankentransport'), 'n')) + ' Intensiv-', cr(add(trips, 'total'))),
+      shareTile(v, total, (of) => 'mit Transporten ' + of(total + add(trips, 'total')))));
     const chart = h('div'), tables = h('div');
     const drawChart = () => {
       chart.innerHTML = '';
