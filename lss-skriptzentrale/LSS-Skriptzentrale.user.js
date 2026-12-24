@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612241548
+// @version      1.0.0.202612241549
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T15:48:26.940Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T15:49:38.027Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612241548';
+  const VERSION = '1.0.0.202612241549';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -5226,11 +5226,11 @@ DLK 23/12 = DLK
   if (mB || mS) LOG('v' + VERSION + ' aktiv');
 })();
     } }),
-    /* ===== Modul: Personal-Übersicht 0.14.1 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
-    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.14.1","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
+    /* ===== Modul: Personal-Übersicht 0.14.2 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
+    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.14.2","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.14.1';
+  const VERSION = '0.14.2';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -6179,12 +6179,20 @@ DLK 23/12 = DLK
       groups.length ? h('table', { class: 'lpu-sug' }, h('tbody', null, groups.map((g) => {
         const mine = SCH.own.filter((sc) => sc.type === KIND_TYPE[g.kind]);
         const free = mine.filter((sc) => freeOf(sc) > 0).sort((a, b) => freeOf(b) - freeOf(a));
+        const rooms = mine.reduce((n, sc) => n + sc.rooms, 0);
         const soon = mine.map(nextFree).filter((t) => t > now).sort((a, b) => a - b)[0];
         const line = (x, i) => {
             const going = run.filter((c) => c.training === x.tr);
             return h('div', null, i ? h('span', { class: 'muted' }, (i + 1) + '. ') : h('b', null, '→ '), i ? x.tr : h('b', null, x.tr), ' – ' + x.missing + (x.missing === 1 ? ' fehlt' : ' fehlen'),
               x.days ? h('span', { class: 'muted' }, ', ' + x.days + ' Tag' + (x.days > 1 ? 'e' : '')) : null,
-              going.length ? h('span', { class: 'muted' }, ' · läuft schon ' + going.length + '×, bis ' + fmtEnd(going[going.length - 1].end)) : null);
+              going.length ? h('span', { class: 'muted' }, ' · läuft schon ' + going.length + '×, bis ' + fmtEnd(going[going.length - 1].end)) : null,
+              x.days ? (() => {
+                // Zeitbedarf: Personen ÷ Plätze je Lehrgang = Lehrgänge, die laufen nacheinander (1 Raum) oder parallel (alle eigenen Räume)
+                const courses = Math.ceil(x.missing / SEATS), one = courses * x.days, par = rooms ? Math.ceil(courses / rooms) * x.days : null;
+                const tage = (n) => n + (n === 1 ? ' Tag' : ' Tage');
+                return h('div', { class: 'muted', style: { marginLeft: '14px' } }, courses + (courses === 1 ? ' Lehrgang' : ' Lehrgänge') + ' × ' + tage(x.days) + ' = ' + tage(one) + ' mit 1 Klassenraum'
+                  + (par != null && rooms > 1 && courses > 1 ? ', ' + tage(par) + ' mit deinen ' + rooms + ' Klassenräumen' : ''));
+              })() : null);
         };
         const rest = g.items.slice(3);
         return h('tr', null,
@@ -6197,7 +6205,7 @@ DLK 23/12 = DLK
             : free.length ? [h('span', { class: 'ok' }, free.reduce((n, sc) => n + freeOf(sc), 0) + ' Raum/Räume frei: '), free.slice(0, 3).map((sc, k) => [k ? ', ' : '', link('/buildings/' + sc.id, sc.caption), ' (' + freeOf(sc) + ')'])]
               : h('span', { class: 'warn' }, 'alles belegt' + (soon ? ', nächster Raum frei ' + fmtEnd(soon) + ' (in ' + fmtLeft(soon - now) + ')' : ''))));
       }))) : h('p', { class: 'muted' }, staffBuildings().some((b) => DATA[b.id]) ? 'Keine Lücken gefunden. Alles ausgebildet!' : 'Lade zuerst die Wachen im Reiter „Wachen“.'),
-      h('p', { class: 'muted' }, 'Alle Ausbildungen mit Lücken je Schulart, wie im Reiter „Vorschläge“ (meiste fehlende Personen zuerst); ab der vierten zum Aufklappen. Personen, die gerade im Lehrgang sind, zählen erst nach dem Ende.')));
+      h('p', { class: 'muted' }, 'Alle Ausbildungen mit Lücken je Schulart, wie im Reiter „Vorschläge“ (meiste fehlende Personen zuerst); ab der vierten zum Aufklappen. Personen, die gerade im Lehrgang sind, zählen erst nach dem Ende. Zeitbedarf: je Lehrgang ' + SEATS + ' Plätze; mit allen Klassenräumen laufen die Lehrgänge gleichzeitig, wenn sonst nichts die Räume belegt.')));
 
     // 2. Schulen und freie Räume
     const own = SCH.own.slice().sort((a, b) => a.type - b.type || freeOf(b) - freeOf(a) || String(a.caption).localeCompare(String(b.caption), 'de'));
