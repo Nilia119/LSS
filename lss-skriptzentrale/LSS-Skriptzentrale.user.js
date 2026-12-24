@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612240845
+// @version      1.0.0.202612240858
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T08:45:56.461Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T08:58:36.201Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612240845';
+  const VERSION = '1.0.0.202612240858';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -4550,11 +4550,11 @@ DLK 23/12 = DLK
   }
 })();
     } }),
-    /* ===== Modul: Verbandsschul-Lehrgänge 0.2.1 (lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js) ===== */
-    Object.assign({"id":"verbandsschul-lehrgaenge","name":"Verbandsschul-Lehrgänge","version":"0.2.1","description":"Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.","storeKeys":["lssVerbandsLehrgaenge.v1"],"themeKey":"lssVerbandsLehrgaenge.v1","launchIds":[],"hook":"__lssVerbandsLehrgaenge","menuVisible":false,"source":"lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js"}, { run: function () {
+    /* ===== Modul: Verbandsschul-Lehrgänge 0.3.0 (lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js) ===== */
+    Object.assign({"id":"verbandsschul-lehrgaenge","name":"Verbandsschul-Lehrgänge","version":"0.3.0","description":"Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.","storeKeys":["lssVerbandsLehrgaenge.v1"],"themeKey":"lssVerbandsLehrgaenge.v1","launchIds":[],"hook":"__lssVerbandsLehrgaenge","menuVisible":false,"source":"lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.2.1';
+  const VERSION = '0.3.0';
 
   /*
    * Ablauf im Spiel (Stand Dezember 2026):
@@ -4583,12 +4583,18 @@ DLK 23/12 = DLK
   const PICK_LS = 'lssVerbandsLehrgaenge.auswahl';     // an der Verbandsschule angehakte Leute (localStorage)
   const PICK_MAX_AGE = 30 * 60 * 1000;
   const getPick = () => { try { const v = JSON.parse(localStorage.getItem(PICK_LS)); return v && Date.now() - v.at < PICK_MAX_AGE ? v : null; } catch (e) { return null; } };
+  // Schrittweise: Plan für die noch offenen Leute (localStorage, übersteht Tabs und Neuladen)
+  const PLAN_LS = 'lssVerbandsLehrgaenge.plan';
+  const PLAN_MAX_AGE = 30 * 60 * 1000;
+  const getPlan = () => { try { const v = JSON.parse(localStorage.getItem(PLAN_LS)); return v && Date.now() - v.at < PLAN_MAX_AGE ? v : null; } catch (e) { return null; } };
+  const setPlan = (v) => { if (v == null) localStorage.removeItem(PLAN_LS); else localStorage.setItem(PLAN_LS, JSON.stringify(v)); };
   const setPick = (v) => { if (v == null) localStorage.removeItem(PICK_LS); else localStorage.setItem(PICK_LS, JSON.stringify(v)); };
   const DEFAULTS = {
     theme: 'dark',
     autoJump: true,      // nach dem Start an einer Verbandsschule direkt zur Personal-Auswahl
     autoNext: true,      // nach „Ausbilden“ den nächsten Lehrgang mit den restlichen Leuten öffnen
     sameStartOnly: true, // nur Lehrgänge vorauswählen, die zusammen mit diesem gestartet wurden
+    oneByOne: true,      // Lehrgänge einzeln nacheinander öffnen und sofort füllen (Verband kann kaum dazwischen)
   };
   function loadSettings() {
     let s = null;
@@ -4685,6 +4691,7 @@ DLK 23/12 = DLK
     theme.value = S.theme;
     theme.addEventListener('change', () => { S.theme = theme.value; saveSettings(); document.querySelectorAll('.lvl-box').forEach((b) => { b.className = themeClass(); }); });
     return el('div', { class: 'lvl-head lvl-settings' }, [
+      chk('oneByOne', 'Lehrgänge einzeln nacheinander öffnen', 'Jeder Lehrgang wird erst geöffnet, wenn der vorige gefüllt ist: „Ausbilden“ an der Schule startet einen Raum, „Ausbilden“ im Lehrgang füllt ihn, dann geht es zurück zur Schule für den nächsten'),
       chk('autoJump', 'Nach dem Start direkt zur Personal-Auswahl', 'Nach „Ausbilden“ an einer Verbandsschule wird der erste neue Lehrgang geöffnet'),
       chk('autoNext', 'Danach nächsten Lehrgang öffnen', 'Nach „Ausbilden“ den nächsten Lehrgang öffnen und die restlichen Leute dort anhaken'),
       chk('sameStartOnly', 'Nur zusammen gestartete Lehrgänge vorauswählen', 'Sonst werden alle offenen Verbandslehrgänge mit derselben Ausbildung vorausgewählt'),
@@ -4711,32 +4718,55 @@ DLK 23/12 = DLK
       setSession(PENDING_SS, null);
       if (Date.now() - pending.at < 3 * 60 * 1000 && !document.querySelector('.alert-danger')) { jumpToNewCourse(pending, form); return; }
     }
-    if (!form || !form.querySelector('#education_select')) return;
+    let plan = getPlan();
+    if (plan && (plan.school !== schoolId || plan.phase !== 'next' || !plan.people.length)) plan = null;
+    if (!form || !form.querySelector('#education_select')) {
+      if (plan) {
+        banner(document.querySelector('h1'), [el('span', { class: 'lvl-title', text: 'Verbandsschul-Lehrgänge: ' }), el('span', { class: 'warn', text: 'Hier ist kein Raum mehr frei. ' + plan.people.length + ' Leute aus deiner Auswahl sind noch nicht zugewiesen.' })]);
+        setPlan(null);
+      }
+      return;
+    }
 
     const rooms = form.querySelector('#building_rooms_use');
     const anchor = rooms ? (rooms.labels && rooms.labels[0]) || rooms : Array.from(form.querySelectorAll('h3')).find((h) => /Lehrgang ausw/i.test(h.textContent));
     banner(anchor, [
       el('div', { class: 'lvl-head' }, [el('span', { class: 'lvl-title', text: 'Verbandsschul-Lehrgänge' }), el('span', { class: 'lvl-ver', text: 'v' + VERSION })]),
-      el('div', { class: 'lvl-status', text: S.autoJump
-        ? 'Personal unten wie bei eigenen Schulen anhaken. Nach „Ausbilden“ öffnet sich der erste neue Lehrgang mit deiner Auswahl; jeden Lehrgang schickst du dort mit „Ausbilden“ ab.'
-        : 'Unter Verband → Lehrgänge kannst du in einem der neuen Lehrgänge Personal für alle gleichen Lehrgänge auf einmal anhaken.' }),
+      el('div', { class: 'lvl-status' + (plan ? ' ok' : ''), text: plan
+        ? 'Lehrgang ' + (plan.step + 1) + ' von ' + plan.total + ': noch ' + plan.people.length + ' Leute. „Ausbilden“ öffnet den nächsten Lehrgang, danach füllst du ihn dort mit „Ausbilden“.'
+        : !S.autoJump ? 'Unter Verband → Lehrgänge kannst du in einem der neuen Lehrgänge Personal für alle gleichen Lehrgänge auf einmal anhaken.'
+          : S.oneByOne ? 'Personal unten wie bei eigenen Schulen anhaken (auch mehr als 10). „Ausbilden“ öffnet einen Lehrgang, dort füllst du ihn mit „Ausbilden“; danach kommst du für den nächsten hierher zurück.'
+            : 'Personal unten wie bei eigenen Schulen anhaken. Nach „Ausbilden“ öffnet sich der erste neue Lehrgang mit deiner Auswahl; jeden Lehrgang schickst du dort mit „Ausbilden“ ab.' }),
       settingsRow(),
     ]);
-    const preview = S.autoJump ? buildPreview(schoolId, form, rooms) : null;
+    const preview = S.autoJump ? buildPreview(schoolId, form, rooms, plan) : null;
 
-    const remember = () => {
+    const remember = (e) => {
       const sel = form.querySelector('#education_select');
       const v = sel ? String(sel.value || '') : '';
       if (!v.includes(':') || !S.autoJump) return;
+      if (preview && !preview.ready()) {
+        // noch nicht alle Leute wieder angehakt: diesen Klick nicht abschicken
+        if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
+        preview.say('Moment, deine Auswahl wird noch geladen. Gleich noch einmal auf „Ausbilden“ klicken.', 'warn');
+        return;
+      }
       const people = preview ? preview.people() : [];
-      const pend = { school: schoolId, key: v.split(':')[0], rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now(), people };
+      const step = S.oneByOne && people.length > 0;
+      if (step && rooms) rooms.value = '1'; // schrittweise: immer nur einen Raum öffnen
+      const pend = { school: schoolId, key: v.split(':')[0], edu: v, rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now(), people };
       setSession(PENDING_SS, pend);
-      if (people.length) setPick(pend);
-      LOG('Start gemerkt:', pend.key, pend.rooms + ' Räume,', people.length + ' Leute');
+      if (step) {
+        const before = plan ? plan.step : 0;
+        setPlan({ school: schoolId, key: pend.key, edu: v, people, phase: 'started', at: Date.now(), step: before, total: before + Math.ceil(people.length / 10) });
+      } else if (people.length) setPick(pend);
+      LOG('Start gemerkt:', pend.key, pend.rooms + ' Räume,', people.length + ' Leute' + (step ? ' (schrittweise)' : ''));
     };
     // auch beim Klick auf „Ausbilden“, falls das Spiel das Formular ohne submit-Ereignis abschickt
-    form.addEventListener('submit', remember);
-    form.querySelectorAll('input[type=submit], button[type=submit]').forEach((b) => b.addEventListener('click', remember));
+    let lastRemember = 0;
+    const once = (e) => { if (Date.now() - lastRemember < 300 && !(preview && !preview.ready())) return; lastRemember = Date.now(); remember(e); };
+    form.addEventListener('submit', once, true);
+    form.querySelectorAll('input[type=submit], button[type=submit]').forEach((b) => b.addEventListener('click', once, true));
   }
 
   /* ---------- Vorschau: Wachen und Personal schon an der Verbandsschule ---------- */
@@ -4744,16 +4774,20 @@ DLK 23/12 = DLK
   const WACHEN_FUER_SCHULE = { 1: [0, 18], 3: [2, 20, 5, 12, 15, 21, 25], 8: [6, 19, 11, 13, 17, 24, 29], 10: [9], 27: [26, 28, 15] };
   const KOMPLEXE = [22, 23];
 
-  function buildPreview(schoolId, form, rooms) {
+  function buildPreview(schoolId, form, rooms, plan) {
     const eduSel = form.querySelector('#education_select');
     const freeEl = document.getElementById('schooling_free');
     const eduKey = () => { const v = String((eduSel && eduSel.value) || ''); return v.includes(':') ? v.split(':')[0] : null; };
-    const capacity = () => 10 * (rooms ? parseInt(rooms.value, 10) || 1 : 1);
+    const maxRooms = rooms ? Math.max(1, ...Array.from(rooms.options).map((o) => parseInt(o.value, 10) || 1)) : 1;
+    // schrittweise dürfen so viele Leute angehakt werden, wie Räume frei sind; sonst so viele, wie gerade gestartet werden
+    const capacity = () => 10 * (S.oneByOne ? Math.max(maxRooms, plan ? Math.ceil(plan.people.length / 10) : 1) : (rooms ? parseInt(rooms.value, 10) || 1 : 1));
+    let ready = !plan;
+    const sayEl = el('div', { class: 'lvl-status' });
     // Die Auswahl liegt bewusst außerhalb des Formulars: das Spiel bekommt beim Starten nur Räume und Lehrgang
     const wrap = el('div', { id: 'lvl-preview' });
     const acc = el('div', { id: 'accordion' });
     const search = el('input', { type: 'search', class: 'form-control', placeholder: 'Wache suchen …', style: 'max-width:320px;margin-bottom:8px' });
-    wrap.append(el('h3', { text: 'Personal auswählen' }), search, acc);
+    wrap.append(el('h3', { text: 'Personal auswählen' }), sayEl, search, acc);
     form.after(wrap);
 
     const all = () => Array.from(acc.querySelectorAll('input.schooling_checkbox'));
@@ -4761,7 +4795,7 @@ DLK 23/12 = DLK
     function sync() {
       if (freeEl) { const want = String(capacity() - checked().length); if (freeEl.textContent.trim() !== want) freeEl.textContent = want; }
       const k = eduKey();
-      if (k && checked().length) setPick({ school: schoolId, key: k, rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now(), people: checked().map((c) => ({ id: c.value, b: c.getAttribute('building_id') })) });
+      if (k && checked().length && !S.oneByOne) setPick({ school: schoolId, key: k, rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now(), people: checked().map((c) => ({ id: c.value, b: c.getAttribute('building_id') })) });
     }
     function disableTrained() {
       const k = eduKey();
@@ -4804,11 +4838,11 @@ DLK 23/12 = DLK
       }
     }, true);
 
-    async function toggle(head) {
+    async function toggle(head, forceOpen) {
       const b = head.getAttribute('building_id');
       const body = acc.querySelector('.panel-body[building_id="' + b + '"]');
       if (!body) return;
-      const show = body.classList.contains('hidden');
+      const show = forceOpen || body.classList.contains('hidden');
       body.classList.toggle('hidden', !show);
       if (!show || body.dataset.loaded) return;
       body.dataset.loaded = '1';
@@ -4863,13 +4897,41 @@ DLK 23/12 = DLK
           document.head.append(st);
         }
         sync();
+        if (plan) await recheck(plan);
       } catch (e) {
         acc.innerHTML = '';
         acc.append(el('p', { class: 'err', text: 'Wachen konnten nicht geladen werden: ' + e.message }));
+        ready = true;
       }
     })();
 
-    return { people: () => checked().map((c) => ({ id: c.value, b: c.getAttribute('building_id') })) };
+    // schrittweise: Lehrgang und restliche Leute aus dem vorigen Schritt wieder einstellen
+    async function recheck(pl) {
+      if (eduSel && pl.edu && Array.from(eduSel.options).some((o) => o.value === pl.edu)) {
+        eduSel.value = pl.edu;
+        eduSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (rooms) rooms.value = '1';
+      const byB = {};
+      pl.people.forEach((x) => { (byB[x.b] = byB[x.b] || []).push(String(x.id)); });
+      let ok = 0, gone = 0;
+      for (const [b, ids] of Object.entries(byB)) {
+        const head = acc.querySelector('.personal-select-heading[building_id="' + b + '"]');
+        if (!head) { gone += ids.length; continue; }
+        await toggle(head, true);
+        const body = acc.querySelector('.panel-body[building_id="' + b + '"]');
+        ids.forEach((id) => {
+          const c = body && body.querySelector('input.schooling_checkbox[value="' + id + '"]');
+          if (c && !c.disabled) { c.checked = true; ok++; } else gone++;
+        });
+      }
+      disableTrained();
+      ready = true;
+      say(ok + ' Leute wieder angehakt' + (gone ? ', ' + gone + ' nicht mehr verfügbar' : '') + '. „Ausbilden“ öffnet den nächsten Lehrgang.', gone ? 'warn' : 'ok');
+    }
+    function say(t, cls) { sayEl.textContent = t; sayEl.className = 'lvl-status ' + (cls || ''); }
+
+    return { people: () => checked().map((c) => ({ id: c.value, b: c.getAttribute('building_id') })), ready: () => ready, say };
   }
 
   async function jumpToNewCourse(pending, form) {
@@ -4881,7 +4943,10 @@ DLK 23/12 = DLK
       if (list.length) {
         msg.textContent = 'öffne den ersten neuen Lehrgang …';
         msg.className = 'ok';
-        if (pending.people && pending.people.length) {
+        const pl = getPlan();
+        if (pl && pl.phase === 'started' && pl.school === pending.school) {
+          setPlan(Object.assign(pl, { phase: 'fill', course: list[0].id, at: Date.now() }));
+        } else if (pending.people && pending.people.length) {
           setSession(QUEUE_SS, { at: Date.now(), fresh: true, key: pending.key, next: list[0].id, courses: [], people: pending.people, step: 0, total: Math.max(1, pending.rooms || 1) });
         }
         location.href = '/schoolings/' + list[0].id;
@@ -4914,14 +4979,22 @@ DLK 23/12 = DLK
         queue = { at: Date.now(), fresh: true, key: eduKey, next: courseId, courses: [], people: pick.people, step: 0, total: Math.max(1, pick.rooms || 1) };
       }
     }
-    LOG('Lehrgang ' + courseId + ' (' + eduKey + '):', queue ? queue.people.length + ' Leute zum Anhaken' : 'keine gemerkte Auswahl');
+    // schrittweise: Plan hat Vorrang (nur dieser eine Lehrgang wird gefüllt)
+    let plan = getPlan();
+    if (plan && !(plan.key === eduKey && plan.people.length && (plan.phase === 'fill' || plan.phase === 'started'))) plan = null;
+    if (plan) queue = { at: Date.now(), fresh: true, key: eduKey, next: courseId, courses: [], people: plan.people, step: plan.step, total: plan.total };
+    LOG('Lehrgang ' + courseId + ' (' + eduKey + '):', plan ? plan.people.length + ' Leute (schrittweise)' : queue ? queue.people.length + ' Leute zum Anhaken' : 'keine gemerkte Auswahl');
+    let ready = !queue;     // erst abschicken lassen, wenn alles geladen und angehakt ist
+    let notReached = [];    // schrittweise: Leute, die hier keinen Platz mehr hatten
 
     const listEl = el('div', { class: 'lvl-list' }, [el('span', { class: 'muted', text: 'Lade die offenen Verbandslehrgänge …' })]);
     const statusEl = el('div', { class: 'lvl-status' });
+    const noteEl = el('div', { class: 'lvl-status' });   // Hinweise, die stehen bleiben sollen
+    const note = (t, cls) => { noteEl.textContent = t; noteEl.className = 'lvl-status ' + (cls || ''); };
     const h3 = Array.from(form.querySelectorAll('h3')).find((h) => /Personal ausw/i.test(h.textContent));
     banner(h3 || form.firstElementChild, [
       el('div', { class: 'lvl-head' }, [el('span', { class: 'lvl-title', text: queue ? 'Verbandsschul-Lehrgänge: Lehrgang ' + (queue.step + 1) + ' von ' + queue.total : 'Verbandsschul-Lehrgänge: Personal für mehrere Lehrgänge auswählen' }), el('span', { class: 'lvl-ver', text: 'v' + VERSION })]),
-      listEl, statusEl,
+      listEl, noteEl, statusEl,
       settingsRow((k) => { if (k === 'sameStartOnly' && !queue) applyDefaultChoice(); }),
     ]);
 
@@ -4998,21 +5071,27 @@ DLK 23/12 = DLK
           .sort((a, b) => (sameStart(b) - sameStart(a)) || (a.end - b.end));
         targets = [own].concat(others);
         loaded = true;
-        if (queue && queue.fresh) {
+        if (plan) {
+          // schrittweise: nur diesen Lehrgang füllen
+          renderList();
+          await preselect(queue.people);
+        } else if (queue && queue.fresh) {
           // direkt nach dem Start: Leute aus der Vorschau der Schule, Lehrgänge wie sonst vorauswählen
           applyDefaultChoice();
-          preselect(queue.people);
+          await preselect(queue.people);
         } else if (queue) {
           // Reihenfolge und Auswahl aus dem vorigen Lehrgang übernehmen
           const rest = queue.courses.filter((id) => others.some((o) => o.id === id));
           rest.forEach((id) => chosen.add(id));
           targets = [own].concat(rest.map((id) => others.find((o) => o.id === id)), others.filter((o) => !rest.includes(o.id)));
           renderList();
-          preselect(queue.people);
+          await preselect(queue.people);
         } else {
           applyDefaultChoice();
         }
+        ready = true;
       } catch (e) {
+        ready = true;
         listEl.innerHTML = '';
         listEl.append(el('span', { class: 'err', text: 'Offene Lehrgänge konnten nicht geladen werden: ' + e.message }));
       }
@@ -5023,6 +5102,7 @@ DLK 23/12 = DLK
       const byBuilding = {};
       people.forEach((p) => { (byBuilding[p.b] = byBuilding[p.b] || []).push(String(p.id)); });
       let done = 0, missing = 0;
+      notReached = [];
       for (const [b, ids] of Object.entries(byBuilding)) {
         const head = form.querySelector('.personal-select-heading[building_id="' + b + '"]');
         const body = form.querySelector('.panel-body[building_id="' + b + '"]');
@@ -5033,19 +5113,36 @@ DLK 23/12 = DLK
         } else if (body.classList.contains('hidden')) head.click();
         for (const id of ids) {
           const c = body.querySelector('input.schooling_checkbox[value="' + id + '"]');
-          if (c && !c.disabled && checked().length < capacity()) { c.checked = true; done++; } else missing++;
+          if (c && !c.disabled && checked().length < capacity()) { c.checked = true; done++; }
+          else if (c && !c.disabled) notReached.push({ id, b });
+          else missing++;
         }
         syncFree();
       }
       if (typeof window.update_costs === 'function') { try { window.update_costs(); } catch (e) { /* nur Anzeige */ } }
       syncFree();
-      statusEl.prepend(el('div', { class: missing ? 'warn' : 'ok', text: done + ' Personen aus ' + (queue && queue.fresh ? 'deiner Auswahl an der Schule' : 'dem vorigen Lehrgang') + ' angehakt' + (missing ? ', ' + missing + ' nicht mehr verfügbar.' : '.') + ' Prüfen und auf „Ausbilden“ klicken.' }));
+      note((done + ' Personen aus ' + (queue && queue.fresh ? 'deiner Auswahl an der Schule' : 'dem vorigen Lehrgang') + ' angehakt' + (missing ? ', ' + missing + ' nicht mehr verfügbar.' : '.') +
+        (plan && notReached.length ? ' Nach „Ausbilden“ geht es mit den restlichen ' + notReached.length + ' zurück zur Schule für den nächsten Lehrgang.' : ' Prüfen und auf „Ausbilden“ klicken.')), missing ? 'warn' : 'ok');
       const first = form.querySelector('input.schooling_checkbox:checked');
       if (first) first.closest('.panel').scrollIntoView({ block: 'center' });
     }
 
     // „Ausbilden“: nur diesen Lehrgang abschicken, den Rest für den nächsten merken
-    form.addEventListener('submit', () => {
+    form.addEventListener('submit', (e) => {
+      if (!ready) {
+        // zu schnell geklickt: erst laden lassen, sonst ginge der Rest verloren
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        note('Moment, die Auswahl wird noch geladen. Gleich noch einmal auf „Ausbilden“ klicken.', 'warn');
+        return;
+      }
+      if (plan) {
+        setPick(null);
+        setSession(QUEUE_SS, null);
+        if (notReached.length) setPlan(Object.assign(plan, { phase: 'next', people: notReached, step: plan.step + 1, at: Date.now() }));
+        else setPlan(null);
+        return;
+      }
       const all = checked();
       const courses = ordered();
       setPick(null); // die Auswahl von der Schule ist jetzt verbraucht, der Rest steht in der Warteschlange
@@ -5068,6 +5165,19 @@ DLK 23/12 = DLK
 
   // Nach „Ausbilden“ (Spiel leitet weiter): zum nächsten Lehrgang, wenn noch Leute übrig sind
   function continueQueue() {
+    const pl = getPlan();
+    if (pl && pl.phase === 'next' && /^\/(schoolings|buildings)(\/|$)/.test(location.pathname) && Date.now() - pl.at < 2 * 60 * 1000 &&
+        !new RegExp('^/buildings/' + pl.school + '(/education)?/?$').test(location.pathname)) {
+      const anchor = document.querySelector('h1') || document.querySelector('.container');
+      if (document.querySelector('.alert-danger')) {
+        setPlan(null);
+        banner(anchor, [el('span', { class: 'lvl-title', text: 'Verbandsschul-Lehrgänge: ' }), el('span', { class: 'err', text: 'Das Spiel hat eine Fehlermeldung gezeigt, darum geht es nicht weiter. ' + pl.people.length + ' Leute waren noch nicht zugewiesen.' })]);
+        return true;
+      }
+      banner(anchor, [el('span', { class: 'lvl-title', text: 'Verbandsschul-Lehrgänge: ' }), el('span', { class: 'ok', text: 'zurück zur Schule für den nächsten Lehrgang …' })]);
+      location.href = '/buildings/' + pl.school;
+      return true;
+    }
     const q = getSession(QUEUE_SS);
     if (!q || !q.next) return false;
     if (Date.now() - q.at > QUEUE_MAX_AGE) { setSession(QUEUE_SS, null); return false; }
