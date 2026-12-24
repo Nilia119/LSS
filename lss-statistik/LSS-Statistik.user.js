@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statistik
 // @namespace    lss-statistik
-// @version      0.6.0
+// @version      0.7.0
 // @description  Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.6.0';
+  const VERSION = '0.7.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -91,7 +91,12 @@
           r.result.createObjectStore('snaps', { keyPath: 't' });
           r.result.createObjectStore('meta');
         };
-        r.onsuccess = () => ok(r.result);
+        r.onsuccess = () => {
+          // Löscht der Browser die Daten bei offenem Spiel, beim nächsten Zugriff neu öffnen
+          r.result.onclose = () => { dbp = null; };
+          r.result.onversionchange = () => { r.result.close(); dbp = null; };
+          ok(r.result);
+        };
         r.onerror = () => fail(r.error || new Error('Speicher nicht verfügbar'));
       });
       dbp.catch(() => { dbp = null; });
@@ -322,12 +327,96 @@
     }
   }
 
+  /* ---------- Automatische Sicherung ----------
+   * Das kleine Zusatzskript „LSS Sicherung“ bewahrt eine Kopie im Speicher von Tampermonkey
+   * auf. Der übersteht das Löschen von Cookies und Websitedaten. Ohne das Zusatzskript passiert hier nichts.
+   * Gesichert wird je Monat ein Paket. Vor jedem Schreiben wird die Sicherung mit den Daten im Browser
+   * zusammengeführt, ein leerer oder älterer Stand kann einen volleren also nie überschreiben.
+   */
+  const BACKUP_URL = 'https://raw.githubusercontent.com/Nilia119/LSS/main/lss-skriptzentrale/sicherung/LSS-Sicherung.user.js';
+  const BACKUP_EVERY = 30 * 60e3;
+  const backup = { on: null, at: 0, error: null };   // on: null = noch nicht geprüft
+  let askId = 0;
+  function ask(op, key, value, wait) {
+    return new Promise((ok, fail) => {
+      const id = VERSION + '-' + Date.now() + '-' + (++askId);
+      const done = (fn, x) => { clearTimeout(timer); document.removeEventListener('lss-sicherung:antwort', on); fn(x); };
+      const on = (e) => {
+        let a;
+        try { a = JSON.parse(e.detail); } catch (err) { return; }
+        if (a.id === id) { if (a.ok) done(ok, a.value); else done(fail, new Error(a.error)); }
+      };
+      const timer = setTimeout(() => done(fail, new Error('Sicherungs-Skript antwortet nicht')), wait || 10000);
+      document.addEventListener('lss-sicherung:antwort', on);
+      document.dispatchEvent(new CustomEvent('lss-sicherung:frage', { detail: JSON.stringify({ id, op, key, value }) }));
+    });
+  }
+  const askJson = async (key) => { const t = await ask('get', 'statistik:' + key); return t ? JSON.parse(t) : null; };
+  async function monthCounts() {
+    const [d, v] = await tx(['days', 'veh'], 'readonly', (t) => {
+      const out = [[], []];
+      ['days', 'veh'].forEach((s, i) => { const r = t.objectStore(s).getAllKeys(); r.onsuccess = () => { out[i] = r.result; }; });
+      return out;
+    });
+    const m = {};
+    [d, v].forEach((list, i) => list.forEach((k) => { const c = m[k.slice(0, 7)] || (m[k.slice(0, 7)] = [0, 0]); c[i]++; }));
+    return m;
+  }
+  async function runBackup() {
+    backup.on = await ask('ping', null, null, 1500).then(() => true, () => false);
+    if (!backup.on) return;
+    try {
+      let index = (await askJson('index')) || { at: 0, months: {} };
+      // Wer die Statistik absichtlich gelöscht hat, bekommt sie nicht aus der Sicherung zurück
+      const wiped = (await getMeta('deletedAt')) || 0;
+      if (index.at && wiped > index.at) { await ask('clear', 'statistik:alles'); index = { at: 0, months: {} }; }
+      const today = todayKey(), cur = today.slice(0, 7), last = addDays(cur + '-01', -1).slice(0, 7);
+      const live = (m) => m === cur || m === last;   // ältere Monate ändern sich nicht mehr
+      const old = {};
+      let have = await monthCounts(), restored = false;
+      const rest = index.at ? await askJson('rest') : null;
+      for (const m of Object.keys(index.months)) {
+        const h0 = have[m] || [0, 0], b = index.months[m];
+        if (!live(m) && h0[0] >= b[0] && h0[1] >= b[1]) continue;
+        const text = await ask('get', 'statistik:monat:' + m);
+        if (!text) continue;
+        old[m] = text;
+        if (h0[0] < b[0] || h0[1] < b[1]) restored = true;
+        await importData(JSON.parse(text));
+      }
+      if (rest) {
+        await importData({ days: [], vmap: rest.vmap, alarmSince: rest.alarmSince });
+        const d = rest.dist;
+        if (isObj(d) && isDay(d.d) && isObj(d.km)) await tx(['meta'], 'readwrite', (t) => { const s = t.objectStore('meta'), r = s.get('dist'); r.onsuccess = () => { if (!r.result) s.put(d, 'dist'); }; });
+      }
+      // Ab hier enthält der Browser alles, was in der Sicherung stand
+      have = await monthCounts();
+      for (const m of Object.keys(have)) {
+        const b = index.months[m];
+        if (!live(m) && b && b[0] === have[m][0] && b[1] === have[m][1]) continue;
+        const from = m + '-01', to = m + '-31', next = addDays(addDays(from, 31).slice(0, 7) + '-01', 0);
+        const [days, veh, snaps] = await Promise.all([getAll('days', from, to), getAll('veh', from, to), getAll('snaps', Date.parse(from + 'T00:00:00'), Date.parse(next + 'T00:00:00') - 1)]);
+        const text = JSON.stringify({ days, veh, snaps });
+        if (text !== old[m]) await ask('set', 'statistik:monat:' + m, text);
+      }
+      if (Object.keys(have).length) {
+        const [vmap, alarmSince, dist] = await Promise.all(['vmap', 'alarmSince', 'dist'].map(getMeta));
+        await ask('set', 'statistik:rest', JSON.stringify({ vmap, alarmSince, dist }));
+        await ask('set', 'statistik:index', JSON.stringify({ at: Date.now(), months: have }));
+        backup.at = Date.now();
+      }
+      backup.error = null;
+      if (restored) { backup.restored = true; if (isOpen()) render(true); }
+    } catch (e) { backup.error = e.message || String(e); console.warn('[Statistik] Sicherung:', e); }
+  }
+
   /* ---------- Ablauf ---------- */
   const locked = (name, fn) => (navigator.locks ? navigator.locks.request(name, fn) : fn());
   let busy = null, ran = false;
   function sync(manual) {
     if (busy) return busy;
     busy = locked('lssStatistik.sync', async () => {
+      if (backup.on == null) await runBackup();   // erst wiederherstellen, dann Neues sammeln
       const at = (await getMeta('syncAt')) || 0;
       if (!manual && Date.now() - at < S.everyMin * 60e3 - 5e3) return;
       ran = true;
@@ -340,6 +429,7 @@
       }
       await putMeta('lastErrors', errors);
       await putMeta('doneAt', Date.now());
+      if (manual || Date.now() - backup.at > BACKUP_EVERY) { await flushAlarms(); await runBackup(); }
     }).catch((e) => console.warn('[Statistik]', e)).finally(() => { busy = null; if (isOpen()) { if (ran) render(true); else renderStatus(); } ran = false; });
     if (isOpen()) renderStatus();
     return busy;
@@ -359,6 +449,7 @@
     if (leader || TAB) await sync();
     if (isOpen() && view && !busy && (await getMeta('doneAt')) !== view.meta.doneAt) render(true);
   }
+  setTimeout(() => locked('lssStatistik.sync', () => (backup.on == null ? runBackup() : null)).catch((e) => console.warn('[Statistik] Sicherung:', e)), 300);
   setInterval(() => tick().catch(() => {}), 60e3);
   if (!TAB) hookRadio(0);
   if (TAB) setTimeout(() => sync(), 1000);   // hier kommen keine Funkmeldungen an: nicht als Sammler anmelden
@@ -1101,6 +1192,10 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     let o;
     try { o = JSON.parse(text); } catch (e) { throw new Error('Das ist kein gültiges JSON.'); }
     if (!isObj(o) || o.format !== 'lss-statistik' || !Array.isArray(o.days)) throw new Error('Das ist keine Sicherung der Statistik.');
+    return importData(o);
+  }
+  async function importData(o) {
+    if (!isObj(o) || !Array.isArray(o.days)) throw new Error('Die Sicherung ist beschädigt.');
     const days = o.days.filter((d) => d && isDay(d.d) && Array.isArray(d.rows)).map((d) => ({ d: d.d, at: +d.at || 0, final: !!d.final, rows: d.rows.filter((r) => Array.isArray(r) && typeof r[0] === 'string' && isFinite(r[1]) && isFinite(r[2])).map((r) => [r[0], +r[1], +r[2]]) }));
     const veh = (Array.isArray(o.veh) ? o.veh : []).filter((d) => d && isDay(d.d));
     const snaps = (Array.isArray(o.snaps) ? o.snaps : []).filter((s) => s && typeof s.t === 'number' && typeof s.cur === 'number');
@@ -1124,6 +1219,15 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     return days.length;
   }
 
+  function backupInfo() {
+    if (backup.on) {
+      return h('p', null, h('span', { class: backup.error ? 'err' : 'ok' }, backup.error ? 'Automatische Sicherung fehlgeschlagen: ' + backup.error : 'Automatische Sicherung ist an.'), ' ',
+        h('span', { class: 'muted' }, (backup.at ? 'Zuletzt ' + fmtTime(backup.at) + '. ' : '') + (backup.restored ? 'Fehlende Daten wurden aus ihr wiederhergestellt. ' : '') + 'Sie liegt in Tampermonkey und übersteht das Löschen von Cookies und Websitedaten.'));
+    }
+    return h('p', null, h('span', { class: 'warn' }, 'Automatische Sicherung ist nicht eingerichtet.'), ' Löschst du Cookies und Websitedaten, ist die Statistik weg. ',
+      h('a', { href: BACKUP_URL, target: '_blank', rel: 'noopener' }, 'Sicherungs-Skript installieren'), ', danach das Spiel neu laden.');
+  }
+
   function renderData(body, v) {
     const msg = h('span', { class: 'muted' });
     const run = (fn) => () => Promise.resolve().then(fn).catch((e) => { msg.className = 'err'; msg.textContent = e.message || String(e); });
@@ -1140,10 +1244,12 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     msg.id = 'lst-msg';
     let armed = null;
     const del = h('button', { class: 'lst-btn danger', onclick: run(async () => {
-      if (!armed) { del.textContent = 'Wirklich alles löschen?'; armed = setTimeout(() => { armed = null; del.textContent = 'Alle Statistikdaten löschen'; }, 4000); return; }
+      if (!armed) { del.textContent = 'Wirklich alles löschen, auch die Sicherung?'; armed = setTimeout(() => { armed = null; del.textContent = 'Alle Statistikdaten löschen'; }, 4000); return; }
       clearTimeout(armed);
       alarms = {};
-      await tx(['days', 'veh', 'snaps', 'meta'], 'readwrite', (t) => { for (const s of ['days', 'veh', 'snaps', 'meta']) t.objectStore(s).clear(); });
+      await tx(['days', 'veh', 'snaps', 'meta'], 'readwrite', (t) => { for (const s of ['days', 'veh', 'snaps', 'meta']) t.objectStore(s).clear(); t.objectStore('meta').put(Date.now(), 'deletedAt'); });
+      if (backup.on) await ask('clear', 'statistik:alles');
+      backup.at = 0;
       await render();
     }) }, 'Alle Statistikdaten löschen');
     body.append(
@@ -1156,7 +1262,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
         h('label', null, 'Farbschema', select([['dark', 'Dunkel'], ['light', 'Hell']], S.theme, (x) => { S.theme = x; saveSettings(); document.getElementById('lst-overlay').classList.toggle('light', x === 'light'); }, 'Farbschema'))),
       h('fieldset', null, h('legend', null, 'Gespeicherte Daten'),
         h('p', null, v.first.days ? 'Aufgezeichnet seit ' + fmtDay(v.first.days) + '.' : 'Noch nichts aufgezeichnet.'),
-        h('p', { class: 'muted' }, 'Die Daten liegen nur in diesem Browser. Wer die Website-Daten des Leitstellenspiels löscht, löscht auch die Statistik. Die Sicherung der Skriptzentrale enthält sie nicht, nutze dafür diese Knöpfe.'),
+        backupInfo(),
+        h('p', { class: 'muted' }, 'Zusätzlich kannst du die Statistik als Datei sichern, zum Beispiel für einen anderen Rechner. Die Sicherung der Skriptzentrale enthält sie nicht.'),
         h('div', { class: 'lst-row' },
           h('button', { class: 'lst-btn primary', onclick: run(async () => download('lss-statistik-' + stamp + '.json', JSON.stringify(await exportJson()), 'application/json')) }, 'Sicherung speichern'),
           h('button', { class: 'lst-btn', onclick: () => file.click() }, 'Sicherung einlesen'), file,
@@ -1188,5 +1295,5 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   } else addProfileEntry(0);
 
   // Für Tests ohne Spiel
-  window.__lssStatistik = { open: openUI, sync, flushAlarms, parseDaily, mergeDay, addDistances, importJson, exportJson, exportCsv, catOf, putDay, getAll, VERSION };
+  window.__lssStatistik = { backup, open: openUI, sync, flushAlarms, parseDaily, mergeDay, addDistances, importJson, exportJson, exportCsv, catOf, putDay, getAll, VERSION };
 })();
