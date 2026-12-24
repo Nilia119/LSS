@@ -2,7 +2,11 @@
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
 // @version      1.0.0.202612241538
+<<<<<<< HEAD
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik, Landkreise. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
+=======
+// @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
+>>>>>>> origin/main
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -12,7 +16,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
+<<<<<<< HEAD
 // Automatisch gebaut von build.js am 2026-12-24T15:38:29.400Z – nicht von Hand ändern,
+=======
+// Automatisch gebaut von build.js am 2026-12-24T15:38:12.761Z – nicht von Hand ändern,
+>>>>>>> origin/main
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
@@ -8190,6 +8198,512 @@ DLK 23/12 = DLK
     trainReady: () => S.numFrom !== 'order' || !!BUILDINGS, load: () => loadData() };
 })();
     } }),
+    /* ===== Modul: Krankenhaus-Übersicht 0.1.0 (lss-krankenhaus-uebersicht/LSS-Krankenhaus-Uebersicht.user.js) ===== */
+    Object.assign({"id":"krankenhaus-uebersicht","name":"Krankenhaus-Übersicht","version":"0.1.0","description":"Alle eigenen Krankenhäuser und die des Verbands auf einen Blick: freie Betten, Auslastung, fehlende Fachabteilungen und welcher Ausbau sich am ehesten lohnt (mit Kosten). Liest nur, baut nie selbst aus.","storeKeys":["lssKrankenhaus.v1","lssKrankenhaus.verlauf.v1"],"themeKey":"lssKrankenhaus.v1","launchIds":["lkh-nav","lkh-float"],"hook":"__lssKrankenhaus","menuVisible":true,"source":"lss-krankenhaus-uebersicht/LSS-Krankenhaus-Uebersicht.user.js"}, { run: function () {
+(function () {
+  'use strict';
+  const VERSION = '0.1.0';
+  // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
+  const LSZ_MENU_VISIBLE = true;
+
+  /*
+   * Wichtig: Dieses Script liest nur. Es ruft /api/buildings und /api/alliance_buildings ab und auf
+   * Knopfdruck („Patienten zählen“) die Seiten der belegten Krankenhäuser. Es baut nichts aus.
+   *
+   * Nicht im Spiel abrufbar: Krankenhäuser, die einzelne Mitglieder für den Verband freigegeben haben.
+   * /api/alliance_buildings enthält nur die Krankenhäuser, die dem Verband selbst gehören.
+   */
+  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+
+  const STORE_KEY = 'lssKrankenhaus.v1';
+  const HIST_KEY = 'lssKrankenhaus.verlauf.v1';
+  const HIST_DAYS = 14;
+  const DEFAULTS = {
+    theme: 'dark',
+    scope: 'all',        // 'all' | 'own' | 'ally'
+    onlyFree: false,
+    onlyGaps: false,
+    sort: 'fill',
+    warnFill: 75,        // ab dieser Auslastung (Höchststand in %) werden mehr Betten empfohlen
+    sample: true,        // Auslastung im Hintergrund mitschreiben
+    count: null,         // zuletzt gezählte Patienten: { at, n: { type_id: Anzahl } }
+  };
+  function readJson(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  let S = Object.assign({}, DEFAULTS, readJson(STORE_KEY) || {});
+  function save() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+
+  /*
+   * Spieldaten (geprüft im Spiel am 24.12.2026)
+   * Betten = 10 + Stufe (höchstens 20) + 10 mit Großkrankenhaus.
+   * bonus: Credit-Zuschlag der Abteilung in %. share: Anteil der Einsätze (einsaetze.json), deren Patienten
+   * diese Fachrichtung brauchen, in %. need: Abteilung, die vorher gebaut sein muss.
+   */
+  const TYPE_HOSPITAL = 4, MAX_LEVEL = 20, BASE_BEDS = 10, LEVEL_COST = 19000;
+  const BIG = 9, BIG_COST = 200000, BIG_BEDS = 10, BIG_PER = 5;
+  const DEPT = {
+    0: { name: 'Allgemeine Innere', short: 'Inn', cost: 10000, bonus: 15, share: 53.4 },
+    1: { name: 'Allgemeine Chirurgie', short: 'Chir', cost: 10000, bonus: 15, share: 9.2 },
+    4: { name: 'Unfallchirurgie', short: 'Unf', cost: 70000, bonus: 15, share: 36, need: 1 },
+    7: { name: 'Kardiologie', short: 'Kard', cost: 70000, bonus: 50, share: 0.7, need: 0 },
+    5: { name: 'Neurologie', short: 'Neur', cost: 70000, bonus: 50, share: 0.4, need: 0 },
+    6: { name: 'Neurochirurgie', short: 'NCh', cost: 70000, bonus: 50, share: 0.14, need: 1 },
+    2: { name: 'Gynäkologie', short: 'Gyn', cost: 70000, bonus: 50, share: 0.12, need: 1 },
+    3: { name: 'Urologie', short: 'Uro', cost: 70000, bonus: 50, share: 0.09, need: 1 },
+    8: { name: 'Kardiochirurgie', short: 'KCh', cost: 70000, bonus: 50, share: 0.04, need: 1 },
+  };
+  const DEPT_IDS = [0, 1, 4, 7, 5, 6, 2, 3, 8];   // Reihenfolge der Anzeige: häufig gebraucht zuerst
+
+  const fmt = (n) => Math.round(n).toLocaleString('de-DE');
+  const fmtCr = (n) => fmt(n) + ' Cr';
+  const fmtPct = (n) => (n > 0 && n < 0.1 ? 'unter 0,1 %' : n.toLocaleString('de-DE', { maximumFractionDigits: n < 10 ? 1 : 0 }) + ' %');
+  const fmtWhen = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+
+  /* ------------------------------------------------------------------ *
+   * Daten abrufen (nur lesen)
+   * ------------------------------------------------------------------ */
+  let HOSP = null, loading = null, loadedAt = null, allyError = '', ownError = '';
+  // Gemeinsame Datenbasis der Skriptzentrale nutzen, sonst selbst laden
+  const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))));
+  const listOf = (d) => (Array.isArray(d) ? d : d && Array.isArray(d.result) ? d.result : []);
+
+  function toHosp(b, own) {
+    const have = {}, bau = {};
+    (Array.isArray(b.extensions) ? b.extensions : []).forEach((e) => { if (e.available) have[e.type_id] = true; else bau[e.type_id] = e.available_at || true; });
+    const level = Number(b.level) || 0;
+    const beds = BASE_BEDS + level + (have[BIG] ? BIG_BEDS : 0);
+    const patients = Number(b.patient_count) || 0;
+    return {
+      id: b.id, own, name: String(b.caption || 'Krankenhaus ' + b.id), lat: b.latitude, lng: b.longitude,
+      level, beds, patients, free: Math.max(0, beds - patients), fill: patients / beds,
+      have, bau, missing: DEPT_IDS.filter((d) => !have[d] && !bau[d]),
+      shared: !!b.is_alliance_shared, pct: b.alliance_share_credits_percentage,
+    };
+  }
+  // maxAge: Betten ändern sich schnell, daher nur kurz zwischengespeicherte Daten nutzen
+  function loadData(maxAge) {
+    if (loading) return loading;
+    const o = maxAge ? { maxAge } : { force: true };
+    ownError = ''; allyError = '';
+    loading = Promise.all([
+      lssJson('/api/buildings', o).catch((e) => { ownError = e.message; return null; }),
+      lssJson('/api/alliance_buildings', o).catch((e) => { allyError = e.message; return null; }),
+    ]).then(([a, b]) => {
+      const pick = (d, own) => listOf(d).filter((x) => x.building_type === TYPE_HOSPITAL).map((x) => toHosp(x, own));
+      if (!a && !b) return;
+      // Schlägt eine Abfrage fehl, bleiben deren letzte Daten stehen
+      const old = HOSP || [];
+      const own = a ? pick(a, true) : old.filter((x) => x.own);
+      const ids = new Set(own.map((x) => x.id));
+      HOSP = own.concat((b ? pick(b, false) : old.filter((x) => !x.own)).filter((x) => !ids.has(x.id)));
+      loadedAt = new Date();
+      record();
+    }).finally(() => { loading = null; });
+    return loading;
+  }
+
+  /* ---------- Verlauf: Höchststand je Tag, 14 Tage ---------- */
+  // { at: Zeit der letzten Messung, d: { id: { 'JJJJ-MM-TT': höchste Patientenzahl } } }
+  function loadHist() {
+    const x = readJson(HIST_KEY);
+    return x && x.d && typeof x.d === 'object' ? x : { at: 0, d: {} };
+  }
+  const dayKey = (t) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function record() {
+    const x = loadHist(), today = dayKey(Date.now()), oldest = dayKey(Date.now() - (HIST_DAYS - 1) * 864e5);
+    for (const b of HOSP) { const r = x.d[b.id] = x.d[b.id] || {}; r[today] = Math.max(r[today] || 0, b.patients); }
+    for (const [id, r] of Object.entries(x.d)) {
+      for (const k of Object.keys(r)) if (k < oldest) delete r[k];
+      if (!Object.keys(r).length) delete x.d[id];
+    }
+    x.at = Date.now();
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(x)); } catch (e) { /* Speicher voll: Verlauf ist verzichtbar */ }
+    for (const b of HOSP) {
+      const vals = Object.values(x.d[b.id] || {});
+      b.peak = Math.max(b.patients, ...vals); b.days = vals.length;
+    }
+  }
+  const SAMPLE_MS = 30 * 60 * 1000;
+  setInterval(() => {
+    if (S.sample && !loading && Date.now() - loadHist().at > SAMPLE_MS) loadData(10 * 60 * 1000).catch(() => null);
+  }, 5 * 60 * 1000);
+
+  /* ------------------------------------------------------------------ *
+   * Auswertung
+   * ------------------------------------------------------------------ */
+  function dist(a, b) {
+    if (a.lat == null || b.lat == null) return Infinity;
+    const R = 6371, rad = Math.PI / 180;
+    const dLa = (b.lat - a.lat) * rad, dLo = (b.lng - a.lng) * rad;
+    const x = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLo / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  // Anteil je Fachrichtung: Einsatzliste als Grundwert (zählt wie 100 Patienten), dazu die gezählten Patienten
+  function shares() {
+    const n = (S.count && S.count.n) || {}, out = {};
+    const base = DEPT_IDS.reduce((s, d) => s + DEPT[d].share, 0);
+    const total = DEPT_IDS.reduce((s, d) => s + (n[d] || 0), 0);
+    DEPT_IDS.forEach((d) => { out[d] = 100 * ((n[d] || 0) + 100 * DEPT[d].share / base) / (total + 100); });
+    return out;
+  }
+  // Wie viele Großkrankenhäuser noch erlaubt sind (1 je 5 Krankenhäuser, eigene und Verband getrennt)
+  function bigLeft(own) {
+    const l = HOSP.filter((b) => b.own === own);
+    return Math.floor(l.length / BIG_PER) - l.filter((b) => b.have[BIG] || b.bau[BIG]).length;
+  }
+
+  /*
+   * Empfehlungen. Stufe 3 = hoch, 2 = mittel, 1 = niedrig, innerhalb der Stufe nach Nutzen je Credit.
+   * Betten: nach Höchststand der letzten 14 Tage. Abteilungen: Bedarf x Zuschlag x Patienten,
+   * weniger wert, wenn ein anderes Krankenhaus in der Nähe die Abteilung schon hat.
+   */
+  function recommend() {
+    const sh = shares(), warn = S.warnFill / 100, out = [];
+    const left = { true: bigLeft(true), false: bigLeft(false) };
+    for (const b of HOSP) {
+      const f = b.peak / b.beds;
+      if (f >= warn) {
+        const why = 'Höchststand ' + b.peak + ' von ' + b.beds + ' Betten (' + fmtPct(100 * f) + ')';
+        const pr = f >= 0.9 ? 3 : 2;
+        const add = (what, cost, extra) => out.push({ b, pr, kind: 'beds', what, cost, value: f, why: why + (extra ? '. ' + extra : '') });
+        if (b.level < MAX_LEVEL) {
+          // Ziel: Höchststand füllt höchstens 70 %. Ist es ganz voll, ist der echte Bedarf größer: dann 50 %.
+          const goal = Math.ceil(b.peak / (f >= 1 ? 0.5 : 0.7));
+          const n = Math.min(MAX_LEVEL - b.level, Math.max(1, goal - b.beds));
+          add('Auf Stufe ' + (b.level + n) + ' ausbauen (+' + n + (n === 1 ? ' Bett)' : ' Betten)'), n * LEVEL_COST);
+        } else if (b.bau[BIG]) {
+          // Erweiterung läuft schon
+        } else if (!b.have[BIG] && left[b.own] > 0) {
+          add('Großkrankenhaus bauen (+10 Betten)', BIG_COST, 'Noch ' + left[b.own] + ' möglich');
+        } else {
+          const near = HOSP.filter((x) => x !== b && x.level < MAX_LEVEL).map((x) => ({ x, km: dist(b, x) })).sort((p, q) => p.km - q.km)[0];
+          if (near && near.km <= 20) add('Entlasten: ' + near.x.name + ' ausbauen (' + fmt(near.km) + ' km entfernt, Stufe ' + near.x.level + ')', null, 'Selbst schon voll ausgebaut');
+          else add('Weiteres Krankenhaus in der Nähe bauen', null, 'Selbst schon voll ausgebaut');
+        }
+      }
+      for (const d of b.missing) {
+        const D = DEPT[d];
+        const others = HOSP.filter((x) => x !== b && x.have[d]).map((x) => dist(b, x));
+        const km = others.length ? Math.min(...others) : Infinity;
+        const needs = D.need != null && !b.have[D.need] && !b.bau[D.need] ? D.need : null;
+        const gain = sh[d] * D.bonus / 100;                       // zusätzliche Credits im Schnitt je Patient, in %
+        const value = gain * (b.peak + 1) * (0.5 + 0.5 * Math.min(1, km / 30)) / (D.cost / 10000);
+        const basic = d === 0 || d === 1;
+        out.push({
+          b, kind: 'dept', dept: d, cost: D.cost, value,
+          pr: basic ? 3 : b.peak > 0 && gain >= 0.5 ? 2 : 1,
+          what: D.name + ' bauen',
+          why: '+' + D.bonus + ' % Credits für ' + fmtPct(sh[d]) + ' der Patienten. '
+            + (km === Infinity ? 'Gibt es noch in keinem Krankenhaus der Liste' : 'Nächste ' + D.name + ' ' + (km < 1 ? 'unter 1' : fmt(km)) + ' km entfernt')
+            + (needs != null ? '. Braucht vorher ' + DEPT[needs].name : ''),
+        });
+      }
+    }
+    return out.sort((p, q) => q.pr - p.pr || (p.kind === q.kind ? 0 : p.kind === 'beds' ? -1 : 1) || q.value - p.value || p.b.name.localeCompare(q.b.name, 'de'));
+  }
+
+  /* ---------- Patienten nach Fachrichtung zählen (nur auf Knopfdruck) ---------- */
+  let counting = '';
+  async function countPatients() {
+    if (counting) return;
+    const list = HOSP.filter((b) => b.patients > 0), n = {};
+    const byName = {};
+    DEPT_IDS.forEach((d) => { byName[DEPT[d].name] = d; });
+    let bad = 0, i = 0;
+    for (const b of list) {
+      counting = 'Zähle ' + (++i) + ' von ' + list.length + ' …';
+      render(true);
+      try {
+        const r = await fetch('/buildings/' + b.id, { credentials: 'include' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+        doc.querySelectorAll('tbody.patients tr').forEach((tr) => {
+          const d = tr.cells[1] && byName[tr.cells[1].textContent.trim()];
+          if (d != null) n[d] = (n[d] || 0) + 1;
+        });
+      } catch (e) { bad++; }
+      await new Promise((ok) => setTimeout(ok, 150));   // Seiten nacheinander und mit Pause laden
+    }
+    counting = '';
+    if (Object.keys(n).length) { S.count = { at: Date.now(), n, bad }; save(); }
+    render(true);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Oberfläche
+   * ------------------------------------------------------------------ */
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else if (k === 'checked' || k === 'selected' || k === 'disabled' || k === 'value') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    return el;
+  }
+  const VARS = '--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--info:#79c0ff;--btn:#33383f;--chip:#2f343b';
+  const VARS_LIGHT = '--bg:#fff;--bg2:#f6f6f6;--bg3:#eef1f5;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--info:#1a5fb4;--btn:#f0f0f0;--chip:#eceff3';
+  const CSS = `
+  .lkh-theme{${VARS}}
+  .lkh-theme.light{${VARS_LIGHT}}
+  #lkh-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif;overscroll-behavior:contain}
+  #lkh-box{background:var(--bg);color:var(--fg);width:min(1400px,98vw);height:94vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #lkh-box *{box-sizing:border-box}
+  #lkh-box,#lkh-box p,#lkh-box label,#lkh-box span,#lkh-box h3,#lkh-box h4,#lkh-box legend,#lkh-box td,#lkh-box th,#lkh-box li{color:var(--fg)}
+  #lkh-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #lkh-box header h3{margin:0;font-size:16px;flex:1}
+  #lkh-box .muted{color:var(--fg2) !important}
+  #lkh-box .ok{color:var(--ok) !important}
+  #lkh-box .warn{color:var(--warn) !important}
+  #lkh-box .err{color:var(--err) !important}
+  #lkh-box .info{color:var(--info) !important}
+  #lkh-box a{color:var(--link)}
+  #lkh-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  #lkh-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
+  #lkh-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
+  #lkh-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line)}
+  #lkh-bar:empty{display:none}
+  #lkh-body{flex:1;overflow:auto;padding:0 14px 12px;overscroll-behavior:contain}
+  .lkh-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:3px 10px;cursor:pointer;color:var(--fg);font:inherit}
+  .lkh-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff !important}
+  .lkh-btn:disabled{opacity:.5;cursor:default}
+  .lkh-x{border:0;background:none;color:var(--fg2);font-size:20px;line-height:1;cursor:pointer}
+  #lkh-box input[type=text],#lkh-box input[type=number],#lkh-box select,#lkh-box textarea{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #lkh-box input[type=number]{width:64px}
+  #lkh-box option{color:var(--in-fg);background:var(--in-bg)}
+  #lkh-box label{font-weight:normal;margin:0;display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+  .lkh-tbl{border-collapse:separate;border-spacing:0;font-size:12px;width:100%;margin-top:6px}
+  .lkh-tbl th,.lkh-tbl td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+  .lkh-tbl th{position:sticky;top:0;background:var(--bg2);z-index:2;user-select:none;white-space:nowrap}
+  .lkh-tbl th.s{cursor:pointer}
+  .lkh-tbl th.sorted{color:var(--accent) !important}
+  .lkh-tbl td.r,.lkh-tbl th.r{text-align:right;white-space:nowrap}
+  .lkh-tbl tfoot td{background:var(--bg2);font-weight:600;border-top:2px solid var(--line);position:sticky;bottom:0}
+  .lkh-chip{display:inline-block;border-radius:10px;padding:0 7px;margin:1px 3px 1px 0;background:var(--chip);font-size:11.5px;line-height:18px;white-space:nowrap;border:1px solid transparent}
+  .lkh-chip.miss{border-color:var(--err);color:var(--err) !important}
+  .lkh-chip.ext{border-color:var(--warn);color:var(--warn) !important}
+  .lkh-chip.bau{border-color:var(--fg2);color:var(--fg2) !important;border-style:dashed}
+  .lkh-chip.over{border-color:var(--info);color:var(--info) !important}
+  #lkh-box fieldset{border:1px solid var(--line);border-radius:6px;margin:12px 0;padding:8px 12px}
+  #lkh-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
+  .lkh-help{font-size:12px;margin:6px 0}
+  .lkh-chip.have{border-color:var(--ok);color:var(--ok) !important}
+  .lkh-bar{display:inline-block;width:90px;height:8px;border-radius:4px;background:var(--bg3);border:1px solid var(--line);overflow:hidden;vertical-align:middle;margin-right:6px}
+  .lkh-bar i{display:block;height:100%;background:var(--ok)}
+  .lkh-bar i.warn{background:var(--warn)}
+  .lkh-bar i.err{background:var(--err)}
+  .lkh-sum{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 4px}
+  .lkh-sum div{border:1px solid var(--line);background:var(--bg2);border-radius:6px;padding:6px 12px}
+  .lkh-sum b{font-size:17px;color:var(--fg)}
+  #lkh-box footer{padding:6px 14px;border-top:1px solid var(--line);font-size:12px}
+  `;
+
+  let tab = 'list', search = '', sortDir = -1, scrollLock = null;
+  function closeUI() {
+    const ov = document.getElementById('lkh-overlay');
+    if (ov) ov.remove();
+    if (scrollLock) { document.documentElement.style.overflow = scrollLock.html; document.body.style.overflow = scrollLock.body; scrollLock = null; }
+    document.removeEventListener('keydown', onEsc, true);
+  }
+  function onEsc(e) {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    if (e.target && /INPUT|SELECT/.test(e.target.tagName)) { e.target.blur(); return; }
+    closeUI();
+  }
+  const TABS = [['list', 'Krankenhäuser'], ['rec', 'Empfehlungen'], ['dept', 'Fachabteilungen'], ['settings', 'Einstellungen']];
+  function openUI() {
+    closeUI();
+    if (!document.getElementById('lkh-style')) document.head.append(h('style', { id: 'lkh-style' }, CSS));
+    const ov = h('div', { id: 'lkh-overlay', onmousedown: (e) => { if (e.target === ov) closeUI(); } },
+      h('div', { id: 'lkh-box', role: 'dialog', 'aria-label': 'Krankenhaus-Übersicht' },
+        h('header', null,
+          h('h3', null, 'Krankenhaus-Übersicht ', h('span', { class: 'muted', style: { fontSize: '12px', fontWeight: 'normal' } }, 'v' + VERSION)),
+          h('span', { id: 'lkh-status', class: 'muted' }),
+          h('button', { class: 'lkh-btn', title: 'Belegung neu vom Spiel holen', onclick: () => reload(0) }, 'Neu laden'),
+          h('button', { class: 'lkh-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
+        h('div', { id: 'lkh-tabs' }, TABS.map(([k, l]) => h('button', { 'data-tab': k, onclick: () => { tab = k; render(); } }, l))),
+        h('div', { id: 'lkh-bar' }),
+        h('div', { id: 'lkh-body' }),
+        h('footer', { class: 'muted' }, 'Verband = Krankenhäuser, die dem Verband selbst gehören. Von einzelnen Mitgliedern freigegebene Krankenhäuser liefert das Spiel hier nicht.')));
+    document.body.append(ov);
+    scrollLock = { html: document.documentElement.style.overflow, body: document.body.style.overflow };
+    document.documentElement.style.overflow = 'hidden'; document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onEsc, true);
+    render();
+    reload(60 * 1000);
+  }
+  function reload(maxAge) {
+    const p = loadData(maxAge);
+    renderStatus();
+    p.then(() => render(true));
+  }
+  function renderStatus() {
+    const st = document.getElementById('lkh-status');
+    if (!st) return;
+    const err = [ownError && 'Eigene: ' + ownError, allyError && 'Verband: ' + allyError].filter(Boolean).join(' · ');
+    st.className = err ? 'err' : 'muted';
+    st.textContent = loading ? 'lädt …' : err ? 'Fehler: ' + err : loadedAt ? 'Stand ' + loadedAt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+  }
+  function render(keep) {
+    const box = document.getElementById('lkh-box');
+    if (!box) return;
+    box.className = 'lkh-theme' + (S.theme === 'light' ? ' light' : '');
+    box.querySelectorAll('#lkh-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    const body = document.getElementById('lkh-body'), bar = document.getElementById('lkh-bar');
+    const top = body.scrollTop;
+    const typing = document.activeElement && document.activeElement.id === 'lkh-search' ? document.activeElement.selectionStart : null;
+    renderStatus();
+    body.innerHTML = ''; bar.innerHTML = '';
+    if (tab === 'settings') renderSettings(body);
+    else if (!HOSP) body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, loading ? 'Lade Krankenhäuser …' : 'Daten konnten nicht geladen werden.'));
+    else if (tab === 'list') renderList(body, bar);
+    else if (tab === 'rec') renderRec(body, bar);
+    else renderDept(body, bar);
+    if (keep) body.scrollTop = top;
+    const s = document.getElementById('lkh-search');
+    if (typing != null && s) { s.focus(); s.setSelectionRange(typing, typing); }
+  }
+
+  const link = (b) => h('a', { href: '/buildings/' + b.id, target: '_blank', rel: 'noopener' }, b.name);
+  const ownerText = (b) => (b.own ? 'Eigenes' : 'Verband');
+  function scopeSelect() {
+    const s = h('select', { 'aria-label': 'Eigentümer', onchange: () => { S.scope = s.value; save(); render(); } },
+      [['all', 'Eigene und Verband'], ['own', 'Nur eigene'], ['ally', 'Nur Verband']].map(([v, l]) => h('option', { value: v, selected: S.scope === v }, l)));
+    return s;
+  }
+  function searchBox() {
+    const i = h('input', { id: 'lkh-search', type: 'text', placeholder: 'Name suchen …', value: search, oninput: () => { search = i.value; render(true); } });
+    return i;
+  }
+  function check(key, label) {
+    const c = h('input', { type: 'checkbox', checked: S[key], onchange: () => { S[key] = c.checked; save(); render(); } });
+    return h('label', null, c, label);
+  }
+  const inScope = (b) => (S.scope === 'all' || (S.scope === 'own') === b.own) && b.name.toLowerCase().includes(search.trim().toLowerCase());
+  const level = (f) => (f >= 0.9 ? 'err' : f >= S.warnFill / 100 ? 'warn' : '');
+  const fillBar = (f) => h('span', { class: 'lkh-bar' }, h('i', { class: level(f), style: { width: Math.min(100, Math.round(100 * f)) + '%' } }));
+
+  function deptChips(b) {
+    return DEPT_IDS.map((d) => {
+      const D = DEPT[d];
+      if (b.have[d]) return h('span', { class: 'lkh-chip have', title: D.name + ': vorhanden' }, D.short);
+      if (b.bau[d]) return h('span', { class: 'lkh-chip bau', title: D.name + ': im Bau' + (b.bau[d] !== true ? ', fertig ' + fmtWhen(b.bau[d]) : '') }, D.short + ' …');
+      return h('span', { class: 'lkh-chip miss', title: D.name + ': fehlt (' + fmtCr(D.cost) + ')' }, D.short);
+    });
+  }
+
+  const SORT = {
+    name: (b) => b.name.toLowerCase(), own: (b) => (b.own ? 0 : 1), free: (b) => b.free, fill: (b) => b.fill, peak: (b) => b.peak / b.beds,
+    beds: (b) => b.beds, miss: (b) => b.missing.length,
+  };
+  function renderList(body, bar) {
+    bar.append(scopeSelect(), searchBox(), check('onlyFree', 'nur mit freien Betten'), check('onlyGaps', 'nur mit fehlenden Abteilungen'));
+    const list = HOSP.filter((b) => inScope(b) && (!S.onlyFree || b.free > 0) && (!S.onlyGaps || b.missing.length));
+    const key = SORT[S.sort] || SORT.fill;
+    list.sort((p, q) => { const x = key(p), y = key(q); return (x < y ? -1 : x > y ? 1 : 0) * sortDir || p.name.localeCompare(q.name, 'de'); });
+    const sum = (l, f) => l.reduce((s, b) => s + f(b), 0);
+    const card = (label, l) => h('div', null, h('span', { class: 'muted' }, label + ' (' + l.length + ')'), h('br'), h('b', null, fmt(sum(l, (b) => b.free))), ' von ' + fmt(sum(l, (b) => b.beds)) + ' Betten frei');
+    const own = HOSP.filter((b) => b.own), ally = HOSP.filter((b) => !b.own);
+    body.append(h('div', { class: 'lkh-sum' }, card('Eigene', own), card('Verband', ally)));
+    const th = (k, l, cls, title) => h('th', { class: 's ' + (cls || '') + (S.sort === k ? ' sorted' : ''), title, onclick: () => {
+      if (S.sort === k) sortDir = -sortDir; else { S.sort = k; sortDir = k === 'name' || k === 'own' ? 1 : -1; save(); }
+      render(true);
+    } }, l + (S.sort === k ? (sortDir > 0 ? ' ▲' : ' ▼') : ''));
+    body.append(h('table', { class: 'lkh-tbl' },
+      h('thead', null, h('tr', null, th('name', 'Krankenhaus'), th('own', 'Gehört'), th('free', 'Frei', 'r'), th('fill', 'Belegt'), th('peak', 'Höchststand', '', 'Höchste gemessene Belegung der letzten ' + HIST_DAYS + ' Tage'),
+        th('beds', 'Stufe', 'r'), th('miss', 'Fachabteilungen'))),
+      h('tbody', null, list.map((b) => h('tr', { class: 'row' },
+        h('td', null, link(b), b.have[BIG] && h('span', { class: 'lkh-chip', style: { marginLeft: '6px' }, title: '10 Betten mehr' }, 'Groß')),
+        h('td', null, ownerText(b), b.own && h('span', { class: 'muted' }, b.shared ? ', für Verband frei (' + (b.pct || 0) + ' %)' : ', nicht freigegeben')),
+        h('td', { class: 'r' }, h('b', { class: b.free ? 'ok' : 'err' }, b.free)),
+        h('td', { style: { whiteSpace: 'nowrap' } }, fillBar(b.fill), b.patients + ' / ' + b.beds),
+        h('td', { class: level(b.peak / b.beds), style: { whiteSpace: 'nowrap' } }, b.peak + ' (' + fmtPct(100 * b.peak / b.beds) + ')'),
+        h('td', { class: 'r' }, b.level + ' / ' + MAX_LEVEL),
+        h('td', null, deptChips(b)))))));
+    if (!list.length) body.append(h('p', { class: 'muted' }, 'Kein Krankenhaus passt zu diesen Filtern.'));
+    body.append(h('p', { class: 'muted lkh-help' }, '„Belegt“ zählt wie im Spiel auch Patienten, die noch unterwegs sind. Grün = vorhanden, rot = fehlt, gestrichelt = im Bau.'));
+  }
+
+  const PRIO = { 3: ['hoch', 'err'], 2: ['mittel', 'warn'], 1: ['niedrig', 'muted'] };
+  function renderRec(body, bar) {
+    bar.append(scopeSelect(), searchBox());
+    const list = recommend().filter((r) => inScope(r.b));
+    const cost = list.reduce((s, r) => s + (r.cost || 0), 0);
+    const days = Math.max(0, ...HOSP.map((b) => b.days || 0));
+    body.append(h('p', { class: 'muted lkh-help' },
+      'Zuerst Krankenhäuser, die voll laufen, dann Abteilungen, die für ihren Preis am meisten bringen. Grundlage ist der Höchststand aus ' + days + (days === 1 ? ' Tag' : ' Tagen') + ' Messung, das wird mit der Zeit genauer. Ausbauten beim Verband zahlt die Verbandskasse und du brauchst dort die Rechte dafür.'));
+    if (!list.length) { body.append(h('p', { class: 'ok' }, 'Hier fehlt nichts.')); return; }
+    const SHOW = 60;
+    body.append(h('table', { class: 'lkh-tbl' },
+      h('thead', null, h('tr', null, h('th', null, 'Priorität'), h('th', null, 'Krankenhaus'), h('th', null, 'Gehört'), h('th', null, 'Ausbau'), h('th', { class: 'r' }, 'Kosten'), h('th', null, 'Warum'))),
+      h('tbody', null, list.slice(0, SHOW).map((r) => h('tr', { class: 'row' },
+        h('td', { class: PRIO[r.pr][1] }, PRIO[r.pr][0]), h('td', null, link(r.b)), h('td', null, ownerText(r.b)),
+        h('td', null, h('b', null, r.what)), h('td', { class: 'r' }, r.cost == null ? '–' : fmtCr(r.cost)), h('td', { class: 'muted' }, r.why)))),
+      h('tfoot', null, h('tr', null, h('td', { colspan: 4 }, 'Alle ' + list.length + ' Empfehlungen zusammen'), h('td', { class: 'r' }, fmtCr(cost)), h('td')))));
+    if (list.length > SHOW) body.append(h('p', { class: 'muted' }, 'Gezeigt werden die ersten ' + SHOW + '. Mit den Filtern oben eingrenzen.'));
+  }
+
+  function renderDept(body, bar) {
+    const sh = shares(), own = HOSP.filter((b) => b.own), ally = HOSP.filter((b) => !b.own);
+    bar.append(h('button', { class: 'lkh-btn', disabled: !!counting, title: 'Öffnet im Hintergrund nacheinander die Seiten der belegten Krankenhäuser', onclick: countPatients }, counting || 'Patienten zählen'),
+      h('span', { class: 'muted' }, S.count
+        ? fmt(Object.values(S.count.n).reduce((s, x) => s + x, 0)) + ' Patienten gezählt, ' + fmtWhen(S.count.at) + (S.count.bad ? ' (' + S.count.bad + ' Seiten nicht lesbar)' : '')
+        : 'Der Bedarf kommt bisher nur aus der Einsatzliste. Zählen macht ihn genauer.'));
+    const cell = (l, d) => {
+      const n = l.filter((b) => b.have[d]).length, bau = l.filter((b) => !b.have[d] && b.bau[d]).length;
+      return h('td', { class: n === l.length ? 'ok' : '' }, n + ' von ' + l.length + (bau ? ' (+' + bau + ' im Bau)' : ''));
+    };
+    const miss = (l, d) => l.filter((b) => b.missing.includes(d)).length;
+    const costTd = (l, d) => { const n = miss(l, d); return h('td', { class: 'r' }, n ? fmtCr(n * DEPT[d].cost) : '–'); };
+    const total = (l) => DEPT_IDS.reduce((s, d) => s + miss(l, d) * DEPT[d].cost, 0);
+    body.append(h('table', { class: 'lkh-tbl' },
+      h('thead', null, h('tr', null, h('th', null, 'Abteilung'), h('th', { class: 'r' }, 'Bedarf'), h('th', { class: 'r' }, 'Zuschlag'), h('th', null, 'Eigene'), h('th', { class: 'r' }, 'Rest kostet'), h('th', null, 'Verband'), h('th', { class: 'r' }, 'Rest kostet'))),
+      h('tbody', null, DEPT_IDS.map((d) => h('tr', { class: 'row' },
+        h('td', null, DEPT[d].name, h('span', { class: 'muted' }, ' (' + DEPT[d].short + ')')), h('td', { class: 'r' }, fmtPct(sh[d])), h('td', { class: 'r' }, '+' + DEPT[d].bonus + ' %'),
+        cell(own, d), costTd(own, d), cell(ally, d), costTd(ally, d)))),
+      h('tfoot', null, h('tr', null, h('td', { colspan: 4 }, 'Alles vervollständigen'), h('td', { class: 'r' }, fmtCr(total(own))), h('td'), h('td', { class: 'r' }, fmtCr(total(ally)))))));
+    const big = (l, isOwn) => l.filter((b) => b.have[BIG] || b.bau[BIG]).length + ' von ' + Math.floor(l.length / BIG_PER) + ' möglichen' + (bigLeft(isOwn) > 0 ? '' : ' (Grenze erreicht)');
+    body.append(h('p', { class: 'lkh-help' }, 'Großkrankenhäuser: eigene ' + big(own, true) + ', Verband ' + big(ally, false) + '. Je 5 Krankenhäuser ist eines erlaubt, es bringt 10 Betten für ' + fmtCr(BIG_COST) + '.'),
+      h('p', { class: 'muted lkh-help' }, 'Bedarf = geschätzter Anteil der Patienten, die diese Fachrichtung brauchen. Eine passende Abteilung bringt den Zuschlag und verkürzt die Behandlung um 25 %.'));
+  }
+
+  function renderSettings(body) {
+    const theme = h('select', { onchange: () => { S.theme = theme.value; save(); render(); } }, [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: S.theme === v }, l)));
+    const warn = h('input', { type: 'number', min: 30, max: 100, value: S.warnFill, onchange: () => { S.warnFill = Math.min(100, Math.max(30, Number(warn.value) || DEFAULTS.warnFill)); warn.value = S.warnFill; save(); } });
+    body.append(h('fieldset', null, h('legend', null, 'Empfehlungen'), h('label', null, 'Mehr Betten empfehlen ab ', warn, ' % Belegung im Höchststand')),
+      h('fieldset', null, h('legend', null, 'Verlauf'), check('sample', 'Belegung alle 30 Minuten mitschreiben, solange das Spiel offen ist'),
+        h('p', { class: 'muted lkh-help' }, 'Das sind zwei Abfragen je Messung. Ohne Mitschreiben zählt nur die Belegung beim Öffnen dieses Fensters. Gespeichert wird der Höchststand je Tag für ' + HIST_DAYS + ' Tage.')),
+      h('fieldset', null, h('legend', null, 'Farbschema'), theme));
+  }
+
+  /* ---------- Eintrag im Profil-Menü ---------- */
+  function addProfileEntry(tries) {
+    tries = tries || 0;
+    if (document.getElementById('lkh-nav')) return;
+    const item = () => h('li', { id: 'lkh-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openUI(); } },
+        h('span', { class: 'glyphicon glyphicon-plus-sign', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }),
+        'Krankenhaus-Übersicht'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const anchor = document.getElementById('lap-nav') || document.getElementById('lpu-nav') || document.getElementById('lsz-nav') || (links.find((a) => /Erweiterungs-Manager/i.test(a.textContent)) || {}).parentElement;
+    if (anchor && anchor.tagName === 'LI') { anchor.after(item()); return; }
+    if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); return; }
+    if (!document.getElementById('lkh-float')) {
+      document.body.append(h('button', { id: 'lkh-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '108px', zIndex: 9999 }, onclick: () => openUI() }, 'Krankenhäuser'));
+    }
+  }
+  addProfileEntry();
+
+  window.__lssKrankenhaus = { open: openUI, VERSION, load: loadData, hospitals: () => HOSP, recommend: () => (HOSP ? recommend() : []) };
+})();
+    } }),
     /* ===== Modul: Statistik 0.6.0 (lss-statistik/LSS-Statistik.user.js) ===== */
     Object.assign({"id":"statistik","name":"Statistik","version":"0.6.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
 (function () {
@@ -9374,6 +9888,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   window.__lssStatistik = { open: openUI, sync, flushAlarms, parseDaily, mergeDay, addDistances, importJson, exportJson, exportCsv, catOf, putDay, getAll, VERSION };
 })();
     } }),
+<<<<<<< HEAD
     /* ===== Modul: Landkreise 0.1.0 (lss-landkreise/LSS-Landkreise.user.js) ===== */
     Object.assign({"id":"landkreise","name":"Landkreise","version":"0.1.0","description":"Zeigt auf der Spielkarte die Grenzen von Bundesländern, Regierungsbezirken, Landkreisen (mit kreisfreien Städten) und Gemeinden, mit Namen und Anzeige des Gebiets unter der Maus. Per Knopf auf der Karte ein- und ausschaltbar.","storeKeys":["lssLandkreise.v1"],"themeKey":"lssLandkreise.v1","launchIds":["lkr-nav"],"hook":"__lssLandkreise","menuVisible":false,"source":"lss-landkreise/LSS-Landkreise.user.js"}, { run: function () {
 (function () {
@@ -9427,6 +9942,66 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   }
   const S = loadSettings();
   const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* Speicher voll: gilt dann nur bis zum Neuladen */ } };
+=======
+    /* ===== Modul: Heatmap 0.1.0 (lss-heatmap/LSS-Heatmap.user.js) ===== */
+    Object.assign({"id":"heatmap","name":"Heatmap","version":"0.1.0","description":"Heatmap auf der Spielkarte für alle Gebäudetypen, Erweiterungen und Fahrzeugtypen: zeigt, wie viele davon im Umkreis stehen, und in der Lücken-Ansicht, wo im Gebiet deiner Wachen eine Art fehlt. Mit Legende in echten Zahlen und Anzeige unter dem Mauszeiger.","storeKeys":["lssHeatmap.v1"],"themeKey":"lssHeatmap.v1","launchIds":["lhm-nav"],"hook":"__lssHeatmap","menuVisible":false,"source":"lss-heatmap/LSS-Heatmap.user.js"}, { run: function () {
+(function () {
+  'use strict';
+  const VERSION = '0.1.0';
+
+  /*
+   * Wichtig: Dieses Script liest nur. Es ruft /api/buildings und /api/vehicles ab, auf Wunsch auch
+   * /api/alliance_buildings, und zeichnet eine eigene Ebene auf die Karte. Es klickt und ändert nichts im Spiel.
+   */
+  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+
+  const STORE_KEY = 'lssHeatmap.v1';
+  const DEFAULTS = {
+    theme: 'dark',
+    on: false,
+    mode: 'b',                         // b = Gebäude, e = Erweiterungen, v = Fahrzeuge
+    view: 'heat',                      // heat = Anzahl im Umkreis, gap = Lücken
+    sel: { b: [], e: [], v: [] },      // gewählte Arten je Modus
+    radius: { b: 10, e: 10, v: 10 },   // km
+    full: { b: 0, e: 0, v: 0 },        // volle Farbe ab dieser Anzahl, 0 = automatisch
+    opacity: 75,                       // Prozent
+    alliance: false,                   // Verbandsgebäude mitzählen (Gebäude und Erweiterungen)
+    pos: 'bottomleft',
+  };
+  const POSITIONS = [['bottomleft', 'Unten links'], ['bottomright', 'Unten rechts'], ['topleft', 'Oben links'], ['topright', 'Oben rechts']];
+  const MODES = [['b', 'Gebäude'], ['e', 'Erweiterungen'], ['v', 'Fahrzeuge']];
+  const MODE_KEYS = MODES.map((m) => m[0]);
+  const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+  const clamp = (x, a, b, d) => { const n = Number(x); return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : d; };
+
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+    s = Object.assign({}, DEFAULTS, isObj(s) ? s : {});
+    const per = (k, fn) => { const o = isObj(s[k]) ? s[k] : {}; s[k] = Object.fromEntries(MODE_KEYS.map((m) => [m, fn(o[m])])); };
+    per('sel', (x) => (Array.isArray(x) ? x.map(String) : []));
+    per('radius', (x) => clamp(x == null ? 10 : x, 1, 100, 10));
+    per('full', (x) => Math.round(clamp(x || 0, 0, 9999, 0)));
+    s.opacity = clamp(s.opacity, 20, 100, DEFAULTS.opacity);
+    if (!MODE_KEYS.includes(s.mode)) s.mode = 'b';
+    if (s.view !== 'gap') s.view = 'heat';
+    if (!POSITIONS.some((p) => p[0] === s.pos)) s.pos = DEFAULTS.pos;
+    return s;
+  }
+  let S = loadSettings();
+  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* Speicher voll: Einstellungen gelten bis zum Neuladen */ } }
+
+  /*
+   * Namen (Quelle: LSS-Manager V.4, de_DE, Stand Dezember 2026). Arten, die hier fehlen, erscheinen trotzdem, sobald du sie besitzt.
+   * BLD: Gebäudetyp: [Name, [Erweiterungen]]   VEH: Fahrzeugtyp: Name
+   */
+  const BLD = {"0":["Feuerwache",["Rettungsdienst","Abrollbehälter-Stellplatz","Wasserrettung","Flughafenfeuerwehr","Großwache","Werkfeuerwehr","Netzersatzanlage 50","Netzersatzanlage 200","Großlüfter","Drohneneinheit","Verpflegungsdienst","Anhänger-Stellplatz","Bahnrettung","Tierrettung","Wald- und Vegetationsbrandbekämpfung"]],"1":["Feuerwehrschule",["Weiterer Klassenraum"]],"2":["Rettungswache",["Großwache"]],"3":["Rettungsschule",["Weiterer Klassenraum"]],"4":["Krankenhaus",["Allgemeine Innere","Allgemeine Chirurgie","Gynäkologie","Urologie","Unfallchirurgie","Neurologie","Neurochirurgie","Kardiologie","Kardiochirurgie","Großkrankenhaus"]],"5":["Rettungshubschrauber-Station",["Windenrettung"]],"6":["Polizeiwache",["Zelle","Diensthundestaffel","Kriminalpolizei","Dienstgruppenleitung","Motorradstaffel","Großwache","Großgewahrsam","Autobahnpolizei"]],"7":["Leitstelle",[]],"8":["Polizeischule",["Weiterer Klassenraum"]],"9":["THW",["1. Technischer Zug: Fachgruppe Notversorgung/Notinstandsetzung","1. Technischer Zug: Zugtrupp","Fachgruppe Räumen","Fachgruppe Wassergefahren","2. Technischer Zug - Bergungsgruppe","2. Technischer Zug: Fachgruppe Notversorgung/Notinstandsetzung","2. Technischer Zug: Zugtrupp","Fachgruppe Ortung","Fachgruppe Wasserschaden/Pumpen","Fachgruppe Schwere Bergung","Fachgruppe Elektroversorgung","Ortsverbands-Mannschaftstransportwagen","Trupp Unbemannte Luftfahrtsysteme","Fachzug Führung und Kommunikation","Fachgruppe Logistik-Verpflegung","Fachgruppe Brückenbau"]],"10":["THW Bundesschule",["Weiterer Klassenraum"]],"11":["Bereitschaftspolizei",["2. Zug der 1. Hundertschaft","3. Zug der 1. Hundertschaft","Sonderfahrzeug: Gefangenenkraftwagen","Technischer Zug: Wasserwerfer","SEK: 1. Zug","SEK: 2. Zug","MEK: 1. Zug","MEK: 2. Zug","Diensthundestaffel","Reiterstaffel","Sonderfahrzeug: Lautsprecherkraftwagen"]],"12":["Schnelleinsatzgruppe (SEG)",["Führung","Sanitätsdienst","Wasserrettung","Rettungshundestaffel","SEG Drohne","Betreuungs- und Verpflegungsdienst","Technik und Sicherheit"]],"13":["Polizeihubschrauberstation",["Außenlastbehälter","Windenrettung"]],"14":["Bereitstellungsraum",[]],"15":["Wasserrettung",[]],"16":["Verbandszellen",["Zelle","Großgewahrsam"]],"17":["Polizei-Sondereinheiten",["SEK: 1. Zug","SEK: 2. Zug","MEK: 1. Zug","MEK: 2. Zug","Diensthundestaffel"]],"18":["Feuerwache (Kleinwache)",["Rettungsdienst","Abrollbehälter-Stellplatz","Wasserrettung","Flughafenfeuerwehr","Werkfeuerwehr","Netzersatzanlage 50","Großlüfter","Drohneneinheit","Verpflegungsdienst","Anhänger-Stellplatz","Bahnrettung","Tierrettung","Wald- und Vegetationsbrandbekämpfung"]],"19":["Polizeiwache (Kleinwache)",["Zelle","Diensthundestaffel","Kriminalpolizei","Dienstgruppenleitung","Motorradstaffel","Autobahnpolizei"]],"20":["Rettungswache (Kleinwache)",[]],"21":["Rettungshundestaffel",[]],"22":["Großer Komplex",[]],"23":["Kleiner Komplex",[]],"24":["Reiterstaffel",["Reiterstaffel"]],"25":["Bergrettungswache",["Höhenrettung","Drohneneinheit","Rettungshundestaffel","Rettungsdienst"]],"26":["Seenotrettungswache",[]],"27":["Schule für Seefahrt und Seenotrettung",["Weiterer Klassenraum"]],"28":["Hubschrauberstation (Seenotrettung)",[]],"29":["Autobahnpolizei",["Zelle"]]};
+  const VEH = {"0":"LF 20","1":"LF 10","2":"DLK 23","3":"ELW 1","4":"RW","5":"GW-A","6":"LF 8/6","7":"LF 20/16","8":"LF 10/6","9":"LF 16-TS","10":"GW-Öl","11":"GW-L2-Wasser","12":"GW-Messtechnik","13":"SW 1000","14":"SW 2000","15":"SW 2000-Tr","16":"SW-Kats","17":"TLF 2000","18":"TLF 3000","19":"TLF 8/8","20":"TLF 8/18","21":"TLF 16/24-Tr","22":"TLF 16/25","23":"TLF 16/45","24":"TLF 20/40","25":"TLF 20/40-SL","26":"TLF 16","27":"GW-Gefahrgut","28":"RTW","29":"NEF","30":"HLF 20","31":"RTH","32":"FuStW","33":"GW-Höhenrettung","34":"ELW 2","35":"leBefKw","36":"MTW","37":"TSF-W","38":"KTW","39":"GKW","40":"MTW-TZ","41":"MzGW (FGr N)","42":"LKW K 9","43":"BRmG R","44":"Anh DLE","45":"MLW 5","46":"WLF","47":"AB-Rüst","48":"AB-Atemschutz","49":"AB-Öl","50":"GruKw","51":"FüKW (Polizei)","52":"GefKw","53":"Dekon-P","54":"AB-Dekon-P","55":"KdoW-LNA","56":"KdoW-OrgL","57":"FwK","58":"KTW Typ B","59":"ELW 1 (SEG)","60":"GW-San","61":"Polizeihubschrauber","62":"AB-Schlauch","63":"GW-Taucher","64":"GW-Wasserrettung","65":"LKW 7 Lkr 19 tm","66":"Anh MzB","67":"Anh SchlB","68":"Anh MzAB","69":"Tauchkraftwagen","70":"MZB","71":"AB-MZB","72":"WaWe 10","73":"GRTW","74":"NAW","75":"FLF","76":"Rettungstreppe","77":"AB-Gefahrgut","78":"AB-Einsatzleitung","79":"SEK - ZF","80":"SEK - MTF","81":"MEK - ZF","82":"MEK - MTF","83":"GW-Werkfeuerwehr","84":"ULF mit Löscharm","85":"TM 50","86":"Turbolöscher","87":"TLF 4000","88":"KLF","89":"MLF","90":"HLF 10","91":"Rettungshundefahrzeug","92":"Anh Hund","93":"MTW-O","94":"DHuFüKW","95":"Polizeimotorrad","96":"Außenlastbehälter (allgemein)","97":"ITW","98":"Zivilstreifenwagen","100":"MLW 4","101":"Anh SwPu","102":"Anh 7","103":"FuStW (DGL)","104":"GW-L1","105":"GW-L2","106":"MTF-L","107":"LF-L","108":"AB-L","109":"MzGW SB","110":"NEA50","111":"NEA50","112":"NEA200","113":"NEA200","114":"GW-Lüfter","115":"Anh Lüfter","116":"AB-Lüfter","117":"AB-Tank","118":"Kleintankwagen","119":"AB-Lösch","120":"Tankwagen","121":"GTLF","122":"LKW 7 Lbw (FGr E)","123":"LKW 7 Lbw (FGr WP)","124":"MTW-OV","125":"MTW-Tr UL","126":"MTF Drohne","127":"GW-UAS","128":"ELW Drohne","129":"ELW 2 Drohne","130":"GW-Bt","131":"Bt-Kombi","132":"FKH","133":"Bt LKW","134":"Pferdetransporter klein","135":"Pferdetransporter groß","136":"Anh Pferdetransport","137":"Zugfahrzeug Pferdetransport","138":"GW-Verpflegung","139":"GW-Küche","140":"MTW-Verpflegung","141":"FKH","142":"AB-Küche","143":"Anh Schlauch","144":"FüKW (THW)","145":"FüKomKW","146":"Anh FüLa","147":"FmKW","148":"MTW-FGr K","149":"GW-Bergrettung (NEF)","150":"GW-Bergrettung","151":"ELW Bergrettung","152":"ATV","153":"Hundestaffel (Bergrettung)","154":"Schneefahrzeug","155":"Anh Höhenrettung (Bergrettung)","156":"Polizeihubschrauber mit verbauter Winde","157":"RTH Winde","158":"GW-Höhenrettung (Bergrettung)","159":"Seenotrettungskreuzer","160":"Seenotrettungsboot","161":"Hubschrauber (Seenotrettung)","162":"RW-Schiene","163":"HLF Schiene","164":"AB-Schiene","165":"LauKw","166":"PTLF 4000","167":"SLF","168":"Anh Sonderlöschmittel","169":"AB-Sonderlöschmittel","170":"AB-Wasser/Schaum","171":"GW-TeSi","172":"LKW Technik (Notstrom)","173":"MTW-TeSi","174":"Anh TeSi","175":"Anh NEA 50","176":"LKW 7 Lbw (FGr Log-V)","177":"MTW-FGr Log-V","178":"Anh 12 Lbw (FGr Log-V)","179":"AB-NEA50","180":"AB-NEA200","181":"MzGW (FGr BrB)","182":"Mobilkran","183":"Anh Plattform (FGr BrB)","184":"FuStW (AP)","185":"GW-Tierrettung","186":"Anh Tierrettung","187":"TLF 3000 W","188":"TLF 5000 W","189":"GTLF 10000 W","190":"GW-Waldbrand","191":"Anh Waldbrand","192":"AB-Waldbrand","193":"ITH"};
+  // Kleinwachen meldet die API als Typ 0/2/6 mit small_building. Hier zählen sie als 18/20/19.
+  const SMALL_OF = { 0: 18, 2: 20, 6: 19 };
+  const typeOf = (b) => (b.small_building && SMALL_OF[b.building_type] != null ? SMALL_OF[b.building_type] : b.building_type);
+  const bldName = (t) => (BLD[t] ? BLD[t][0] : 'Gebäudetyp ' + t);
+>>>>>>> origin/main
 
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
@@ -9438,6 +10013,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       else if (k === 'checked' || k === 'selected' || k === 'disabled' || k === 'value') el[k] = v;
       else el.setAttribute(k, v === true ? '' : v);
     }
+<<<<<<< HEAD
     for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
     return el;
   }
@@ -9764,6 +10340,550 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     if (n < 60) setTimeout(() => wait(n + 1), 500);
     else console.warn('[Landkreise] Karte nicht gefunden, Overlay nicht verfügbar.');
   })(0);
+=======
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    return el;
+  }
+  const num = (n) => Math.round(n).toLocaleString('de-DE');
+  const km = (d) => (d < 10 ? d.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : num(d)) + ' km';
+
+  /* ------------------------------------------------------------------ *
+   * Daten
+   * ------------------------------------------------------------------ */
+  const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
+  const asList = (d) => (Array.isArray(d) ? d : (d && Array.isArray(d.result) ? d.result : []));
+  let D = null;            // { own, all, vehicles, alliance }
+  let loading = null, loadError = '';
+  const place = (b) => ({ id: b.id, name: String(b.caption || bldName(typeOf(b))), type: String(typeOf(b)), lat: Number(b.latitude), lng: Number(b.longitude), ext: (Array.isArray(b.extensions) ? b.extensions : []).filter((e) => e && e.available !== false).map((e) => String(e.caption)) });
+  const located = (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && (p.lat !== 0 || p.lng !== 0);
+
+  function loadData(force) {
+    if (loading) return loading;
+    if (D && !force && (!S.alliance || D.alliance)) return Promise.resolve();
+    loadError = '';
+    const o = { force: !!force };
+    const withAlliance = S.alliance;
+    loading = Promise.all([lssJson('/api/buildings', o), lssJson('/api/vehicles', o), withAlliance ? lssJson('/api/alliance_buildings', o) : null])
+      .then(([bl, vl, al]) => {
+        const own = asList(bl).map(place).filter(located);
+        const ids = new Set(own.map((p) => p.id));
+        D = { own, all: own.concat(asList(al).map(place).filter((p) => located(p) && !ids.has(p.id))), vehicles: asList(vl), alliance: withAlliance };
+        cache = {};
+      })
+      .catch((e) => { loadError = 'Daten konnten nicht geladen werden (' + (e.message || e) + ').'; })
+      .finally(() => { loading = null; });
+    return loading;
+  }
+
+  /* ---------- Arten und Standorte ---------- */
+  let cache = {};
+  const cached = (key, fn) => (key in cache ? cache[key] : (cache[key] = fn()));
+  const places = () => (S.alliance && D.alliance ? D.all : D.own);
+  const vehKeys = (v) => (v.vehicle_type_caption ? [String(v.vehicle_type), 'c:' + v.vehicle_type_caption] : [String(v.vehicle_type)]);
+
+  function keyName(mode, key) {
+    if (mode === 'b') return bldName(key);
+    if (mode === 'v') return key.startsWith('c:') ? key.slice(2) + ' (eigene Klasse)' : VEH[key] || 'Fahrzeugtyp ' + key;
+    const i = key.indexOf(':');
+    return bldName(key.slice(0, i)) + ' – ' + key.slice(i + 1);
+  }
+  // Alle Arten eines Modus mit Anzahl: vorhandene zuerst, dann alphabetisch
+  function kinds(mode) {
+    return cached('kinds|' + mode + '|' + S.alliance, () => {
+      const n = {};
+      const add = (k) => { n[k] = (n[k] || 0) + 1; };
+      if (mode === 'v') { Object.keys(VEH).forEach((k) => { n[k] = 0; }); D.vehicles.forEach((v) => vehKeys(v).forEach(add)); }
+      else if (mode === 'b') { Object.keys(BLD).forEach((k) => { n[k] = 0; }); places().forEach((p) => add(p.type)); }
+      else {
+        Object.entries(BLD).forEach(([t, b]) => b[1].forEach((x) => { n[t + ':' + x] = 0; }));
+        places().forEach((p) => p.ext.forEach((x) => add(p.type + ':' + x)));
+      }
+      return Object.entries(n).map(([key, count]) => ({ key, count, name: keyName(mode, key) }))
+        .sort((a, b) => (b.count > 0) - (a.count > 0) || a.name.localeCompare(b.name, 'de', { numeric: true }));
+    });
+  }
+  // Standorte der gewählten Arten: [{ lat, lng, n, name }]
+  function points() {
+    const sel = S.sel[S.mode];
+    return cached('pts|' + S.mode + '|' + S.alliance + '|' + JSON.stringify(sel), () => {
+      const set = new Set(sel), out = [];
+      if (!set.size) return out;
+      if (S.mode === 'v') {
+        const n = new Map();
+        D.vehicles.forEach((v) => { if (vehKeys(v).some((k) => set.has(k))) n.set(v.building_id, (n.get(v.building_id) || 0) + 1); });
+        D.own.forEach((p) => { if (n.has(p.id)) out.push({ lat: p.lat, lng: p.lng, name: p.name, n: n.get(p.id) }); });
+      } else {
+        places().forEach((p) => {
+          const c = S.mode === 'b' ? (set.has(p.type) ? 1 : 0) : p.ext.filter((x) => set.has(p.type + ':' + x)).length;
+          if (c) out.push({ lat: p.lat, lng: p.lng, name: p.name, n: c });
+        });
+      }
+      return out;
+    });
+  }
+
+  /* ---------- Rechnen ---------- */
+  const RAD = Math.PI / 180, KM_DEG = 111.195, EARTH_KM = 40075.017;
+  // Entfernung in km, für die hier nötigen Strecken genau genug und schnell
+  function dist(a, b) {
+    const x = (a.lng - b.lng) * Math.cos((a.lat + b.lat) / 2 * RAD), y = a.lat - b.lat;
+    return Math.sqrt(x * x + y * y) * KM_DEG;
+  }
+  function around(at, pts, radius) {
+    let n = 0, best = null, bd = Infinity;
+    for (const p of pts) {
+      const d = dist(at, p);
+      if (d <= radius) n += p.n;
+      if (d < bd) { bd = d; best = p; }
+    }
+    return { n, nearest: best, d: bd };
+  }
+  const ptsKey = () => S.mode + '|' + S.alliance + '|' + S.radius[S.mode] + '|' + JSON.stringify(S.sel[S.mode]);
+  // Automatische Skala: 95 % der Standorte liegen darunter, damit einzelne Ballungen nicht alles andere blass machen
+  function autoFull() {
+    return cached('full|' + ptsKey(), () => {
+      const pts = points();
+      if (!pts.length) return 1;
+      const step = Math.max(1, Math.floor(pts.length / 1500)), v = [];
+      for (let i = 0; i < pts.length; i += step) v.push(around(pts[i], pts, S.radius[S.mode]).n);
+      v.sort((a, b) => a - b);
+      return Math.max(1, v[Math.floor((v.length - 1) * 0.95)]);
+    });
+  }
+  const fullAt = () => S.full[S.mode] || autoFull();
+  // Eigene Standorte ohne die gewählte Art im Umkreis; benachbarte werden zu einer Lücke zusammengefasst
+  function gaps() {
+    return cached('gaps|' + ptsKey(), () => {
+      const pts = points(), r = S.radius[S.mode];
+      if (!pts.length) return { missing: D.own.length, list: [] };
+      const far = D.own.map((p) => ({ p, a: around(p, pts, r) })).filter((x) => x.a.d > r).sort((a, b) => b.a.d - a.a.d);
+      const list = [];
+      for (const x of far) {
+        if (list.length >= 8) break;
+        if (!list.some((y) => dist(x.p, y.p) <= r)) list.push(x);
+      }
+      return { missing: far.length, list };
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Ebene auf der Karte
+   * ------------------------------------------------------------------ */
+  // Je eine Farbe von hell nach dunkel: Violett = Anzahl, Rot = Lücke. Beide heben sich von der Karte ab.
+  const RAMP = {
+    heat: [[186, 146, 246], [150, 98, 222], [112, 50, 180], [62, 10, 115]],
+    gap: [[250, 180, 160], [235, 110, 85], [195, 40, 35], [110, 5, 15]],
+  };
+  const ALPHA = [0.5, 1];
+  function color(ramp, t) {
+    const x = Math.min(1, Math.max(0, t)) * (ramp.length - 1), i = Math.min(ramp.length - 2, Math.floor(x)), f = x - i;
+    return ramp[i].map((c, k) => Math.round(c + (ramp[i + 1][k] - c) * f));
+  }
+  const alphaAt = (t) => ALPHA[0] + (ALPHA[1] - ALPHA[0]) * Math.min(1, Math.max(0, t));
+  function lut(view) {
+    const out = new Uint8ClampedArray(256 * 4);
+    for (let i = 0; i < 256; i++) out.set([...color(RAMP[view], i / 255), Math.round(255 * alphaAt(i / 255))], i * 4);
+    return out;
+  }
+  const LUT = { heat: lut('heat'), gap: lut('gap') };
+  const GAP_SPAN = 3;     // Lücke: hellste Farbe ab Umkreis, dunkelste ab dem 3-Fachen
+  const MIN_PX = 9;       // weit herausgezoomt: Punkte bleiben sichtbar
+  const PAD = 0.2;        // Rand um den Kartenausschnitt, damit beim Schieben nichts fehlt
+
+  let map = null, canvas = null, corner = null;
+  const isLeaflet = (m) => !!(m && typeof m.getPanes === 'function' && typeof m.latLngToLayerPoint === 'function' && window.L);
+  const world = (lat, lng, size) => {
+    const s = Math.sin(Math.min(85, Math.max(-85, lat)) * RAD);
+    return [(lng + 180) / 360 * size, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * size];
+  };
+  const pxPerKm = (lat, size) => size / (EARTH_KM * Math.cos(lat * RAD));
+
+  function pane() {
+    if (typeof map.createPane !== 'function') return map.getPanes().overlayPane;
+    let p = map.getPane('lssHeatmapPane');
+    if (!p) {
+      p = map.createPane('lssHeatmapPane');
+      p.style.zIndex = 350;            // über den Kacheln (200), unter Linien (400) und Symbolen (600)
+      p.style.pointerEvents = 'none';
+    }
+    return p;
+  }
+  // Für jede Zelle im Umkreis (in px) eines Punkts fn(Index, Abstand²) aufrufen
+  function splat(g, x, y, r, fn) {
+    const c = g.cell, r2 = r * r;
+    const x0 = Math.max(0, Math.ceil((x - r) / c - 0.5)), x1 = Math.min(g.w - 1, Math.floor((x + r) / c - 0.5));
+    const y0 = Math.max(0, Math.ceil((y - r) / c - 0.5)), y1 = Math.min(g.h - 1, Math.floor((y + r) / c - 0.5));
+    for (let j = y0; j <= y1; j++) {
+      const dy = (j + 0.5) * c - y;
+      for (let i = x0; i <= x1; i++) {
+        const dx = (i + 0.5) * c - x, d2 = dx * dx + dy * dy;
+        if (d2 <= r2) fn(j * g.w + i, d2);
+      }
+    }
+  }
+  function draw() {
+    if (!map) return;
+    if (!S.on || !D) { if (canvas) canvas.style.display = 'none'; return; }
+    const size = map.getSize();
+    if (!size.x || !size.y) return;
+    if (!canvas) {
+      canvas = h('canvas', { id: 'lhm-canvas', class: 'leaflet-zoom-animated', 'aria-hidden': 'true' });
+      pane().append(canvas);
+    }
+    const zoom = map.getZoom(), ws = 256 * Math.pow(2, zoom);
+    const pad = [Math.round(size.x * PAD), Math.round(size.y * PAD)];
+    const nw = map.containerPointToLatLng([-pad[0], -pad[1]]);
+    const [ox, oy] = world(nw.lat, nw.lng, ws);
+    const radius = S.radius[S.mode], ctr = map.getCenter();
+    const rPx = radius * pxPerKm(ctr.lat, ws);
+    const pts = points();
+    // Feine Zellen, solange das Rechnen flüssig bleibt; bei sehr vielen Standorten und großem Umkreis gröbere
+    const reach = S.view === 'gap' ? GAP_SPAN * rPx : rPx, areaPx = (size.x + 2 * pad[0]) * (size.y + 2 * pad[1]);
+    const work = pts.length * Math.min(areaPx, Math.PI * reach * reach) + (S.view === 'gap' ? D.own.length * Math.min(areaPx, Math.PI * rPx * rPx) : 0);
+    const cell = [3, 4, 5, 6, 8].find((c) => work / (c * c) < 5e7) || 10;
+    const g = { cell, w: Math.ceil((size.x + 2 * pad[0]) / cell), h: Math.ceil((size.y + 2 * pad[1]) / cell) };
+    const cells = g.w * g.h;
+    const img = new ImageData(g.w, g.h), px = img.data;
+    const put = (i, view, t) => { const k = Math.min(255, Math.max(0, Math.round(t * 255))) * 4, L = LUT[view]; px[i * 4] = L[k]; px[i * 4 + 1] = L[k + 1]; px[i * 4 + 2] = L[k + 2]; px[i * 4 + 3] = L[k + 3]; };
+    const each = (list, fn) => { for (const p of list) { const [x, y] = world(p.lat, p.lng, ws); fn(p, x - ox, y - oy, pxPerKm(p.lat, ws)); } };
+
+    if (S.view === 'heat' && pts.length) {
+      // Anzahl im Umkreis: innen voll gezählt, am Rand weich auslaufend
+      const v = new Float32Array(cells), full = fullAt();
+      each(pts, (p, x, y, ppk) => {
+        const r = Math.max(MIN_PX, radius * ppk), r2 = r * r;
+        splat(g, x, y, r, (i, d2) => { const q = d2 / r2; v[i] += q < 0.5 ? p.n : p.n * (1 - q) * 2; });
+      });
+      for (let i = 0; i < cells; i++) {
+        if (!v[i]) continue;
+        put(i, 'heat', full > 1 ? (v[i] - 1) / (full - 1) : 1);
+        if (v[i] < 1) px[i * 4 + 3] *= v[i];
+      }
+    } else if (S.view === 'gap' && S.sel[S.mode].length) {
+      // Lücke: ein eigener Standort ist im Umkreis, die gewählte Art aber nicht
+      const near = new Float32Array(cells).fill(Infinity), area = new Uint8Array(cells);
+      each(D.own, (p, x, y, ppk) => splat(g, x, y, Math.max(MIN_PX, radius * ppk), (i) => { area[i] = 1; }));
+      each(pts, (p, x, y, ppk) => {
+        const k = 1 / (ppk * ppk);
+        // Mindestens so groß wie die Fläche der Standorte, sonst sähe weit herausgezoomt alles nach Lücke aus
+        const min = radius * ppk < MIN_PX ? MIN_PX : 0;
+        splat(g, x, y, Math.max(min, radius * GAP_SPAN * ppk), (i, d2) => { const d = min && d2 <= min * min ? 0 : d2 * k; if (d < near[i]) near[i] = d; });
+      });
+      for (let i = 0; i < cells; i++) {
+        if (!area[i]) continue;
+        const t = (Math.sqrt(near[i]) / radius - 1) / (GAP_SPAN - 1);
+        if (t > 0) put(i, 'gap', t);
+      }
+    }
+    canvas.width = g.w; canvas.height = g.h;
+    canvas.getContext('2d').putImageData(img, 0, 0);
+    Object.assign(canvas.style, { display: '', width: g.w * cell + 'px', height: g.h * cell + 'px', opacity: S.opacity / 100 });
+    canvas._nw = nw; canvas._zoom = zoom;
+    window.L.DomUtil.setPosition(canvas, map.latLngToLayerPoint(nw));
+  }
+  // Beim Zoomen mit der Karte mitwachsen, danach wird neu gerechnet
+  function onZoomAnim(e) {
+    if (!canvas || canvas.style.display === 'none' || !canvas._nw) return;
+    if (typeof map._latLngToNewLayerPoint !== 'function' || !window.L.DomUtil.setTransform) { canvas.style.display = 'none'; return; }
+    window.L.DomUtil.setTransform(canvas, map._latLngToNewLayerPoint(canvas._nw, e.zoom, e.center), Math.pow(2, e.zoom - canvas._zoom));
+  }
+  let frame = 0;
+  function redraw() { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); }
+
+  /* ------------------------------------------------------------------ *
+   * Knopf und Legende auf der Karte
+   * ------------------------------------------------------------------ */
+  let ui = { q: '', own: false };
+  const unit = (n) => (S.mode === 'v' ? (n === 1 ? 'Fahrzeug' : 'Fahrzeuge') : S.mode === 'b' ? 'Gebäude' : n === 1 ? 'Erweiterung' : 'Erweiterungen');
+  const selText = () => { const s = S.sel[S.mode].map((k) => keyName(S.mode, k)); return s.length > 2 ? s.slice(0, 2).join(', ') + ' und ' + (s.length - 2) + ' weitere' : s.join(', '); };
+  const gradient = (view) => 'linear-gradient(90deg,' + [0, 0.25, 0.5, 0.75, 1].map((t) => 'rgba(' + color(RAMP[view], t).join(',') + ',' + alphaAt(t) + ') ' + t * 100 + '%').join(',') + ')';
+
+  function addControl() {
+    if (corner) corner.remove();
+    const C = window.L.Control.extend({
+      options: { position: S.pos },
+      onAdd: () => {
+        const el = h('div', { id: 'lhm-ctl', class: 'leaflet-control' });
+        window.L.DomEvent.disableClickPropagation(el);
+        if (window.L.DomEvent.disableScrollPropagation) window.L.DomEvent.disableScrollPropagation(el);
+        return el;
+      },
+    });
+    const c = new C();
+    map.addControl(c);
+    corner = { remove: () => map.removeControl(c) };
+    renderControl();
+  }
+  function renderControl() {
+    const el = document.getElementById('lhm-ctl');
+    if (!el) return;
+    el.className = 'leaflet-control lhm' + (S.theme === 'light' ? ' light' : '');
+    el.innerHTML = '';
+    const r = S.radius[S.mode], sel = S.sel[S.mode];
+    let body = null;
+    if (S.on) {
+      if (loadError) body = h('div', { class: 'err' }, loadError);
+      else if (!D) body = h('div', { class: 'muted' }, 'Lädt …');
+      else if (!sel.length) body = h('div', { class: 'muted' }, 'Noch keine Art gewählt.');
+      else {
+        const f = fullAt(), gap = S.view === 'gap';
+        body = [h('div', { class: 'lhm-title' }, gap ? 'Lücken: ' + selText() : selText()),
+          h('div', { class: 'lhm-bar', style: { background: gradient(S.view) + ',#e9ecd9' } }),
+          h('div', { class: 'lhm-scale' }, h('span', null, gap ? 'über ' + km(r) : '1'), h('span', null, gap ? 'ab ' + km(r * GAP_SPAN) + ' entfernt' : f > 1 ? 'ab ' + num(f) : '')),
+          h('div', { class: 'muted' }, gap ? 'Entfernung zum nächsten Standort' : unit(2) + ' im Umkreis von ' + km(r)),
+          h('div', { id: 'lhm-read', 'aria-live': 'off' }, 'Maus über die Karte bewegen')];
+      }
+    }
+    el.append(h('div', { class: 'lhm-btns' },
+      h('button', { type: 'button', class: 'lhm-btn', title: 'Heatmap einstellen', onclick: togglePanel }, 'Heatmap'),
+      h('button', { type: 'button', class: 'lhm-btn' + (S.on ? ' on' : ''), 'aria-pressed': String(S.on), title: S.on ? 'Heatmap ausblenden' : 'Heatmap einblenden', onclick: () => setOn(!S.on) }, S.on ? 'An' : 'Aus')));
+    if (body) el.append(h('div', { class: 'lhm-legend' }, body));
+  }
+  let readFrame = 0;
+  function onMouse(e) {
+    if (!S.on || !D || !e.latlng) return;
+    cancelAnimationFrame(readFrame);
+    readFrame = requestAnimationFrame(() => {
+      const el = document.getElementById('lhm-read');
+      if (!el || !D) return;
+      const pts = points();
+      if (!pts.length) { el.textContent = 'Davon gibt es noch keinen Standort.'; return; }
+      const a = around(e.latlng, pts, S.radius[S.mode]);
+      el.innerHTML = '';
+      el.append(h('b', null, num(a.n) + ' ' + unit(a.n)), ' hier im Umkreis', h('br'), 'Nächster Standort: ' + km(a.d) + ', ' + a.nearest.name);
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Einstellungsfenster (verschiebbar, verdeckt die Karte nicht)
+   * ------------------------------------------------------------------ */
+  let liveTimer = 0;
+  function changed(what) {
+    save();
+    clearTimeout(liveTimer);
+    if (what !== 'live') { redraw(); renderControl(); renderPanel(); return; }
+    // Beim Ziehen am Regler erst rechnen, wenn er kurz stillsteht
+    liveTimer = setTimeout(() => { redraw(); renderControl(); renderInfo(); }, 80);
+  }
+  function refresh(force) {
+    const p = loadData(force);
+    renderControl(); renderPanel();
+    return p.then(() => { redraw(); renderControl(); renderPanel(); });
+  }
+  function setOn(on) {
+    S.on = on; save();
+    if (on) { refresh(); if (!S.sel[S.mode].length) openPanel(); } else { redraw(); renderControl(); renderPanel(); }
+  }
+  const panel = () => document.getElementById('lhm-panel');
+  function togglePanel() { if (panel()) panel().remove(); else openPanel(); }
+  function openPanel() {
+    if (panel()) return;
+    const box = h('div', { id: 'lhm-panel', class: 'lhm', role: 'dialog', 'aria-label': 'Heatmap' },
+      h('header', { onpointerdown: drag }, h('b', null, 'Heatmap'), h('span', { class: 'muted' }, 'v' + VERSION),
+        h('button', { type: 'button', class: 'lhm-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: () => box.remove() }, '×')),
+      h('div', { id: 'lhm-body' }));
+    document.body.append(box);
+    const m = map && map.getContainer().getBoundingClientRect();
+    const w = box.offsetWidth;
+    // Neben der Karte ist oft kein Platz: rechts oben auf die Karte, ganz im Fenster
+    box.style.left = Math.max(8, Math.min(innerWidth - w - 8, (m ? m.right : innerWidth) - w - 12)) + 'px';
+    box.style.top = Math.max(8, Math.min(innerHeight - 420, (m ? m.top : 60) + 12)) + 'px';
+    box.style.maxHeight = Math.max(260, innerHeight - parseFloat(box.style.top) - 8) + 'px';
+    renderPanel();
+    if (map) refresh();
+  }
+  function drag(e) {
+    if (e.target.closest('button')) return;
+    const box = panel(), r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    e.preventDefault();
+    const move = (ev) => {
+      box.style.left = Math.max(0, Math.min(innerWidth - 80, ev.clientX - dx)) + 'px';
+      box.style.top = Math.max(0, Math.min(innerHeight - 40, ev.clientY - dy)) + 'px';
+    };
+    const up = () => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+  }
+  const seg = (list, cur, fn, label) => h('div', { class: 'lhm-seg', role: 'group', 'aria-label': label }, list.map(([k, l]) =>
+    h('button', { type: 'button', class: k === cur ? 'on' : '', 'aria-pressed': String(k === cur), onclick: () => fn(k) }, l)));
+  // Regler mit Zahlenfeld
+  function slider(label, value, min, max, suffix, fn) {
+    const a = h('input', { type: 'range', min, max, step: 1, value, 'aria-label': label });
+    const b = h('input', { type: 'number', min, max, step: 1, value, 'aria-label': label + ' als Zahl' });
+    a.addEventListener('input', () => { b.value = a.value; fn(Number(a.value)); });
+    b.addEventListener('change', () => { const x = Math.round(clamp(b.value || min, min, max, min)); a.value = b.value = x; fn(x); });
+    return h('div', { class: 'lhm-row' }, h('span', { class: 'lhm-lab' }, label), a, b, h('span', null, suffix));
+  }
+
+  function renderPanel() {
+    const box = panel();
+    if (!box) return;
+    box.className = 'lhm' + (S.theme === 'light' ? ' light' : '');
+    const body = document.getElementById('lhm-body'), scroll = body.scrollTop;
+    const listTop = (document.getElementById('lhm-list') || {}).scrollTop || 0;
+    body.innerHTML = '';
+    if (!map) {
+      body.append(h('p', null, 'Die Heatmap braucht die normale Spielkarte (OpenStreetMap). Auf dieser Seite wurde sie nicht gefunden. Nutzt du die Apple-Karte, stelle sie in den Spieleinstellungen um.'));
+      return;
+    }
+    const mode = S.mode;
+    body.append(
+      h('div', { class: 'lhm-row' },
+        h('label', null, h('input', { type: 'checkbox', checked: S.on, onchange: (e) => setOn(e.target.checked) }), ' Auf der Karte zeigen'),
+        h('button', { type: 'button', class: 'lhm-btn', style: { marginLeft: 'auto' }, disabled: !!loading, title: 'Gebäude und Fahrzeuge neu vom Spiel laden', onclick: () => refresh(true) }, loading ? 'Lädt …' : 'Daten neu laden')),
+      seg(MODES, mode, (k) => { S.mode = k; ui.q = ''; changed(); }, 'Was zeigen'),
+      seg([['heat', 'Anzahl im Umkreis'], ['gap', 'Lücken']], S.view, (k) => { S.view = k; changed(); }, 'Ansicht'));
+    if (loadError) body.append(h('p', { class: 'err' }, loadError));
+    if (!D) { if (!loadError) body.append(h('p', { class: 'muted' }, 'Gebäude und Fahrzeuge werden geladen …')); return; }
+
+    // Auswahl
+    const sel = S.sel[mode];
+    const toggle = (k, on) => { S.sel[mode] = on ? [...sel.filter((x) => x !== k), k] : sel.filter((x) => x !== k); if (on && !S.on) S.on = true; changed(); };
+    const list = h('div', { id: 'lhm-list' });
+    const fill = () => {
+      const q = ui.q.trim().toLowerCase();
+      const rows = kinds(mode).filter((x) => (!ui.own || x.count || sel.includes(x.key)) && (!q || x.name.toLowerCase().includes(q)));
+      list.innerHTML = '';
+      list.append(...rows.map((x) => h('label', { class: x.count ? '' : 'muted' },
+        h('input', { type: 'checkbox', checked: sel.includes(x.key), onchange: (e) => toggle(x.key, e.target.checked) }), h('span', null, x.name), h('span', { class: 'n' }, num(x.count)))));
+      if (!rows.length) list.append(h('p', { class: 'muted' }, 'Nichts gefunden.'));
+    };
+    fill();
+    body.append(
+      h('div', { class: 'lhm-row' },
+        h('input', { type: 'search', placeholder: 'Suchen …', 'aria-label': 'Art suchen', value: ui.q, oninput: (e) => { ui.q = e.target.value; fill(); } }),
+        h('label', null, h('input', { type: 'checkbox', checked: ui.own, onchange: (e) => { ui.own = e.target.checked; fill(); } }), ' nur vorhandene')),
+      sel.length ? h('div', { class: 'lhm-chips' }, sel.map((k) => h('button', { type: 'button', title: 'Abwählen', onclick: () => toggle(k, false) }, keyName(mode, k) + ' ×')),
+        sel.length > 1 && h('button', { type: 'button', class: 'plain', onclick: () => { S.sel[mode] = []; changed(); } }, 'Alle abwählen')) : '',
+      list,
+      slider('Umkreis', S.radius[mode], 1, 100, 'km', (x) => { S.radius[mode] = x; changed('live'); }));
+    if (mode !== 'v') body.append(h('div', { class: 'lhm-row' }, h('label', null, h('input', { type: 'checkbox', checked: S.alliance, onchange: (e) => { S.alliance = e.target.checked; save(); refresh(); } }), ' Verbandsgebäude mitzählen')));
+    body.append(h('div', { id: 'lhm-info' }));
+    body.append(h('details', { open: ui.more, ontoggle: (e) => { ui.more = e.target.open; } }, h('summary', null, 'Darstellung'),
+      S.view === 'heat' && h('div', { class: 'lhm-row' }, h('span', { class: 'lhm-lab' }, 'Dunkelste Farbe ab'),
+        h('input', { type: 'number', min: 1, max: 9999, placeholder: 'auto', value: S.full[mode] || '', 'aria-label': 'Dunkelste Farbe ab dieser Anzahl', onchange: (e) => { S.full[mode] = Math.round(clamp(e.target.value || 0, 0, 9999, 0)); e.target.value = S.full[mode] || ''; changed('live'); } }),
+        h('span', { class: 'muted' }, 'leer = automatisch')),
+      slider('Deckkraft', S.opacity, 20, 100, '%', (x) => { S.opacity = x; save(); if (canvas) canvas.style.opacity = x / 100; }),
+      h('div', { class: 'lhm-row' }, h('span', { class: 'lhm-lab' }, 'Knopf auf der Karte'), h('select', { 'aria-label': 'Position des Knopfs', onchange: (e) => { S.pos = e.target.value; save(); addControl(); } }, POSITIONS.map(([k, l]) => h('option', { value: k, selected: S.pos === k }, l)))),
+      h('div', { class: 'lhm-row' }, h('span', { class: 'lhm-lab' }, 'Farbschema'), h('select', { 'aria-label': 'Farbschema', onchange: (e) => { S.theme = e.target.value; changed(); } }, [['dark', 'Dunkel'], ['light', 'Hell']].map(([k, l]) => h('option', { value: k, selected: S.theme === k }, l))))));
+    renderInfo();
+    body.scrollTop = scroll; list.scrollTop = listTop;
+  }
+  // Zusammenfassung und die größten Lücken
+  function renderInfo() {
+    const el = document.getElementById('lhm-info');
+    if (!el || !D) return;
+    el.innerHTML = '';
+    if (!S.sel[S.mode].length) { el.append(h('p', { class: 'muted' }, 'Wähle oben eine oder mehrere Arten. Mehrere werden zusammengezählt.')); return; }
+    const pts = points(), r = S.radius[S.mode], total = pts.reduce((s, p) => s + p.n, 0);
+    if (!pts.length) { el.append(h('p', null, 'Davon hast du noch nichts.')); return; }
+    if (S.view === 'heat') { el.append(h('p', { class: 'muted' }, num(total) + ' ' + unit(total) + ' an ' + num(pts.length) + (pts.length === 1 ? ' Standort.' : ' Standorten.'))); return; }
+    const g = gaps();
+    el.append(h('p', null, g.missing
+      ? num(g.missing) + ' von ' + num(D.own.length) + ' eigenen Gebäuden haben im Umkreis von ' + km(r) + ' nichts davon.'
+      : 'Keine Lücke: Alle deine Gebäude haben im Umkreis von ' + km(r) + ' mindestens einen Standort.'));
+    if (g.list.length) {
+      el.append(h('p', { class: 'muted' }, 'Größte Lücken (Klick springt hin):'),
+        h('ol', null, g.list.map((x) => h('li', null, h('button', { type: 'button', class: 'plain', title: 'Nächster Standort: ' + x.a.nearest.name, onclick: () => jump(x.p) }, x.p.name), h('span', { class: 'n' }, km(x.a.d))))));
+    }
+  }
+  function jump(p) {
+    if (!S.on) setOn(true);
+    // Zoomstufe, bei der die Lücke samt Umgebung in die Karte passt
+    const size = map.getSize(), want = Math.min(size.x, size.y) / (6 * S.radius[S.mode]);
+    map.setView([p.lat, p.lng], Math.round(clamp(Math.log2(want / pxPerKm(p.lat, 256)), 5, 14, 10)));
+  }
+
+  /* ---------- Stil ---------- */
+  const CSS = `
+  .lhm{--bg:#1e2126;--bg2:#262a30;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-line:#4a505a;--btn:#33383f;--accent:#8b5fd0;--err:#ff7b72;background:var(--bg);color:var(--fg);font:12px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif;border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+  .lhm.light{--bg:#fff;--bg2:#f6f6f6;--fg:#222;--fg2:#666;--line:#d5d5d5;--in-bg:#fff;--in-line:#c4c4c4;--btn:#f0f0f0;--accent:#7032b4;--err:#c9302c}
+  .lhm *{box-sizing:border-box}
+  .lhm label,.lhm span,.lhm b,.lhm p,.lhm li,.lhm summary{color:var(--fg);font-size:12px}
+  .lhm .muted,.lhm .muted span{color:var(--fg2)}
+  .lhm .err{color:var(--err)}
+  .lhm p{margin:4px 0}
+  .lhm label{margin:0;font-weight:normal;cursor:pointer}
+  .lhm input[type=checkbox]{margin:0;vertical-align:-2px}
+  .lhm-btn{border:1px solid var(--in-line);background:var(--btn);color:var(--fg);border-radius:4px;padding:3px 9px;cursor:pointer;font:inherit}
+  .lhm-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .lhm-btn:disabled{opacity:.6;cursor:default}
+  .lhm button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  #lhm-ctl{padding:4px;max-width:230px}
+  .lhm-btns{display:flex;gap:4px}
+  .lhm-legend{padding:6px 4px 2px;width:210px}
+  .lhm-title{font-weight:600;overflow-wrap:anywhere}
+  .lhm-bar{height:10px;border-radius:3px;margin:4px 0 2px;box-shadow:inset 0 0 0 1px var(--line)}
+  .lhm-scale{display:flex;justify-content:space-between}
+  #lhm-read{margin-top:4px;padding-top:4px;border-top:1px solid var(--line);min-height:54px;overflow-wrap:anywhere}
+  #lhm-panel{position:fixed;z-index:9000;width:330px;max-width:calc(100vw - 16px);display:flex;flex-direction:column}
+  #lhm-panel header{display:flex;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);cursor:move;touch-action:none;user-select:none}
+  #lhm-panel header b{font-size:14px}
+  .lhm-x{margin-left:auto;border:0;background:none;color:var(--fg2);font-size:20px;line-height:1;cursor:pointer}
+  #lhm-body{overflow:auto;padding:8px 10px}
+  .lhm-row{display:flex;gap:6px;align-items:center;margin:6px 0}
+  .lhm-lab{flex:0 0 74px}
+  .lhm details .lhm-lab{flex-basis:118px}
+  .lhm input[type=range]{flex:1;min-width:0;accent-color:var(--accent);margin:0}
+  .lhm input[type=search]{flex:1;min-width:0}
+  .lhm input[type=search],.lhm input[type=number],.lhm select{height:26px;border:1px solid var(--in-line);border-radius:3px;padding:2px 6px;background:var(--in-bg);color:var(--fg);font:inherit}
+  .lhm input[type=number]{width:58px}
+  .lhm-seg{display:flex;margin:6px 0;border:1px solid var(--in-line);border-radius:4px;overflow:hidden}
+  .lhm-seg button{flex:1;border:0;background:var(--btn);color:var(--fg);padding:4px 6px;cursor:pointer;font:inherit}
+  .lhm-seg button+button{border-left:1px solid var(--in-line)}
+  .lhm-seg button.on{background:var(--accent);color:#fff}
+  #lhm-list{height:170px;overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--bg2);padding:2px 0}
+  #lhm-list label{display:flex;gap:7px;align-items:flex-start;padding:2px 8px}
+  #lhm-list label:hover{background:var(--btn)}
+  #lhm-list p{padding:0 8px}
+  #lhm-list input{margin-top:2px}
+  .lhm .n{margin-left:auto;padding-left:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .lhm-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0;max-height:80px;overflow:auto}
+  .lhm-chips button:not(.plain){border:1px solid var(--accent);background:none;color:var(--fg);border-radius:10px;padding:1px 8px;cursor:pointer;font:inherit}
+  .lhm .plain{border:0;background:none;padding:1px 0;color:var(--fg);text-decoration:underline;cursor:pointer;font:inherit;text-align:left}
+  .lhm ol{margin:2px 0;padding-left:20px}
+  .lhm li{padding:1px 0}
+  .lhm li button{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+  .lhm li .n{float:right}
+  .lhm details{border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+  .lhm summary{cursor:pointer;display:list-item}
+  #lhm-canvas{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;max-width:none}
+  `;
+  document.head.append(h('style', { id: 'lhm-style' }, CSS));
+
+  /* ---------- Start: warten, bis das Spiel die Karte angelegt hat ---------- */
+  function start(tries) {
+    // window.map ist vor dem Start der Karte das HTML-Element #map
+    if (!isLeaflet(window.map)) { if (tries < 60) setTimeout(() => start(tries + 1), 500); return; }
+    map = window.map;
+    map.on('moveend', redraw);
+    map.on('resize', redraw);
+    map.on('zoomanim', onZoomAnim);
+    map.on('mousemove', onMouse);
+    map.on('click', onMouse);       // Tippen auf dem Handy
+    addControl();
+    if (S.on) refresh(); else renderPanel();
+  }
+  start(0);
+
+  /* ---------- Eintrag im Profil-Menü ---------- */
+  function addProfileEntry(tries) {
+    if (document.getElementById('lhm-nav')) return;
+    const item = () => h('li', { id: 'lhm-nav', role: 'presentation' },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); openPanel(); } },
+        h('span', { class: 'glyphicon glyphicon-map-marker', 'aria-hidden': 'true', style: { width: '24px', marginRight: '6px', textAlign: 'center' } }), 'Heatmap'));
+    const links = Array.from(document.querySelectorAll('.dropdown-menu a'));
+    const anchor = document.getElementById('lsz-nav') || (links.find((a) => /Erweiterungs-Manager/i.test(a.textContent)) || {}).parentElement;
+    if (anchor && anchor.tagName === 'LI') { anchor.after(item()); return; }
+    if (tries < 20) { setTimeout(() => addProfileEntry(tries + 1), 500); return; }
+    const logout = links.find((a) => /sign_out|logout/i.test(a.getAttribute('href') || '') || /Logout/i.test(a.textContent));
+    const menu = logout && logout.closest('.dropdown-menu');
+    if (menu) { const div = menu.querySelector(':scope > li.divider'); if (div) div.before(item()); else menu.prepend(item()); }
+  }
+  addProfileEntry(0);
+
+  // Für Tests ohne Spiel
+  window.__lssHeatmap = { open: openPanel, draw, points, gaps, kinds, around, dist, autoFull, settings: () => S, refresh, VERSION };
+>>>>>>> origin/main
 })();
     } })
   ];

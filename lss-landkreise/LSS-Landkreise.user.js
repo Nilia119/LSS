@@ -34,7 +34,7 @@
   const LEVELS = [
     { id: 'land', name: 'Bundesländer', weight: 4 },
     { id: 'bezirk', name: 'Regierungsbezirke', weight: 3 },
-    { id: 'kreis', name: 'Landkreise und kreisfreie Städte', weight: 2 },
+    { id: 'kreis', name: 'Landkreise und kreisfreie Städte', weight: 2.5 },
     { id: 'gemeinde', name: 'Gemeinden', weight: 1.5 },
   ];
   const GEM_ZOOM = 10;         // Gemeindegrenzen erst ab dieser Zoomstufe laden und zeichnen
@@ -44,7 +44,7 @@
     theme: 'dark',
     on: false,
     show: { land: true, bezirk: false, kreis: true, gemeinde: false },
-    color: { land: '#e91e63', bezirk: '#ab47bc', kreis: '#ff9800', gemeinde: '#4dd0c0' },
+    color: { land: '#e91e63', bezirk: '#ab47bc', kreis: '#ffd600', gemeinde: '#4dd0c0' },
     opacity: 85,
     labels: true,
     info: true,   // Gebiet unter der Maus anzeigen
