@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         LSS Landkreise
 // @namespace    lss-landkreise
-// @version      0.1.0
-// @description  Zeigt auf der Spielkarte die Grenzen von Bundesländern, Regierungsbezirken, Landkreisen (mit kreisfreien Städten) und Gemeinden, mit Namen und Anzeige des Gebiets unter der Maus. Per Knopf auf der Karte ein- und ausschaltbar.
+// @version      0.2.0
+// @description  Zeigt auf der Spielkarte die Grenzen von Bundesländern, Regierungsbezirken, Landkreisen (mit kreisfreien Städten) und Gemeinden, mit Namen und Anzeige des Gebiets unter der Maus. Per Knopf auf der Karte ein- und ausschaltbar, auf Wunsch nur für ausgewählte Länder, Bezirke und Kreise.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   window.__lssLandkreise = { version: VERSION };
 
   /*
@@ -48,6 +48,7 @@
     opacity: 85,
     labels: true,
     info: true,   // Gebiet unter der Maus anzeigen
+    areas: null,  // null = alle, sonst Liste von Schlüsseln: '03' (Land), '091' (Bezirk), '09162' (Kreis)
   };
   function loadSettings() {
     let s = null;
@@ -56,6 +57,7 @@
     const out = Object.assign({}, DEFAULTS, s, { show: Object.assign({}, DEFAULTS.show, s.show), color: Object.assign({}, DEFAULTS.color, s.color) });
     for (const l of LEVELS) if (!/^#[0-9a-f]{6}$/i.test(out.color[l.id])) out.color[l.id] = DEFAULTS.color[l.id];
     out.opacity = Math.min(100, Math.max(20, +out.opacity || DEFAULTS.opacity));
+    out.areas = Array.isArray(out.areas) ? out.areas.filter((a) => /^\d{2,5}$/.test(a)) : null;
     return out;
   }
   const S = loadSettings();
@@ -169,10 +171,34 @@
     if (a.slice(0, 3) !== b.slice(0, 3) && DISTRICTS[a.slice(0, 3)]) return 'bezirk';
     return 'kreis';
   }
+  /* ---------- Auswahl der Gebiete ---------- */
+  let picked = null;   // Schlüssel der gewählten Kreise, sobald die Daten da sind
+  const isPicked = (id) => picked.has(id.slice(0, 5));
+  function readPicked() {
+    picked = new Set(kreise.areas.filter((a) => !S.areas || S.areas.some((p) => a.id.startsWith(p))).map((a) => a.id));
+  }
+  // Ganz gewählte Länder und Bezirke werden als ein Eintrag gespeichert. So gehört auch ein Kreis dazu,
+  // den es erst mit neueren Grenzdaten gibt.
+  function savePicked() {
+    if (picked.size === kreise.areas.length) S.areas = null;
+    else {
+      const out = new Set();
+      for (const id of picked) {
+        const whole = [id.slice(0, 2), DISTRICTS[id.slice(0, 3)] ? id.slice(0, 3) : null]
+          .find((p) => p && kreise.areas.every((a) => !a.id.startsWith(p) || picked.has(a.id)));
+        out.add(whole || id);
+      }
+      S.areas = [...out].sort();
+    }
+    for (const k of Object.keys(lines)) { group.removeLayer(lines[k]); delete lines[k]; }
+    byLevel = null;
+    changed();
+  }
+
   function visibleStates() {
     const v = map.getBounds(), out = new Set();
     const s = v.getSouth(), w = v.getWest(), n = v.getNorth(), e = v.getEast();
-    for (const a of kreise.areas) if (a.box[0] <= n && a.box[2] >= s && a.box[1] <= e && a.box[3] >= w) out.add(a.id.slice(0, 2));
+    for (const a of kreise.areas) if (picked.has(a.id) && a.box[0] <= n && a.box[2] >= s && a.box[1] <= e && a.box[3] >= w) out.add(a.id.slice(0, 2));
     return out;
   }
   const styleOf = (lv) => ({ color: S.color[lv.id], weight: lv.weight, opacity: S.opacity / 100, dashArray: lv.id === 'gemeinde' ? '4 4' : null });
@@ -185,28 +211,36 @@
   // Eine Grenze gehört zur höchsten Ebene, die sie trennt. Ist diese ausgeschaltet,
   // wird sie von der nächsten eingeschalteten Ebene darunter mitgezeichnet.
   let byLevel = null;
-  function drawnLevel(level) {
+  // Am Rand der Auswahl springt notfalls die nächste Ebene darüber ein, damit der Umriss geschlossen bleibt.
+  function drawnLevel(level, edge) {
     const from = LEVELS.findIndex((l) => l.id === level);
-    return LEVELS.slice(from, 3).find((l) => S.show[l.id]);
+    return LEVELS.slice(from, 3).find((l) => S.show[l.id]) || (edge ? LEVELS.slice(0, from).reverse().find((l) => S.show[l.id]) : null);
   }
 
   function draw() {
     if (!map) return;
     if (!S.on || !kreise) { group.clearLayers(); labelGroup.clearLayers(); updateInfo(); return; }
     if (!byLevel) {
-      byLevel = { land: [], bezirk: [], kreis: [] };
-      kreise.arcs.forEach((a, i) => { if (kreise.users[i].length) byLevel[levelOf(kreise.users[i])].push(a); });
+      byLevel = {};
+      kreise.arcs.forEach((a, i) => {
+        const ids = [...new Set(kreise.users[i])], inside = ids.filter(isPicked).length;
+        if (!inside) return;
+        const key = levelOf(ids) + (inside < ids.length ? '-rand' : '');
+        (byLevel[key] = byLevel[key] || []).push(a);
+      });
     }
     const want = [];
     if (S.show.gemeinde && map.getZoom() >= GEM_ZOOM) {
       for (const st of visibleStates()) {
-        if (gem[st]) want.push(setLine('gemeinde-' + st, LEVELS[3], () => gem[st].arcs));
+        if (gem[st]) want.push(setLine('gemeinde-' + st, LEVELS[3], () => gem[st].arcs.filter((a, i) => gem[st].users[i].some(isPicked))));
         else loadGem(st);
       }
     }
     for (const src of ['kreis', 'bezirk', 'land']) {
-      const lv = drawnLevel(src);
-      if (lv) want.push(setLine(src, lv, () => byLevel[src]));
+      for (const key of [src, src + '-rand']) {
+        const lv = byLevel[key] && drawnLevel(src, key !== src);
+        if (lv) want.push(setLine(key, lv, () => byLevel[key]));
+      }
     }
     group.eachLayer((l) => { if (!want.includes(l)) group.removeLayer(l); });
     for (const l of want) group.addLayer(l);
@@ -224,9 +258,9 @@
       if (!at || !view.contains([at[1], at[0]])) return;
       labelGroup.addLayer(L.marker([at[1], at[0]], { pane: 'lkrLabelPane', interactive: false, keyboard: false, icon: L.divIcon({ className: 'lkr-label ' + cls, iconSize: [0, 0], html: h('span', null, text) }) }));
     };
-    if (S.show.kreis && z >= KREIS_LABEL_ZOOM) for (const a of kreise.areas) add(a.at, a.name, 'lkr-kreis');
+    if (S.show.kreis && z >= KREIS_LABEL_ZOOM) for (const a of kreise.areas) if (picked.has(a.id)) add(a.at, a.name, 'lkr-kreis');
     if (S.show.gemeinde && z >= GEM_LABEL_ZOOM) {
-      for (const st of visibleStates()) if (gem[st]) for (const a of gem[st].areas) add(a.at, a.name, 'lkr-gem');
+      for (const st of visibleStates()) if (gem[st]) for (const a of gem[st].areas) if (isPicked(a.id)) add(a.at, a.name, 'lkr-gem');
     }
   }
 
@@ -243,10 +277,14 @@
   }
   function start() {
     if (!S.on) { setStatus(''); draw(); return; }
-    if (kreise) { draw(); return; }
+    loadKreise().then(draw, () => {});
+  }
+  function loadKreise() {
+    if (kreise) return Promise.resolve();
     setStatus('Grenzen werden geladen …');
-    getFile('kreise.json').then((d) => { kreise = d; setStatus(''); draw(); }, (e) => {
+    return getFile('kreise.json').then((d) => { kreise = d; readPicked(); setStatus(''); }, (e) => {
       setStatus('Grenzen konnten nicht geladen werden (' + e.message + '). Zum Wiederholen aus- und einschalten.', true);
+      throw e;
     });
   }
 
@@ -290,6 +328,23 @@
   .lkr-panel input[type=color]{width:26px;height:18px;padding:0;border:1px solid var(--line);background:none;cursor:pointer}
   .lkr-panel input[type=range]{width:100px}
   .lkr-panel hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+  .lkr-panel{width:270px;max-width:270px;overflow-y:auto;overscroll-behavior:contain}
+  .lkr-panel button{font:inherit;color:var(--fg);cursor:pointer}
+  .lkr-fold{display:flex;align-items:center;gap:6px;border:0;background:none;padding:2px 0;margin:0}
+  .lkr-panel>.lkr-fold{width:100%;text-align:left}
+  .lkr-panel>.lkr-fold span:nth-child(2){flex:1}
+  .lkr-arrow{display:inline-block;width:14px;text-align:center}
+  .lkr-arrow:before{content:"▸"}
+  .lkr-fold[aria-expanded=true] .lkr-arrow:before{content:"▾"}
+  .lkr-fold:focus-visible,.lkr-tools button:focus-visible{outline:2px solid var(--on)}
+  .lkr-gap{width:14px;flex:none}
+  .lkr-tools{display:flex;gap:4px;margin:5px 0}
+  .lkr-tools input{flex:1;min-width:0;border:1px solid var(--line);border-radius:3px;background:var(--btn);color:var(--fg);padding:2px 6px;font:inherit}
+  .lkr-tools button{border:1px solid var(--line);border-radius:3px;background:var(--btn);padding:2px 7px}
+  .lkr-row{display:flex;align-items:center;gap:4px}
+  .lkr-row label{flex:1;margin:0;padding:2px 0}
+  .lkr-row label .lkr-muted{flex:none}
+  .lkr-sub{padding-left:16px}
   .lkr-muted{color:var(--fg2);font-size:11px}
   .lkr-info{pointer-events:none;text-align:right}
   .lkr-status.err{color:var(--err)}
@@ -325,15 +380,91 @@
     ctl.more.setAttribute('aria-expanded', String(open));
     if (!open) return;
     p.textContent = '';
+    p.style.maxHeight = Math.max(180, map.getSize().y - 130) + 'px';   // passt auch auf kleine Karten
     const check = (text, get, set, extra) => h('label', null,
       h('input', { type: 'checkbox', checked: get(), onchange: (e) => { set(e.target.checked); changed(); } }), h('span', null, text), extra);
     p.append(
       ...LEVELS.map((l) => check(l.name + (l.id === 'gemeinde' ? ' (nur nah herangezoomt)' : ''), () => S.show[l.id], (v) => { S.show[l.id] = v; },
         h('input', { type: 'color', value: S.color[l.id], 'aria-label': 'Farbe ' + l.name, oninput: (e) => { S.color[l.id] = e.target.value; changed(); } }))),
       h('hr'),
+      ...areaTree(),
+      h('hr'),
       check('Namen auf der Karte', () => S.labels, (v) => { S.labels = v; }),
       check('Gebiet unter der Maus anzeigen', () => S.info, (v) => { S.info = v; }),
       h('label', null, h('span', null, 'Deckkraft'), h('input', { type: 'range', min: 20, max: 100, step: 5, value: S.opacity, oninput: (e) => { S.opacity = +e.target.value; changed(); } })));
+  }
+
+  /* ---------- Auswahlmenü: Land > Regierungsbezirk > Kreis ---------- */
+  let treeOpen = false;
+  function areaTree() {
+    const sum = h('span', { class: 'lkr-muted' });
+    const box = h('div', { class: 'lkr-tree', style: { display: treeOpen ? '' : 'none' } });
+    const btn = h('button', { type: 'button', class: 'lkr-fold', 'aria-expanded': String(treeOpen), onclick: () => {
+      treeOpen = !treeOpen;
+      btn.setAttribute('aria-expanded', String(treeOpen));
+      box.style.display = treeOpen ? '' : 'none';
+      if (treeOpen) fill();
+    } }, h('span', { class: 'lkr-arrow' }), h('span', null, 'Gebiete auswählen'), sum);
+    const summary = () => {
+      sum.textContent = !S.areas ? 'alle' : !picked ? 'eigene Auswahl' : picked.size ? picked.size + ' von ' + kreise.areas.length : 'keine';
+    };
+    summary();
+
+    function fill() {
+      if (box.firstChild) return;
+      loadKreise().then(() => {
+        if (box.firstChild) return;
+        const byName = (a, b) => a.name.localeCompare(b.name, 'de');
+        const sync = [];
+        const set = (ids, on) => { for (const id of ids) picked[on ? 'add' : 'delete'](id); savePicked(); refresh(); };
+        const refresh = () => { sync.forEach((f) => f()); summary(); };
+        // Eine Zeile mit Häkchen, bei Gruppen mit Pfeil und Unterzeilen
+        const row = (name, ids, kids) => {
+          const cb = h('input', { type: 'checkbox', onchange: () => set(ids, cb.checked) });
+          const count = kids && h('span', { class: 'lkr-muted' });
+          const sub = kids && h('div', { class: 'lkr-sub', style: { display: 'none' } }, kids.map((k) => k.el));
+          const arrow = kids ? h('button', { type: 'button', class: 'lkr-fold', 'aria-label': name + ' aufklappen', 'aria-expanded': 'false', onclick: () => open(sub.style.display === 'none') }, h('span', { class: 'lkr-arrow' })) : h('span', { class: 'lkr-gap' });
+          const open = (on) => { if (kids) { sub.style.display = on ? '' : 'none'; arrow.setAttribute('aria-expanded', String(on)); } };
+          sync.push(() => {
+            const n = ids.filter((id) => picked.has(id)).length;
+            cb.checked = n === ids.length;
+            cb.indeterminate = n > 0 && n < ids.length;
+            if (count) count.textContent = n + '/' + ids.length;
+          });
+          const el = h('div', null, h('div', { class: 'lkr-row' }, arrow, h('label', null, cb, h('span', null, name), count)), sub);
+          // Suche: Treffer zeigen, Gruppen mit Treffern aufklappen. Passt die Gruppe selbst, bleibt alles darin sichtbar.
+          const filter = (q, all) => {
+            const own = all || name.toLowerCase().includes(q);
+            const inner = kids ? kids.map((k) => k.filter(q, own)).some(Boolean) : false;
+            el.style.display = own || inner ? '' : 'none';
+            open(!!q && inner && !own);
+            return own || inner;
+          };
+          return { el, filter };
+        };
+        const kreisRows = (list) => list.slice().sort(byName).map((a) => row(a.name, [a.id]));
+        const rows = Object.entries(STATES).map(([st, name]) => ({ st, name })).sort(byName).map(({ st, name }) => {
+          const list = kreise.areas.filter((a) => a.id.startsWith(st)), ids = list.map((a) => a.id);
+          if (list.length === 1) return row(name, ids);
+          const rbs = Object.keys(DISTRICTS).filter((d) => d.startsWith(st)).map((d) => ({ d, name: DISTRICTS[d] })).sort(byName);
+          if (!rbs.length) return row(name, ids, kreisRows(list));
+          return row(name, ids, rbs.map(({ d, name: n }) => {
+            const part = list.filter((a) => a.id.startsWith(d));
+            return row('Bezirk ' + n, part.map((a) => a.id), kreisRows(part));
+          }));
+        });
+        const every = kreise.areas.map((a) => a.id);
+        box.append(
+          h('div', { class: 'lkr-tools' },
+            h('input', { type: 'search', placeholder: 'Gebiet suchen …', 'aria-label': 'Gebiet suchen', oninput: (e) => { const q = e.target.value.trim().toLowerCase(); rows.forEach((x) => x.filter(q)); } }),
+            h('button', { type: 'button', onclick: () => set(every, true) }, 'Alle'),
+            h('button', { type: 'button', onclick: () => set(every, false) }, 'Keine')),
+          ...rows.map((x) => x.el));
+        refresh();
+      }, () => {});
+    }
+    if (treeOpen) fill();
+    return [btn, box];
   }
 
   function build() {
