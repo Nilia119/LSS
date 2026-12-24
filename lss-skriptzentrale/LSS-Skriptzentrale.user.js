@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612240858
+// @version      1.0.0.202612240904
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T08:58:36.201Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T09:04:08.648Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612240858';
+  const VERSION = '1.0.0.202612240904';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -4550,11 +4550,11 @@ DLK 23/12 = DLK
   }
 })();
     } }),
-    /* ===== Modul: Verbandsschul-Lehrgänge 0.3.0 (lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js) ===== */
-    Object.assign({"id":"verbandsschul-lehrgaenge","name":"Verbandsschul-Lehrgänge","version":"0.3.0","description":"Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.","storeKeys":["lssVerbandsLehrgaenge.v1"],"themeKey":"lssVerbandsLehrgaenge.v1","launchIds":[],"hook":"__lssVerbandsLehrgaenge","menuVisible":false,"source":"lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js"}, { run: function () {
+    /* ===== Modul: Verbandsschul-Lehrgänge 0.3.1 (lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js) ===== */
+    Object.assign({"id":"verbandsschul-lehrgaenge","name":"Verbandsschul-Lehrgänge","version":"0.3.1","description":"Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.","storeKeys":["lssVerbandsLehrgaenge.v1"],"themeKey":"lssVerbandsLehrgaenge.v1","launchIds":[],"hook":"__lssVerbandsLehrgaenge","menuVisible":false,"source":"lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
 
   /*
    * Ablauf im Spiel (Stand Dezember 2026):
@@ -4604,7 +4604,16 @@ DLK 23/12 = DLK
   const S = loadSettings();
   function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
 
-  const LOG = (...a) => console.log('[Verbandsschul-Lehrgänge]', ...a);
+  // Protokoll der letzten Schritte (zur Fehlersuche): localStorage['lssVerbandsLehrgaenge.protokoll']
+  const LOG = (...a) => {
+    console.log('[Verbandsschul-Lehrgänge]', ...a);
+    try {
+      const k = 'lssVerbandsLehrgaenge.protokoll';
+      const list = JSON.parse(localStorage.getItem(k) || '[]');
+      list.push(new Date().toLocaleTimeString('de-DE') + ' ' + location.pathname + (window.top !== window ? ' (Fenster)' : '') + ': ' + a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
+      localStorage.setItem(k, JSON.stringify(list.slice(-40)));
+    } catch (e) { /* egal */ }
+  };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Gemeinsame Datenbasis der Skriptzentrale nutzen, sonst selbst laden
   const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
@@ -4949,9 +4958,11 @@ DLK 23/12 = DLK
         } else if (pending.people && pending.people.length) {
           setSession(QUEUE_SS, { at: Date.now(), fresh: true, key: pending.key, next: list[0].id, courses: [], people: pending.people, step: 0, total: Math.max(1, pending.rooms || 1) });
         }
+        LOG('Sprung zum neuen Lehrgang', list[0].id);
         location.href = '/schoolings/' + list[0].id;
         return;
       }
+      LOG('kein neuer Lehrgang gefunden', pending.key);
       msg.textContent = 'Keinen neuen offenen Lehrgang gefunden. Schau unter Verband → Lehrgänge nach.';
       msg.className = 'warn';
     } catch (e) {
@@ -5130,6 +5141,7 @@ DLK 23/12 = DLK
     // „Ausbilden“: nur diesen Lehrgang abschicken, den Rest für den nächsten merken
     form.addEventListener('submit', (e) => {
       if (!ready) {
+        LOG('Ausbilden zu früh, abgefangen');
         // zu schnell geklickt: erst laden lassen, sonst ginge der Rest verloren
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -5141,6 +5153,7 @@ DLK 23/12 = DLK
         setSession(QUEUE_SS, null);
         if (notReached.length) setPlan(Object.assign(plan, { phase: 'next', people: notReached, step: plan.step + 1, at: Date.now() }));
         else setPlan(null);
+        LOG('Ausbilden im Lehrgang', checked().length + ' abgeschickt, ' + notReached.length + ' für den nächsten');
         return;
       }
       const all = checked();
@@ -5175,6 +5188,7 @@ DLK 23/12 = DLK
         return true;
       }
       banner(anchor, [el('span', { class: 'lvl-title', text: 'Verbandsschul-Lehrgänge: ' }), el('span', { class: 'ok', text: 'zurück zur Schule für den nächsten Lehrgang …' })]);
+      LOG('zurück zur Schule', pl.school);
       location.href = '/buildings/' + pl.school;
       return true;
     }
@@ -5205,6 +5219,7 @@ DLK 23/12 = DLK
    * ------------------------------------------------------------------ */
   const mB = location.pathname.match(/^\/buildings\/(\d+)(?:\/education)?\/?$/);
   const mS = location.pathname.match(/^\/schoolings\/(\d+)\/?$/);
+  if (/^\/(schoolings|buildings)(\/|$)/.test(location.pathname)) { const pl = getPlan(); LOG('Seite geladen', pl ? 'Plan: ' + pl.phase + ', ' + pl.people.length + ' Leute, Schule ' + pl.school : 'kein Plan'); }
   if (continueQueue()) return;
   if (mB) initSchoolPage(mB[1]);
   else if (mS) initCoursePage(mS[1]);
