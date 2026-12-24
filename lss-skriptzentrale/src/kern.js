@@ -16,6 +16,80 @@
 
   const MODULES = __MODULE_LIST__;
 
+  /* ---------- Automatische Sicherung ----------
+   * Das Zusatzskript „LSS Sicherung“ (sicherung/) bewahrt eine Kopie im Speicher von Tampermonkey auf,
+   * die das Löschen von Cookies und Websitedaten übersteht. Gesichert werden alle localStorage-Einträge
+   * eigener Module: Schlüssel „lss“ + Großbuchstabe. Neue Module sind damit von selbst dabei.
+   * Eine Marke im localStorage zeigt, dass der Stand im Browser gilt. Fehlt sie, obwohl es eine
+   * Sicherung gibt, wurden die Websitedaten gelöscht: Dann wird wiederhergestellt statt überschrieben.
+   * Die Statistik hat ihre eigene Datenbank und sichert sie selbst über dasselbe Zusatzskript.
+   */
+  const SAFE = (function () {
+    const URL_INSTALL = 'https://raw.githubusercontent.com/Nilia119/LSS/main/lss-skriptzentrale/sicherung/LSS-Sicherung.user.js';
+    const MARK = 'lssSkriptzentrale.sicherung';
+    const KEY = 'browser:' + location.host;
+    const OWN = /^lss[A-Z]/;
+    const SKIP = /^lssVerbandsLehrgaenge\.(auswahl|plan|protokoll)$/;   // laufende Aktionen, veraltet nach dem Wiederherstellen
+    const st = { on: false, at: 0, restored: 0, error: null, url: URL_INSTALL };
+    let saved = null, n = 0;
+    // Das Zusatzskript antwortet, noch während dispatchEvent läuft
+    function ask(op, value) {
+      const id = 'zentrale-' + (++n);
+      let a = null;
+      const on = (e) => { try { const x = JSON.parse(e.detail); if (x.id === id) a = x; } catch (err) { /* fremde Meldung */ } };
+      document.addEventListener('lss-sicherung:antwort', on);
+      document.dispatchEvent(new CustomEvent('lss-sicherung:frage', { detail: JSON.stringify({ id, op, key: KEY, value }) }));
+      document.removeEventListener('lss-sicherung:antwort', on);
+      if (!a) return undefined;
+      if (!a.ok) throw new Error(a.error);
+      return a.value == null ? null : a.value;
+    }
+    function collect() {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+      const data = {};
+      keys.filter((k) => OWN.test(k) && k !== MARK && !SKIP.test(k)).sort().forEach((k) => { data[k] = localStorage.getItem(k); });
+      return data;
+    }
+    // all: Die Sicherung ersetzt auch vorhandene Einträge. Sonst füllt sie nur Lücken.
+    function restore(all) {
+      const raw = ask('get');
+      if (raw == null) return;
+      const b = JSON.parse(raw);
+      if (!b || !b.data || typeof b.data !== 'object') throw new Error('Die Sicherung ist beschädigt.');
+      for (const [k, v] of Object.entries(b.data)) {
+        const cur = localStorage.getItem(k);
+        if (!OWN.test(k) || typeof v !== 'string' || cur === v || (cur != null && !all)) continue;
+        localStorage.setItem(k, v);
+        st.restored++;
+      }
+    }
+    // first: vor dem Start der Module gilt die Sicherung. Später gilt, was die Module schon geschrieben haben.
+    function run(first) {
+      try {
+        st.on = ask('ping') !== undefined;
+        if (!st.on) return;
+        if (localStorage.getItem(MARK) == null) restore(first);
+        const data = collect(), text = JSON.stringify(data);
+        if (text !== saved && Object.keys(data).length) {
+          ask('set', JSON.stringify({ at: Date.now(), data }));
+          saved = text;
+        }
+        if (saved) localStorage.setItem(MARK, '1');
+        st.at = Date.now();
+        st.error = null;
+      } catch (e) { st.error = String((e && e.message) || e); console.warn('[Skriptzentrale] Sicherung:', e); }
+    }
+    if (window.top === window) {
+      run(true);
+      setInterval(() => run(false), 5 * 60 * 1000);
+      window.addEventListener('pagehide', () => run(false));
+      document.addEventListener('visibilitychange', () => { if (document.hidden) run(false); });
+    }
+    st.run = () => run(false);
+    return st;
+  })();
+
   /* ---------- eigene Einstellungen ---------- */
   function loadCfg() {
     let c = null;
@@ -162,7 +236,7 @@
   const startedWith = {};
   MODULES.forEach((m) => { startedWith[m.id] = isOn(m); });
 
-  window.__lssSkriptzentrale = { version: VERSION, modules: MODULES.map((m) => ({ id: m.id, name: m.name, version: m.version })), status: STATUS };
+  window.__lssSkriptzentrale = { version: VERSION, modules: MODULES.map((m) => ({ id: m.id, name: m.name, version: m.version })), status: STATUS, backup: SAFE };
 
   // Ab hier nur noch die Oberfläche: nur auf der Hauptseite, nicht in Einsatz-/Fahrzeugfenstern
   if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
@@ -421,7 +495,14 @@
       f.text().then((t) => { io.value = t; doImport(t); });
     } });
     const stamp = new Date().toISOString().slice(0, 10);
+    SAFE.run();
     body.append(
+      h('fieldset', null, h('legend', null, 'Automatische Sicherung'),
+        SAFE.on
+          ? h('p', null, h('span', { class: SAFE.error ? 'err' : 'ok' }, SAFE.error ? 'Fehlgeschlagen: ' + SAFE.error : 'Ist an.'), ' ',
+            h('span', { class: 'muted' }, (SAFE.at ? 'Zuletzt ' + new Date(SAFE.at).toLocaleString('de-DE') + '. ' : '') + (SAFE.restored ? SAFE.restored + ' gelöschte Einträge wurden wiederhergestellt.' : '')))
+          : h('p', null, h('span', { class: 'err' }, 'Nicht eingerichtet. '), h('a', { href: SAFE.url, target: '_blank', rel: 'noopener', style: { color: 'inherit', textDecoration: 'underline' } }, 'Sicherungs-Skript installieren'), ' und danach das Spiel neu laden.'),
+        h('p', { class: 'muted' }, 'Bewahrt die Daten aller Module samt Statistik in Tampermonkey auf. Löschst du Cookies und Websitedaten, sind sie beim nächsten Laden des Spiels wieder da. Sie schützt nicht, wenn du das Sicherungs-Skript oder Tampermonkey entfernst, und gilt nur für diesen Browser. Für andere Geräte gibt es die Datei unten und die eigene Datei der Statistik.')),
       h('fieldset', null, h('legend', null, 'Exportieren'),
         h('p', { class: 'muted' }, 'Sichert die Einstellungen aller Module und der Skriptzentrale (welche Module an sind) in einer Datei. Damit kannst du sie auf einen anderen Rechner oder Browser mitnehmen.'),
         h('div', { class: 'row' },
