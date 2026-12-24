@@ -4,7 +4,7 @@ Ein Tampermonkey-Skript, das alle eigenen LSS-Skripte als Module enthält und si
 
 ## Installieren
 
-1. In Tampermonkey die Einzelskripte (Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik) **ausschalten**. Sonst laufen sie doppelt.
+1. In Tampermonkey die Einzelskripte (Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik) **ausschalten**. Sonst laufen sie doppelt.
 2. `LSS-Skriptzentrale.user.js` als neues Skript in Tampermonkey einfügen und speichern.
 3. Leitstellenspiel neu laden. Im Profil-Menü steht jetzt **Skriptzentrale** (direkt unter „Erweiterungs-Manager“, falls vorhanden).
 
