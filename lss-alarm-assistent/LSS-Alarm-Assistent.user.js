@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.8.1
+// @version      1.8.2
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.8.1';
+  const VERSION = '1.8.2';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -168,7 +168,27 @@
     return Object.assign(clone(DEFAULTS), s || {});
   }
   let S = loadSettings();
-  function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+  // Speichern immer auf dem aktuellen Stand im Speicher: Jedes Einsatzfenster und die Hauptseite haben eine
+  // eigene Kopie der Einstellungen. Früher schrieb jedes Fenster seine ganze (evtl. veraltete) Kopie zurück und
+  // löschte so Einsatzarten, die inzwischen in einem anderen Fenster gemerkt wurden.
+  // patch(frisch) ändert nur, was sich wirklich geändert hat. Rückgabe: true = gespeichert
+  function saveSettings(patch) {
+    const fresh = loadSettings();
+    if (patch) patch(fresh); else Object.assign(fresh, S, { learned: Object.assign({}, fresh.learned, S.learned) });
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(fresh));
+    } catch (e) {
+      // Speicher voll (alle Scripte teilen sich etwa 5 MB): Anforderungs-Zwischenspeicher opfern und erneut versuchen
+      try { localStorage.removeItem(REQ_KEY); localStorage.setItem(STORE_KEY, JSON.stringify(fresh)); } catch (e2) {
+        window.alert('Alarm-Assistent: Speichern fehlgeschlagen, der Browser-Speicher ist voll (' + ((e2 && e2.message) || e2) + ').');
+        return false;
+      }
+    }
+    S = fresh;
+    return true;
+  }
+  // Änderungen aus anderen Fenstern übernehmen
+  window.addEventListener('storage', (e) => { if (e.key === STORE_KEY) S = loadSettings(); });
 
   const norm = (s) => String(s || '').toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -544,6 +564,16 @@
     return { id, key, helpUrl: url.pathname + url.search, name };
   }
 
+  // Gemerkte Zuordnung: genau diese Variante, sonst die Grund-Einsatzart, sonst eine andere Variante derselben Art
+  function findLearned(info) {
+    const L = S.learned || {};
+    if (L[info.key]) return { entry: L[info.key], key: info.key };
+    if (L[info.id]) return { entry: L[info.id], key: String(info.id) };
+    const base = String(info.id);
+    const other = Object.keys(L).filter((k) => k.split(/[-+]/)[0] === base && L[k] && L[k].picks)
+      .sort((a, b) => (L[b].t || 0) - (L[a].t || 0))[0];
+    return other ? { entry: L[other], key: other, variant: true } : null;
+  }
   function readReqCache() { try { return JSON.parse(localStorage.getItem(REQ_KEY)) || {}; } catch (e) { return {}; } }
   function writeReqCache(c) {
     const keys = Object.keys(c);
@@ -754,9 +784,11 @@
     }
 
     // 1) Gemerkte Zuordnung für diese Einsatzart
-    const learned = S.learned[info.key] || S.learned[info.id];
+    S = loadSettings();
+    const lf = findLearned(info);
+    const learned = lf && lf.entry;
     if (learned && learned.picks && Object.keys(learned.picks).length) {
-      plan.source = 'gemerkte Zuordnung';
+      plan.source = 'gemerkte Zuordnung' + (lf.variant ? ' (gemerkt für Variante ' + lf.key + ', bitte prüfen)' : '');
       Object.entries(learned.picks).forEach(([id, n]) => {
         const aao = byId(id);
         if (S.noRd && aaoHasRd(aao)) plan.skipped.push(aao.caption + ' (enthält Rettungsdienst)');
@@ -1347,7 +1379,7 @@
       AAOS = null;
       plan = await buildPlan(info);
       listEl.innerHTML = '';
-      const learned = S.learned[info.key];
+      const learned = findLearned(info);
       forgetBtn.style.display = learned ? '' : 'none';
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
       if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
@@ -1370,12 +1402,16 @@
     learnBtn.onclick = () => {
       const picks = Object.assign({}, clickLog);
       if (!Object.keys(picks).length) { panel.status('Klicke zuerst die gewünschten AAO-Knöpfe selbst an, dann „merken“.', 'warn'); return; }
-      S.learned[info.key] = { name: info.name, picks, t: Date.now() };
-      saveSettings();
+      const entry = { name: info.name, picks, t: Date.now() };
+      if (!saveSettings((f) => { f.learned = Object.assign({}, f.learned, { [info.key]: entry }); })) return;
       panel.status('Gemerkt für Einsatzart ' + info.key + (info.name ? ' (' + info.name + ')' : '') + '.', 'ok');
       refresh();
     };
-    forgetBtn.onclick = () => { delete S.learned[info.key]; saveSettings(); refresh(); };
+    forgetBtn.onclick = () => {
+      const lf = findLearned(info);
+      saveSettings((f) => { f.learned = Object.assign({}, f.learned); delete f.learned[lf ? lf.key : info.key]; });
+      refresh();
+    };
 
     try {
       await refresh();
@@ -1388,6 +1424,7 @@
   /* ---------- Einstellungen ---------- */
   let UI = { tab: 'map' };
   function openUI(tab) {
+    S = loadSettings();
     if (document.getElementById('laa-overlay')) return;
     ensureStyle();
     UI.tab = tab || 'map';
@@ -1451,7 +1488,7 @@
     draw();
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
       Object.keys(t).forEach((k) => { if (!t[k].aao && !t[k].per) delete t[k]; });
-      S.map = t; saveSettings(); setFoot(h('span', null, 'Gespeichert.'));
+      saveSettings((f) => { f.map = t; }); setFoot(h('span', null, 'Gespeichert.'));
     } }, 'Speichern'));
   }
 
@@ -1465,7 +1502,7 @@
       entries.sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true })).forEach(([key, v]) => {
         tbody.append(h('tr', null, h('td', null, key), h('td', null, v.name || ''),
           h('td', null, Object.entries(v.picks || {}).map(([id, n]) => n + '× ' + cap(id)).join(', ')),
-          h('td', null, h('button', { class: 'laa-btn', onclick: () => { delete S.learned[key]; saveSettings(); render(); } }, 'Löschen'))));
+          h('td', null, h('button', { class: 'laa-btn', onclick: () => { saveSettings((f) => { f.learned = Object.assign({}, f.learned); delete f.learned[key]; }); render(); } }, 'Löschen'))));
       });
       body.append(h('table', null, h('thead', null, h('tr', null, h('th', null, 'Einsatzart'), h('th', null, 'Name'), h('th', null, 'AAO'), h('th', null, ''))), tbody));
     });
@@ -1548,8 +1585,8 @@
           localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
         } }, 'Alles zurücksetzen'))));
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
-      ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'].forEach((k) => { S[k] = t[k]; });
-      saveSettings();
+      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'];
+      saveSettings((f) => { keys.forEach((k) => { f[k] = t[k]; }); });
       const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
       setFoot(h('span', null, 'Gespeichert.'));
     } }, 'Speichern'));
