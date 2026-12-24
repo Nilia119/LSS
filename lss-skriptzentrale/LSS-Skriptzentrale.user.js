@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612240837
+// @version      1.0.0.202612240842
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T08:37:54.353Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T08:42:40.133Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612240837';
+  const VERSION = '1.0.0.202612240842';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -7696,11 +7696,11 @@ DLK 23/12 = DLK
     trainReady: () => S.numFrom !== 'order' || !!BUILDINGS, load: () => loadData() };
 })();
     } }),
-    /* ===== Modul: Statistik 0.2.1 (lss-statistik/LSS-Statistik.user.js) ===== */
-    Object.assign({"id":"statistik","name":"Statistik","version":"0.2.1","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
+    /* ===== Modul: Statistik 0.3.0 (lss-statistik/LSS-Statistik.user.js) ===== */
+    Object.assign({"id":"statistik","name":"Statistik","version":"0.3.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.2.1';
+  const VERSION = '0.3.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -8565,9 +8565,48 @@ DLK 23/12 = DLK
     drawChart(); drawTable();
   }
 
+  /* Transporte bleiben Einsätze und werden im Reiter „Patienten“ zusätzlich gezeigt.
+   * Bei Intensivverlegungen steht der Fahrzeugname in Klammern. Die Fahrzeugart kommt aus der
+   * Fahrzeugliste, bei umbenannten oder verkauften Fahrzeugen aus dem Kürzel im alten Namen. */
+  const CARRIERS = { 97: 'ITW', 193: 'ITH' };
+  function carrierTypes(vmap) {
+    const m = new Map();
+    for (const [t, cap] of Object.values(vmap || {})) {
+      if (!CARRIERS[t]) continue;
+      const c = norm(String(cap));
+      m.set(c, m.has(c) && m.get(c) !== CARRIERS[t] ? null : CARRIERS[t]);   // gleicher Name bei beiden Arten: unklar
+    }
+    return m;
+  }
+  // -> { key, vehicle } oder null, wenn die Buchung kein Transport ist
+  function transportOf(desc, types) {
+    if (!MISSION_CATS.includes(catOf(desc))) return null;
+    const b = baseName(desc);
+    if (b === 'Krankentransport') return { key: b, vehicle: null };
+    if (b !== TRANSFER) return null;
+    const m = desc.match(/Intensivverlegung \((.*)\)/);
+    const vehicle = m ? norm(m[1]) : null;
+    const word = vehicle && vehicle.match(/(?:^|[^A-Za-zÄÖÜäöüß])(ITW|ITH)(?![A-Za-zÄÖÜäöüß])/);
+    const type = (vehicle && types.get(vehicle)) || (word ? word[1] : null);
+    return { key: TRANSFER + (type ? ' mit ' + type : ', Fahrzeugart unbekannt'), vehicle };
+  }
+  function byTransport(list, types) {
+    const m = new Map();
+    for (const e of list) {
+      const t = transportOf(e.desc, types);
+      if (!t) continue;
+      const o = m.get(t.key) || { key: t.key, n: 0, total: 0, cars: new Map() };
+      o.n += e.n; o.total += e.total;
+      if (t.vehicle) { const c = o.cars.get(t.vehicle) || { n: 0, total: 0 }; c.n += e.n; c.total += e.total; o.cars.set(t.vehicle, c); }
+      m.set(t.key, o);
+    }
+    return [...m.values()].map((o) => Object.assign(o, { avg: o.n ? o.total / o.n : 0, carN: o.cars.size }));
+  }
+
   // Patienten stehen als eigene Buchungen in der Tagesübersicht, je nach Art der Versorgung
   function renderPatients(body, v) {
-    const rows = byDesc(v.days).filter((e) => e.cat === 'patients' || e.cat === 'patientsAlliance');
+    const all = byDesc(v.days), types = carrierTypes(v.meta.vmap), trips = byTransport(all, types);
+    const rows = all.filter((e) => e.cat === 'patients' || e.cat === 'patientsAlliance');
     const own = rows.filter((e) => e.cat === 'patients');
     const add = (list, k) => list.reduce((a, e) => a + e[k], 0);
     const n = add(own, 'n'), total = add(own, 'total'), moved = own.filter((e) => /Transport/i.test(e.desc));
@@ -8577,24 +8616,33 @@ DLK 23/12 = DLK
     body.append(h('div', { class: 'lst-tiles' },
       tile('Patienten', num(n), delta(n, p && p.patients) || (v.days.length > 1 ? 'Ø ' + num(n / v.days.length) + ' pro Tag' : null)),
       tile('Davon mit Transport', num(add(moved, 'n')), n ? pct(add(moved, 'n') / n) + ' der Patienten' : null),
-      tile('Credits aus Patienten', short(total), delta(total, p && p.patientCr), cr(total)),
-      tile('Credits pro Patient', num(n ? total / n : 0)),
-      tile('Verband in deinen Krankenhäusern', num(add(guests, 'n')), cr(add(guests, 'total')))));
-    const chart = h('div');
+      tile('Credits aus Patienten', short(total), n ? 'Ø ' + num(total / n) + ' pro Patient' : null, cr(total)),
+      tile('Verbandseinlieferungen', num(add(guests, 'n')), cr(add(guests, 'total'))),
+      ['Krankentransport', TRANSFER].map((k) => { const t = trips.filter((o) => o.key.startsWith(k)); return tile(k === TRANSFER ? 'Intensivverlegungen' : 'Krankentransporte', num(add(t, 'n')), cr(add(t, 'total'))); })));
+    const chart = h('div'), tables = h('div');
     const drawChart = () => {
       chart.innerHTML = '';
-      const one = ui.patient, k = ui.patientBy === 'cr' ? 1 : 2;
-      const items = buckets(v, (r) => r.rows.reduce((a, x) => a + ((one ? x[0] === one : catOf(x[0]) === 'patients') ? x[k] : 0), 0));
-      const name = k === 1 ? 'Credits' : 'Anzahl', f = k === 1 ? cr : (x) => num(x) + (x === 1 ? ' Patient' : ' Patienten');
+      const one = ui.patient, trip = trips.some((o) => o.key === one), k = ui.patientBy === 'cr' ? 1 : 2;
+      const items = buckets(v, (r) => r.rows.reduce((a, x) => a + ((trip ? (transportOf(x[0], types) || {}).key === one : one ? x[0] === one : catOf(x[0]) === 'patients') ? x[k] : 0), 0));
+      const name = k === 1 ? 'Credits' : 'Anzahl', f = k === 1 ? cr : (x) => num(x) + (trip ? (x === 1 ? ' Transport' : ' Transporte') : x === 1 ? ' Patient' : ' Patienten');
       chart.append(h('div', { class: 'lst-row' }, h('h4', null, one || 'Alle Patienten'), one && h('button', { class: 'lst-btn', onclick: () => { ui.patient = null; render(true); } }, 'Alle anzeigen'),
         select([['n', 'Anzahl'], ['cr', 'Credits']], ui.patientBy, (x) => { ui.patientBy = x; drawChart(); }, 'Wert im Diagramm'), groupSel()),
       columns(items, f, 'var(--c1)', name), asTable(items, name, f));
     };
-    if (ui.patient && !rows.some((e) => e.desc === ui.patient)) ui.patient = null;
-    body.append(chart, h('h4', null, 'Nach Art der Versorgung'), h('p', { class: 'muted' }, 'Klick auf eine Zeile zeigt ihren Verlauf im Diagramm. Die Anzahl ist die, die das Spiel in der Tagesübersicht nennt.'),
-      table('patients', [{ k: 'desc', name: 'Art', l: true }, { k: 'n', name: 'Anzahl', f: num }, { k: 'total', name: 'Credits', f: num }, { k: 'avg', name: 'Ø Credits', f: num }, { k: 'share', name: 'Anteil', f: pct, title: 'Anteil an allen Credits in dieser Tabelle' }], rows,
-        { sort: 'n', sel: (e) => e.desc === ui.patient, click: (e, redraw) => { ui.patient = ui.patient === e.desc ? null : e.desc; drawChart(); redraw(); } }));
-    drawChart();
+    if (ui.patient && !rows.some((e) => e.desc === ui.patient) && !trips.some((o) => o.key === ui.patient)) ui.patient = null;
+    const pick = (key) => { ui.patient = ui.patient === key ? null : key; drawChart(); drawTables(); };
+    const drawTables = () => {
+      tables.innerHTML = '';
+      tables.append(h('h4', null, 'Nach Art der Versorgung'), h('p', { class: 'muted' }, 'Klick auf eine Zeile zeigt ihren Verlauf im Diagramm. Die Anzahl ist die, die das Spiel in der Tagesübersicht nennt.'),
+        table('patients', [{ k: 'desc', name: 'Art', l: true }, { k: 'n', name: 'Anzahl', f: num }, { k: 'total', name: 'Credits', f: num }, { k: 'avg', name: 'Ø Credits', f: num }, { k: 'share', name: 'Anteil', f: pct, title: 'Anteil an allen Credits in dieser Tabelle' }], rows,
+          { sort: 'n', sel: (e) => e.desc === ui.patient, click: (e) => pick(e.desc) }),
+        h('h4', null, 'Transporte'), h('p', { class: 'muted' }, 'Klick auf eine Intensivverlegung zeigt auch die einzelnen Fahrzeuge. Transporte zählen weiter als Einsätze und sind deshalb nicht in der Zahl der Patienten enthalten. Beim Krankentransport nennt das Spiel kein Fahrzeug.'),
+        table('transports', [{ k: 'key', name: 'Transport', l: true, f: (x, o) => (o.carN ? (x === ui.patient ? '▾ ' : '▸ ') : '') + x }, { k: 'carN', name: 'Fahrzeuge', f: (x) => (x ? num(x) : '–') }, { k: 'n', name: 'Anzahl', f: num }, { k: 'total', name: 'Credits', f: num }, { k: 'avg', name: 'Ø Credits', f: num }], trips,
+          { sort: 'n', sel: (o) => o.key === ui.patient, click: (o) => pick(o.key),
+            sub: (o) => o.key === ui.patient && [...o.cars].sort((x, y) => y[1].n - x[1].n || x[0].localeCompare(y[0], 'de', { numeric: true })).map(([name, c]) => h('tr', { class: 'sub' }, h('td', { class: 'l' }, name), h('td'), h('td', null, num(c.n)), h('td', null, num(c.total)), h('td', null, num(c.n ? c.total / c.n : 0)))) }));
+    };
+    body.append(chart, tables);
+    drawChart(); drawTables();
   }
 
   function renderCredits(body, v) {
