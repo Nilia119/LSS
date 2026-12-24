@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612241400
+// @version      1.0.0.202612241402
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T14:00:13.477Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T14:02:43.143Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612241400';
+  const VERSION = '1.0.0.202612241402';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -7843,11 +7843,11 @@ DLK 23/12 = DLK
     trainReady: () => S.numFrom !== 'order' || !!BUILDINGS, load: () => loadData() };
 })();
     } }),
-    /* ===== Modul: Statistik 0.5.0 (lss-statistik/LSS-Statistik.user.js) ===== */
-    Object.assign({"id":"statistik","name":"Statistik","version":"0.5.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
+    /* ===== Modul: Statistik 0.6.0 (lss-statistik/LSS-Statistik.user.js) ===== */
+    Object.assign({"id":"statistik","name":"Statistik","version":"0.6.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.5.0';
+  const VERSION = '0.6.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -7871,6 +7871,7 @@ DLK 23/12 = DLK
     period: '7',
     from: '', to: '',   // eigener Zeitraum
     measure: 'plus',    // Diagramm in der Übersicht
+    topN: 10,           // Fahrzeuge je Typ in der aufgeklappten Liste
     group: 'auto',      // Tag / Woche / Monat
   };
   function loadSettings() {
@@ -7878,6 +7879,7 @@ DLK 23/12 = DLK
     try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
     s = Object.assign({}, DEFAULTS, s && typeof s === 'object' ? s : {});
     s.everyMin = clampMin(s.everyMin);
+    s.topN = [5, 10, 25, 50].includes(+s.topN) ? +s.topN : DEFAULTS.topN;
     return s;
   }
   function clampMin(v) { return Math.min(240, Math.max(5, Math.round(+v) || DEFAULTS.everyMin)); }
@@ -8560,7 +8562,7 @@ DLK 23/12 = DLK
 
   /* ---------- Fenster ---------- */
   let tab = 'over', view = null, token = 0;
-  const ui = { search: '', kind: 'all', mission: null, patient: null, patientBy: 'n', openCats: new Set(), vehMode: 'type', vehSearch: '' };
+  const ui = { search: '', kind: 'all', mission: null, patient: null, patientBy: 'n', openCats: new Set(), vehMode: 'type', openTypes: new Set(), vehSearch: '' };
   const isOpen = () => !!document.getElementById('lst-overlay');
   function closeUI() {
     const o = document.getElementById('lst-overlay');
@@ -8866,32 +8868,46 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       tile('Gekauft', num(bn), bn ? 'für ' + cr(bc) : null)));
     body.append(h('p', { class: 'muted', style: { marginTop: '10px' } }, 'Alarmierungen zählen nur, während das Spiel offen ist: jeder Wechsel in Status 3 einmal. Die Spalten „km 30 Tage“ und „km gesamt“ kommen direkt vom Spiel und hängen nicht vom Zeitraum ab.' + (est ? ' War das Spiel mehrere Tage zu, sind die Kilometer gleichmäßig auf diese Tage verteilt.' : '')));
     const box = h('div');
+    const vehLink = (r) => h('a', { href: '/vehicles/' + encodeURIComponent(r.id), target: '_blank', rel: 'noopener' }, r.name);
+    // Aufgeklappter Typ: die Fahrzeuge mit den meisten Alarmierungen im Zeitraum
+    const topCars = (o) => {
+      if (!ui.openTypes.has(o.t)) return null;
+      const list = o.cars.sort((a, b) => b.al - a.al || b.km - a.km || a.name.localeCompare(b.name, 'de', { numeric: true }));
+      if (!list.length) return h('tr', { class: 'sub' }, h('td', { class: 'l muted', colspan: 8 }, 'Keine Alarmierungen in diesem Zeitraum gezählt.'));
+      const td = (x) => h('td', null, x);
+      return list.slice(0, S.topN).map((c) => h('tr', { class: 'sub' }, h('td', { class: 'l' }, vehLink(c)), td(), td(num(c.al)), td(), td(num(c.km)), td(), td(num(c.km30)), td(num(c.kmAll))))
+        .concat(list.length > S.topN ? h('tr', { class: 'sub' }, h('td', { class: 'l muted', colspan: 8 }, 'Top ' + S.topN + ' von ' + num(list.length) + ' alarmierten Fahrzeugen')) : []);
+    };
+    const top = h('label', null, 'Je Typ', select(['5', '10', '25', '50'].map((x) => [x, 'Top ' + x]), String(S.topN), (x) => { S.topN = +x; saveSettings(); draw(); }, 'Fahrzeuge je Typ'));
     const draw = () => {
       box.innerHTML = '';
+      top.style.display = ui.vehMode === 'type' ? '' : 'none';
       const q = ui.vehSearch.toLowerCase();
       const ids = new Set([...Object.keys(al), ...Object.keys(km), ...Object.keys(dist)]);
       let rows, cols;
       if (ui.vehMode === 'type') {
         const m = {};
-        const get = (t) => m[t] || (m[t] = { name: typeName(t), n: lastN[t] || 0, al: 0, km: 0, km30: 0, kmAll: 0 });
+        const get = (t) => m[t] || (m[t] = { t: String(t), cars: [], name: typeName(t), n: lastN[t] || 0, al: 0, km: 0, km30: 0, kmAll: 0 });
         Object.keys(lastN).forEach(get);
         for (const id of ids) {
           if (!vmap[id]) continue;
           const o = get(vmap[id][0]), ds = dist[id] || [0, 0];
           o.al += al[id] || 0; o.km += km[id] || 0; o.kmAll += ds[0]; o.km30 += ds[1];
+          if (al[id]) o.cars.push({ id, name: vmap[id][1] || 'Fahrzeug ' + id, al: al[id], km: km[id] || 0, km30: ds[1], kmAll: ds[0] });
         }
         rows = Object.values(m).map((o) => Object.assign(o, { alAvg: o.n ? o.al / o.n : 0, kmAvg: o.n ? o.km / o.n : 0 })).filter((o) => !q || o.name.toLowerCase().includes(q));
-        cols = [{ k: 'name', name: 'Fahrzeugtyp', l: true }, { k: 'n', name: 'Anzahl', f: num }, { k: 'al', name: 'Alarmierungen', f: num }, { k: 'alAvg', name: 'Alarm. je Fzg.', f: dec, title: 'Alarmierungen pro Fahrzeug' }, { k: 'km', name: 'km im Zeitraum', f: num }, { k: 'kmAvg', name: 'km je Fzg.', f: dec, title: 'Kilometer pro Fahrzeug im Zeitraum' }, { k: 'km30', name: 'km 30 Tage', f: num }, { k: 'kmAll', name: 'km gesamt', f: num }];
+        cols = [{ k: 'name', name: 'Fahrzeugtyp', l: true, f: (x, o) => (ui.openTypes.has(o.t) ? '▾ ' : '▸ ') + x }, { k: 'n', name: 'Anzahl', f: num }, { k: 'al', name: 'Alarmierungen', f: num }, { k: 'alAvg', name: 'Alarm. je Fzg.', f: dec, title: 'Alarmierungen pro Fahrzeug' }, { k: 'km', name: 'km im Zeitraum', f: num }, { k: 'kmAvg', name: 'km je Fzg.', f: dec, title: 'Kilometer pro Fahrzeug im Zeitraum' }, { k: 'km30', name: 'km 30 Tage', f: num }, { k: 'kmAll', name: 'km gesamt', f: num }];
       } else {
         rows = Object.keys(vmap).map((id) => { const ds = dist[id] || [0, 0]; return { id, name: vmap[id][1] || 'Fahrzeug ' + id, type: typeName(vmap[id][0]), al: al[id] || 0, km: km[id] || 0, km30: ds[1], kmAll: ds[0] }; })
           .filter((o) => !q || (o.name + ' ' + o.type).toLowerCase().includes(q));
-        cols = [{ k: 'name', name: 'Fahrzeug', l: true, f: (x, r) => h('a', { href: '/vehicles/' + encodeURIComponent(r.id), target: '_blank', rel: 'noopener' }, x) }, { k: 'type', name: 'Typ', l: true }, { k: 'al', name: 'Alarmierungen', f: num }, { k: 'km', name: 'km im Zeitraum', f: num }, { k: 'km30', name: 'km 30 Tage', f: num }, { k: 'kmAll', name: 'km gesamt', f: num }];
+        cols = [{ k: 'name', name: 'Fahrzeug', l: true, f: (x, r) => vehLink(r) }, { k: 'type', name: 'Typ', l: true }, { k: 'al', name: 'Alarmierungen', f: num }, { k: 'km', name: 'km im Zeitraum', f: num }, { k: 'km30', name: 'km 30 Tage', f: num }, { k: 'kmAll', name: 'km gesamt', f: num }];
       }
-      box.append(table('veh-' + ui.vehMode, cols, rows, { sort: ui.vehMode === 'type' ? 'n' : 'km30' }));
+      box.append(table('veh-' + ui.vehMode, cols, rows, ui.vehMode === 'type' ? { sort: 'n', sub: topCars, click: (o, redraw) => { if (!ui.openTypes.delete(o.t)) ui.openTypes.add(o.t); redraw(); } } : { sort: 'al' }));
     };
     body.append(h('div', { class: 'lst-row' }, h('h4', null, 'Fahrzeuge im Vergleich'),
       h('input', { type: 'search', placeholder: 'Fahrzeug oder Typ suchen', 'aria-label': 'Fahrzeug oder Typ suchen', value: ui.vehSearch, oninput: (e) => { ui.vehSearch = e.target.value; draw(); } }),
-      select([['type', 'Nach Typ'], ['single', 'Einzelne Fahrzeuge']], ui.vehMode, (x) => { ui.vehMode = x; draw(); }, 'Ansicht')), box);
+      select([['type', 'Nach Typ'], ['single', 'Einzelne Fahrzeuge']], ui.vehMode, (x) => { ui.vehMode = x; draw(); }, 'Ansicht'), top),
+    h('p', { class: 'muted' }, 'Klick auf einen Typ zeigt die Fahrzeuge mit den meisten Alarmierungen im Zeitraum. Die Rangliste über alle Typen steht unter „Einzelne Fahrzeuge“.'), box);
     draw();
   }
 
