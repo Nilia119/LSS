@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statistik
 // @namespace    lss-statistik
-// @version      0.2.0
+// @version      0.2.1
 // @description  Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -351,7 +351,7 @@
     ['event', 'Verbands-Events', /Verbands-Event/],
     ['cancelled', 'Abgebrochene Einsätze', / - abgebrochen$/i],
     ['false', 'Fehlalarme', /Fehlalarm/i],
-    ['mission', 'Eigene Einsätze', (d) => missionNames.has(baseName(d))],
+    ['mission', 'Eigene Einsätze', (d) => { const b = baseName(d); return b === TRANSFER || missionNames.has(b); }],
     ['patients', 'Patienten', /^Patient(en)?\b|Patienten? Behandlung/i],
     ['patientsAlliance', 'Krankenhaus: Verbandseinlieferung', /^Krankenhaus - Verband/],
     ['prisonersAlliance', 'Polizei: Verbandseinlieferung', /^Polizei - Verband/],
@@ -367,7 +367,12 @@
   ];
   const CAT_NAME = Object.fromEntries(CATS.map((c) => [c[0], c[1]]).concat([['other', 'Sonstiges']]));
   const MISSION_CATS = ['mission', 'alliance', 'false'];
-  function baseName(d) { return norm(d.replace(/^\[Verband\]\s*/, '').replace(/ - (Fehlalarm|abgebrochen)$/i, '').replace(/ \(Brandmeldeanlage\)$/, '')); }
+  // Das Spiel bucht Intensivverlegungen je Fahrzeug: „Intensivverlegung (Fahrzeugname)“. Hier zählen alle als ein Einsatztyp.
+  const TRANSFER = 'Intensivverlegung';
+  function baseName(d) {
+    const b = norm(d.replace(/^\[Verband\]\s*/, '').replace(/ - (Fehlalarm|abgebrochen)$/i, '').replace(/ \(Brandmeldeanlage\)$/, ''));
+    return b.startsWith(TRANSFER + ' (') ? TRANSFER : b;
+  }
   let catCache = new Map();
   function catOf(d) {
     let c = catCache.get(d);
