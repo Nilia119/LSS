@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Personal-Übersicht
 // @namespace    lss-personal-uebersicht
-// @version      0.14.0
+// @version      0.14.1
 // @description  Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.14.0';
+  const VERSION = '0.14.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -934,6 +934,7 @@
     const dt = new Date(t), hm = dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
     return (dt.toDateString() === new Date().toDateString() ? 'heute' : dt.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })) + ' ' + hm;
   };
+  const COURSE_OPEN = new Set();   // aufgeklappte Listen im Reiter „Lehrgänge“ (je Schulart)
   function renderCourses(body) {
     if (!SCH) {
       body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Lade Schulen, Klassenräume und Lehrgänge …'));
@@ -960,20 +961,24 @@
         const mine = SCH.own.filter((sc) => sc.type === KIND_TYPE[g.kind]);
         const free = mine.filter((sc) => freeOf(sc) > 0).sort((a, b) => freeOf(b) - freeOf(a));
         const soon = mine.map(nextFree).filter((t) => t > now).sort((a, b) => a - b)[0];
-        const top = g.items.slice(0, 3);
-        return h('tr', null,
-          h('td', { class: 'l' }, h('b', null, g.typeName)),
-          h('td', { class: 'l' }, top.map((x, i) => {
+        const line = (x, i) => {
             const going = run.filter((c) => c.training === x.tr);
             return h('div', null, i ? h('span', { class: 'muted' }, (i + 1) + '. ') : h('b', null, '→ '), i ? x.tr : h('b', null, x.tr), ' – ' + x.missing + (x.missing === 1 ? ' fehlt' : ' fehlen'),
               x.days ? h('span', { class: 'muted' }, ', ' + x.days + ' Tag' + (x.days > 1 ? 'e' : '')) : null,
               going.length ? h('span', { class: 'muted' }, ' · läuft schon ' + going.length + '×, bis ' + fmtEnd(going[going.length - 1].end)) : null);
-          })),
+        };
+        const rest = g.items.slice(3);
+        return h('tr', null,
+          h('td', { class: 'l' }, h('b', null, g.typeName)),
+          h('td', { class: 'l' }, g.items.slice(0, 3).map(line),
+            rest.length ? h('details', { open: COURSE_OPEN.has(g.kind), ontoggle: (e) => { if (e.target.open) COURSE_OPEN.add(g.kind); else COURSE_OPEN.delete(g.kind); } },
+              h('summary', { class: 'muted', style: { cursor: 'pointer' } }, rest.length + ' weitere ' + (rest.length === 1 ? 'Ausbildung' : 'Ausbildungen') + ' mit Lücken'),
+              rest.map((x, k) => line(x, k + 3))) : null),
           h('td', { class: 'l' }, !mine.length ? h('span', { class: 'muted' }, 'keine eigene Schule')
             : free.length ? [h('span', { class: 'ok' }, free.reduce((n, sc) => n + freeOf(sc), 0) + ' Raum/Räume frei: '), free.slice(0, 3).map((sc, k) => [k ? ', ' : '', link('/buildings/' + sc.id, sc.caption), ' (' + freeOf(sc) + ')'])]
               : h('span', { class: 'warn' }, 'alles belegt' + (soon ? ', nächster Raum frei ' + fmtEnd(soon) + ' (in ' + fmtLeft(soon - now) + ')' : ''))));
       }))) : h('p', { class: 'muted' }, staffBuildings().some((b) => DATA[b.id]) ? 'Keine Lücken gefunden. Alles ausgebildet!' : 'Lade zuerst die Wachen im Reiter „Wachen“.'),
-      h('p', { class: 'muted' }, 'Reihenfolge wie im Reiter „Vorschläge“ (meiste fehlende Personen zuerst). Personen, die gerade im Lehrgang sind, zählen erst nach dem Ende.')));
+      h('p', { class: 'muted' }, 'Alle Ausbildungen mit Lücken je Schulart, wie im Reiter „Vorschläge“ (meiste fehlende Personen zuerst); ab der vierten zum Aufklappen. Personen, die gerade im Lehrgang sind, zählen erst nach dem Ende.')));
 
     // 2. Schulen und freie Räume
     const own = SCH.own.slice().sort((a, b) => a.type - b.type || freeOf(b) - freeOf(a) || String(a.caption).localeCompare(String(b.caption), 'de'));
