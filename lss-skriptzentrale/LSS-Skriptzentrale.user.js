@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612241541
+// @version      1.0.0.202612241545
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T15:41:44.449Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T15:45:25.637Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612241541';
+  const VERSION = '1.0.0.202612241545';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -10994,11 +10994,11 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   })(0);
 })();
     } }),
-    /* ===== Modul: Auslastung 0.1.0 (lss-auslastung/LSS-Auslastung.user.js) ===== */
-    Object.assign({"id":"auslastung","name":"Auslastung","version":"0.1.0","description":"Zeigt, welche Fahrzeuge kaum ausrücken und welche ständig unterwegs sind, und schlägt vor, wo sich Umverteilen oder Nachkaufen lohnt. Liest nur, handelt nie selbst.","storeKeys":["lssAuslastung.v1"],"themeKey":"lssAuslastung.v1","launchIds":["lsu-nav","lsu-float"],"hook":"__lssAuslastung","menuVisible":true,"source":"lss-auslastung/LSS-Auslastung.user.js"}, { run: function () {
+    /* ===== Modul: Auslastung 0.2.0 (lss-auslastung/LSS-Auslastung.user.js) ===== */
+    Object.assign({"id":"auslastung","name":"Auslastung","version":"0.2.0","description":"Zeigt, welche Fahrzeuge kaum ausrücken und welche ständig unterwegs sind, und schlägt vor, wo sich Umverteilen oder Nachkaufen lohnt. Liest nur, handelt nie selbst.","storeKeys":["lssAuslastung.v1"],"themeKey":"lssAuslastung.v1","launchIds":["lsu-nav","lsu-float"],"hook":"__lssAuslastung","menuVisible":true,"source":"lss-auslastung/LSS-Auslastung.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -11008,7 +11008,11 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
    *  - Alarmierungen: aus dem Speicher des Moduls Statistik (wird nur gelesen).
    *  - Einsatzzeit: misst dieses Modul selbst aus den Funkmeldungen, solange das Spiel offen ist.
    */
-  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+  // Eigener Tab: eine leichte Spielseite (statt der ganzen Karte), über die sich die Auslastung legt.
+  // Er zeigt nur an. Gemessen wird weiter allein im Tab mit dem Spiel.
+  const TAB_URL = '/credits/daily#lss-auslastung';
+  const TAB = location.pathname + location.hash === TAB_URL;
+  if (window.top !== window || !(TAB || location.pathname === '/' || location.pathname === '')) return;
 
   const STORE_KEY = 'lssAuslastung.v1';
   const DEFAULTS = {
@@ -11033,6 +11037,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   }
   const S = loadSettings();
   const saveSettings = () => localStorage.setItem(STORE_KEY, JSON.stringify(S));
+  // Einstellungen, die in einem anderen Tab geändert wurden, gelten hier beim nächsten Laden mit
+  window.addEventListener('storage', (e) => { if (e.key === STORE_KEY) Object.assign(S, loadSettings()); });
 
   const TYPES = {"0":"LF 20","1":"LF 10","2":"DLK 23","3":"ELW 1","4":"RW","5":"GW-A","6":"LF 8/6","7":"LF 20/16","8":"LF 10/6","9":"LF 16-TS","10":"GW-Öl","11":"GW-L2-Wasser","12":"GW-Messtechnik","13":"SW 1000","14":"SW 2000","15":"SW 2000-Tr","16":"SW-Kats","17":"TLF 2000","18":"TLF 3000","19":"TLF 8/8","20":"TLF 8/18","21":"TLF 16/24-Tr","22":"TLF 16/25","23":"TLF 16/45","24":"TLF 20/40","25":"TLF 20/40-SL","26":"TLF 16","27":"GW-Gefahrgut","28":"RTW","29":"NEF","30":"HLF 20","31":"RTH","32":"FuStW","33":"GW-Höhenrettung","34":"ELW 2","35":"leBefKw","36":"MTW","37":"TSF-W","38":"KTW","39":"GKW","40":"MTW-TZ","41":"MzGW (FGr N)","42":"LKW K 9","43":"BRmG R","44":"Anh DLE","45":"MLW 5","46":"WLF","47":"AB-Rüst","48":"AB-Atemschutz","49":"AB-Öl","50":"GruKw","51":"FüKW (Polizei)","52":"GefKw","53":"Dekon-P","54":"AB-Dekon-P","55":"KdoW-LNA","56":"KdoW-OrgL","57":"FwK","58":"KTW Typ B","59":"ELW 1 (SEG)","60":"GW-San","61":"Polizeihubschrauber","62":"AB-Schlauch","63":"GW-Taucher","64":"GW-Wasserrettung","65":"LKW 7 Lkr 19 tm","66":"Anh MzB","67":"Anh SchlB","68":"Anh MzAB","69":"Tauchkraftwagen","70":"MZB","71":"AB-MZB","72":"WaWe 10","73":"GRTW","74":"NAW","75":"FLF","76":"Rettungstreppe","77":"AB-Gefahrgut","78":"AB-Einsatzleitung","79":"SEK - ZF","80":"SEK - MTF","81":"MEK - ZF","82":"MEK - MTF","83":"GW-Werkfeuerwehr","84":"ULF mit Löscharm","85":"TM 50","86":"Turbolöscher","87":"TLF 4000","88":"KLF","89":"MLF","90":"HLF 10","91":"Rettungshundefahrzeug","92":"Anh Hund","93":"MTW-O","94":"DHuFüKW","95":"Polizeimotorrad","96":"Außenlastbehälter (allgemein)","97":"ITW","98":"Zivilstreifenwagen","100":"MLW 4","101":"Anh SwPu","102":"Anh 7","103":"FuStW (DGL)","104":"GW-L1","105":"GW-L2","106":"MTF-L","107":"LF-L","108":"AB-L","109":"MzGW SB","110":"NEA50 (THW)","111":"NEA50 (FW)","112":"NEA200 (THW)","113":"NEA200 (FW)","114":"GW-Lüfter","115":"Anh Lüfter","116":"AB-Lüfter","117":"AB-Tank","118":"Kleintankwagen","119":"AB-Lösch","120":"Tankwagen","121":"GTLF","122":"LKW 7 Lbw (FGr E)","123":"LKW 7 Lbw (FGr WP)","124":"MTW-OV","125":"MTW-Tr UL","126":"MTF Drohne","127":"GW-UAS","128":"ELW Drohne","129":"ELW 2 Drohne","130":"GW-Bt","131":"Bt-Kombi","132":"FKH (SEG)","133":"Bt LKW","134":"Pferdetransporter klein","135":"Pferdetransporter groß","136":"Anh Pferdetransport","137":"Zugfahrzeug Pferdetransport","138":"GW-Verpflegung","139":"GW-Küche","140":"MTW-Verpflegung","141":"FKH (FW)","142":"AB-Küche","143":"Anh Schlauch","144":"FüKW (THW)","145":"FüKomKW","146":"Anh FüLa","147":"FmKW","148":"MTW-FGr K","149":"GW-Bergrettung (NEF)","150":"GW-Bergrettung","151":"ELW Bergrettung","152":"ATV","153":"Hundestaffel (Bergrettung)","154":"Schneefahrzeug","155":"Anh Höhenrettung (Bergrettung)","156":"Polizeihubschrauber mit verbauter Winde","157":"RTH Winde","158":"GW-Höhenrettung (Bergrettung)","159":"Seenotrettungskreuzer","160":"Seenotrettungsboot","161":"Hubschrauber (Seenotrettung)","162":"RW-Schiene","163":"HLF Schiene","164":"AB-Schiene","165":"LauKw","166":"PTLF 4000","167":"SLF","168":"Anh Sonderlöschmittel","169":"AB-Sonderlöschmittel","170":"AB-Wasser/Schaum","171":"GW-TeSi","172":"LKW Technik (Notstrom)","173":"MTW-TeSi","174":"Anh TeSi","175":"Anh NEA 50","176":"LKW 7 Lbw (FGr Log-V)","177":"MTW-FGr Log-V","178":"Anh 12 Lbw (FGr Log-V)","179":"AB-NEA50","180":"AB-NEA200","181":"MzGW (FGr BrB)","182":"Mobilkran","183":"Anh Plattform (FGr BrB)","184":"FuStW (AP)","185":"GW-Tierrettung","186":"Anh Tierrettung","187":"TLF 3000 W","188":"TLF 5000 W","189":"GTLF 10000 W","190":"GW-Waldbrand","191":"Anh Waldbrand","192":"AB-Waldbrand","193":"ITH"};
   const typeName = (t) => TYPES[t] || 'Fahrzeugtyp ' + t;
@@ -11219,8 +11225,9 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     setInterval(tick, 60e3);
     window.addEventListener('pagehide', flush);
   }
-  hookRadio(0);
-  if (navigator.locks) navigator.locks.request('lssAuslastung.messen', () => { start(); return new Promise(() => {}); });
+  if (!TAB) hookRadio(0);
+  if (TAB) { /* hier kommen keine Funkmeldungen an: nicht zum Messen anmelden */ }
+  else if (navigator.locks) navigator.locks.request('lssAuslastung.messen', () => { start(); return new Promise(() => {}); });
   else start();
 
   /* ---------- Auswertung ---------- */
@@ -11429,7 +11436,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   #lsu-box{background:var(--bg);color:var(--fg);width:min(1200px,98vw);height:94vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
   #lsu-box *{box-sizing:border-box}
   #lsu-box,#lsu-box p,#lsu-box label,#lsu-box span,#lsu-box h3,#lsu-box h4,#lsu-box td,#lsu-box th,#lsu-box small{color:var(--fg)}
-  #lsu-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #lsu-box header{flex-wrap:wrap;display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
   #lsu-box header h3{margin:0;font-size:16px;flex:1}
   #lsu-box h4{font-size:14px;font-weight:600;margin:20px 0 6px}
   #lsu-box .muted{color:var(--fg2) !important}
@@ -11442,6 +11449,9 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   #lsu-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
   #lsu-body{flex:1;overflow:auto;padding:12px 14px 20px;overscroll-behavior:contain}
   .lsu-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:3px 10px;cursor:pointer;color:var(--fg);font:inherit}
+  #lsu-box a.lsu-btn{color:var(--fg);text-decoration:none}
+  #lsu-overlay.page{background:var(--bg)}
+  #lsu-overlay.page #lsu-box{width:100%;height:100%;border-radius:0;box-shadow:none}
   .lsu-btn:disabled{opacity:.5;cursor:default}
   .lsu-x{border:0;background:none;color:var(--fg2);font-size:20px;line-height:1;cursor:pointer}
   #lsu-box input[type=search],#lsu-box input[type=number],#lsu-box select{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg);height:auto;width:auto;margin:0}
@@ -11509,15 +11519,16 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     token++;
     document.removeEventListener('keydown', onEsc, true);
   }
-  function onEsc(e) { if (e.key === 'Escape') { e.stopPropagation(); closeUI(); } }
+  function onEsc(e) { if (e.key === 'Escape' && !TAB) { e.stopPropagation(); closeUI(); } }
   function openUI() {
     closeUI();
-    const ov = h('div', { id: 'lsu-overlay', class: 'lsu-theme' + (S.theme === 'light' ? ' light' : ''), onmousedown: (e) => { if (e.target === ov) closeUI(); } },
+    const ov = h('div', { id: 'lsu-overlay', class: 'lsu-theme' + (S.theme === 'light' ? ' light' : '') + (TAB ? ' page' : ''), onmousedown: (e) => { if (e.target === ov && !TAB) closeUI(); } },
       h('div', { id: 'lsu-box', role: 'dialog', 'aria-label': 'Auslastung' },
         h('header', null, h('h3', null, 'Auslastung der Fahrzeuge'),
           h('label', null, 'Zeitraum', select([[7, '7 Tage'], [14, '14 Tage'], [30, '30 Tage'], [90, '90 Tage']], S.days, (x) => { S.days = +x; saveSettings(); refresh(); }, 'Zeitraum')),
           h('button', { class: 'lsu-btn', id: 'lsu-reload', onclick: () => refresh(true) }, 'Neu laden'),
-          h('button', { class: 'lsu-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
+          !TAB && h('a', { class: 'lsu-btn', href: TAB_URL, target: 'lssAuslastung', onclick: () => setTimeout(closeUI, 0) }, 'In neuem Tab öffnen'),
+          !TAB && h('button', { class: 'lsu-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
         h('div', { id: 'lsu-rel', class: 'lsu-rel' }),
         h('div', { id: 'lsu-tabs' }, TABS.map(([k, l]) => h('button', { 'data-k': k, onclick: () => go(k) }, l))),
         h('div', { id: 'lsu-body' }, h('p', { class: 'muted' }, 'Lädt …'))));
@@ -11665,7 +11676,11 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       document.body.append(h('button', { id: 'lsu-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '84px', zIndex: 9999 }, onclick: () => openUI() }, 'Auslastung'));
     }
   }
-  addProfileEntry(0);
+  if (TAB) {
+    document.title = 'Auslastung – Leitstellenspiel';
+    document.documentElement.style.overflow = 'hidden';   // nur die Auslastung scrollt, nicht die Seite darunter
+    openUI();
+  } else addProfileEntry(0);
 
   window.__lssAuslastung = { open: openUI, analyse, measure, tick, flush, readStatistik, defaults: DEFAULTS, VERSION };
 })();
