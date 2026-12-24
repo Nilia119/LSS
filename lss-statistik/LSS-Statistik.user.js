@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statistik
 // @namespace    lss-statistik
-// @version      0.3.0
+// @version      0.4.0
 // @description  Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.3.0';
+  const VERSION = '0.4.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -22,7 +22,10 @@
    * ohnehin an die Hauptseite schickt. Es klickt und ändert nichts im Spiel.
    */
 
-  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+  // Eigener Tab: eine leichte Spielseite (statt der ganzen Karte), über die sich die Statistik legt
+  const TAB_URL = '/credits/daily#lss-statistik';
+  const TAB = location.pathname + location.hash === TAB_URL;
+  if (window.top !== window || !(TAB || location.pathname === '/' || location.pathname === '')) return;
 
   const STORE_KEY = 'lssStatistik.v1';
   const DEFAULTS = {
@@ -44,6 +47,12 @@
   function clampMin(v) { return Math.min(240, Math.max(5, Math.round(+v) || DEFAULTS.everyMin)); }
   const S = loadSettings();
   const saveSettings = () => localStorage.setItem(STORE_KEY, JSON.stringify(S));
+  // Einstellungen, die in einem anderen Tab geändert wurden, gelten hier sofort mit
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORE_KEY) return;
+    const n = loadSettings();
+    S.everyMin = n.everyMin; S.vehicles = n.vehicles; S.theme = n.theme;
+  });
   const VEH_EVERY = 60 * 60e3;
   const BACK_DAYS = 7;   // so weit zeigt das Spiel die Tagesübersicht rückwirkend
 
@@ -313,12 +322,13 @@
 
   /* ---------- Ablauf ---------- */
   const locked = (name, fn) => (navigator.locks ? navigator.locks.request(name, fn) : fn());
-  let busy = null;
+  let busy = null, ran = false;
   function sync(manual) {
     if (busy) return busy;
     busy = locked('lssStatistik.sync', async () => {
       const at = (await getMeta('syncAt')) || 0;
       if (!manual && Date.now() - at < S.everyMin * 60e3 - 5e3) return;
+      ran = true;
       await putMeta('syncAt', Date.now());
       const errors = [];
       const steps = [['Einsatzliste', syncMissions], ['Credits', syncCredits], ['Kontostand', syncAccount]];
@@ -327,7 +337,8 @@
         try { await fn(); } catch (e) { errors.push(name + ': ' + (e.message || e)); console.warn('[Statistik] ' + name + ':', e); }
       }
       await putMeta('lastErrors', errors);
-    }).catch((e) => console.warn('[Statistik]', e)).finally(() => { busy = null; if (isOpen()) render(true); });
+      await putMeta('doneAt', Date.now());
+    }).catch((e) => console.warn('[Statistik]', e)).finally(() => { busy = null; if (isOpen()) { if (ran) render(true); else renderStatus(); } ran = false; });
     if (isOpen()) renderStatus();
     return busy;
   }
@@ -335,13 +346,21 @@
   function lead() {
     leader = true;
     setTimeout(() => sync(), 6000);
-    setInterval(() => sync(), 60e3);
     setInterval(flushAlarms, 20e3);
     window.addEventListener('pagehide', flushAlarms);
     document.addEventListener('visibilitychange', () => { if (document.hidden) flushAlarms(); });
   }
-  hookRadio(0);
-  if (navigator.locks) navigator.locks.request('lssStatistik.sammeln', () => { lead(); return new Promise(() => {}); });
+  // Jede Minute: fällige Abfrage starten oder zeigen, was ein anderer Tab inzwischen geholt hat.
+  // Der Statistik-Tab fragt auch ab, wenn das Spiel zu ist. Ob etwas fällig ist, steht im gemeinsamen
+  // Speicher, zwei Tabs fragen also nie doppelt. Alarmierungen zählt nur ein Tab mit dem Spiel.
+  async function tick() {
+    if (leader || TAB) await sync();
+    if (isOpen() && view && !busy && (await getMeta('doneAt')) !== view.meta.doneAt) render(true);
+  }
+  setInterval(() => tick().catch(() => {}), 60e3);
+  if (!TAB) hookRadio(0);
+  if (TAB) setTimeout(() => sync(), 1000);   // hier kommen keine Funkmeldungen an: nicht als Sammler anmelden
+  else if (navigator.locks) navigator.locks.request('lssStatistik.sammeln', () => { lead(); return new Promise(() => {}); });
   else lead();
 
   /* ---------- Einordnung der Buchungen ---------- */
@@ -424,7 +443,7 @@
       }),
       tx(['meta'], 'readonly', (t) => {
         const out = {};
-        for (const k of ['missions', 'vmap', 'dist', 'fleet', 'alarmSince', 'syncAt', 'vehAt', 'lastErrors']) { const r = t.objectStore('meta').get(k); r.onsuccess = () => { out[k] = r.result; }; }
+        for (const k of ['missions', 'vmap', 'dist', 'fleet', 'alarmSince', 'syncAt', 'vehAt', 'lastErrors', 'doneAt']) { const r = t.objectStore('meta').get(k); r.onsuccess = () => { out[k] = r.result; }; }
         return out;
       })]);
     if (meta.missions && meta.missions.names.length !== missionNames.size) missionNames = new Set(meta.missions.names);
@@ -528,6 +547,9 @@
   .lst-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:3px 10px;cursor:pointer;color:var(--fg);font:inherit}
   .lst-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   .lst-btn.danger{border-color:var(--err);color:var(--err)}
+  #lst-box a.lst-btn{color:var(--fg);text-decoration:none}
+  #lst-overlay.page{background:var(--bg)}
+  #lst-overlay.page #lst-box{width:100%;height:100%;border-radius:0;box-shadow:none}
   .lst-btn:disabled{opacity:.5;cursor:default}
   .lst-x{border:0;background:none;color:var(--fg2);font-size:20px;line-height:1;cursor:pointer}
   #lst-box input[type=text],#lst-box input[type=search],#lst-box input[type=number],#lst-box input[type=date],#lst-box select{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg);height:auto;width:auto;margin:0}
@@ -709,16 +731,17 @@
     if (o) o.remove();
     document.removeEventListener('keydown', onEsc, true);
   }
-  function onEsc(e) { if (e.key === 'Escape') { e.stopPropagation(); closeUI(); } }
+  function onEsc(e) { if (e.key === 'Escape' && !TAB) { e.stopPropagation(); closeUI(); } }
   const TABS = [['over', 'Übersicht'], ['missions', 'Einsätze'], ['patients', 'Patienten'], ['credits', 'Credits'], ['vehicles', 'Fahrzeuge'], ['data', 'Daten & Einstellungen']];
 
   function openUI() {
     closeUI();
-    const ov = h('div', { id: 'lst-overlay', class: 'lst-theme' + (S.theme === 'light' ? ' light' : ''), onmousedown: (e) => { if (e.target === ov) closeUI(); } },
+    const ov = h('div', { id: 'lst-overlay', class: 'lst-theme' + (S.theme === 'light' ? ' light' : '') + (TAB ? ' page' : ''), onmousedown: (e) => { if (e.target === ov && !TAB) closeUI(); } },
       h('div', { id: 'lst-box', role: 'dialog', 'aria-label': 'Statistik' },
         h('header', null, h('h3', null, 'Statistik'), h('span', { id: 'lst-status', class: 'muted' }),
           h('button', { class: 'lst-btn', id: 'lst-sync', onclick: () => sync(true) }, 'Jetzt aktualisieren'),
-          h('button', { class: 'lst-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
+          !TAB && h('a', { class: 'lst-btn', href: TAB_URL, target: 'lssStatistik', onclick: () => setTimeout(closeUI, 0) }, 'In neuem Tab öffnen'),
+          !TAB && h('button', { class: 'lst-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
         h('div', { id: 'lst-tabs' }, TABS.map(([k, l]) => h('button', { 'data-k': k, onclick: () => { tab = k; render(); } }, l))),
         h('div', { id: 'lst-bar' }), h('div', { id: 'lst-body' })));
     document.body.append(ov);
@@ -1105,7 +1128,7 @@
         h('div', { class: 'lst-row', style: { marginBottom: '6px' } }, h('label', null, 'Credits und Einsätze alle',
           h('input', { type: 'number', min: 5, max: 240, value: S.everyMin, onchange: (e) => { S.everyMin = clampMin(e.target.value); e.target.value = S.everyMin; saveSettings(); } }), 'Minuten abfragen'), h('span', { class: 'muted' }, '(5 bis 240)')),
         h('div', { class: 'lst-row' }, h('label', null, h('input', { type: 'checkbox', checked: S.vehicles, onchange: (e) => { S.vehicles = e.target.checked; saveSettings(); } }), 'Fahrzeuge und Kilometer einmal pro Stunde abfragen')),
-        h('p', { class: 'muted', style: { margin: '8px 0 0' } }, 'Gesammelt wird nur, während das Spiel in einem Tab offen ist. Credits und Einsätze zeigt das Spiel 7 Tage rückwirkend an, diese Tage werden automatisch nachgeholt. Öffnest du das Spiel mindestens einmal pro Woche, bleibt die Statistik also lückenlos. Nur Alarmierungen lassen sich nicht nachholen.')),
+        h('p', { class: 'muted', style: { margin: '8px 0 0' } }, 'Gesammelt wird nur, während das Spiel oder der Statistik-Tab offen ist. Credits und Einsätze zeigt das Spiel 7 Tage rückwirkend an, diese Tage werden automatisch nachgeholt. Öffnest du das Spiel mindestens einmal pro Woche, bleibt die Statistik also lückenlos. Nur Alarmierungen lassen sich nicht nachholen, sie zählen nur bei geöffnetem Spiel.')),
       h('fieldset', null, h('legend', null, 'Darstellung'),
         h('label', null, 'Farbschema', select([['dark', 'Dunkel'], ['light', 'Hell']], S.theme, (x) => { S.theme = x; saveSettings(); document.getElementById('lst-overlay').classList.toggle('light', x === 'light'); }, 'Farbschema'))),
       h('fieldset', null, h('legend', null, 'Gespeicherte Daten'),
@@ -1135,7 +1158,11 @@
       document.body.append(h('button', { id: 'lst-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '58px', zIndex: 9999 }, onclick: () => openUI() }, 'Statistik'));
     }
   }
-  addProfileEntry(0);
+  if (TAB) {
+    document.title = 'Statistik – Leitstellenspiel';
+    document.documentElement.style.overflow = 'hidden';   // nur die Statistik scrollt, nicht die Seite darunter
+    openUI();
+  } else addProfileEntry(0);
 
   // Für Tests ohne Spiel
   window.__lssStatistik = { open: openUI, sync, flushAlarms, parseDaily, mergeDay, addDistances, importJson, exportJson, exportCsv, catOf, putDay, getAll, VERSION };
