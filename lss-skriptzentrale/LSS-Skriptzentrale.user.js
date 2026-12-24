@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612241540
+// @version      1.0.0.202612241545
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T15:40:27.342Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T15:45:05.113Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612241540';
+  const VERSION = '1.0.0.202612241545';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -8698,11 +8698,11 @@ DLK 23/12 = DLK
   window.__lssKrankenhaus = { open: openUI, VERSION, load: loadData, hospitals: () => HOSP, recommend: () => (HOSP ? recommend() : []) };
 })();
     } }),
-    /* ===== Modul: Statistik 0.7.0 (lss-statistik/LSS-Statistik.user.js) ===== */
-    Object.assign({"id":"statistik","name":"Statistik","version":"0.7.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
+    /* ===== Modul: Statistik 0.7.1 (lss-statistik/LSS-Statistik.user.js) ===== */
+    Object.assign({"id":"statistik","name":"Statistik","version":"0.7.1","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.7.0';
+  const VERSION = '0.7.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -9954,7 +9954,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       h('fieldset', null, h('legend', null, 'Gespeicherte Daten'),
         h('p', null, v.first.days ? 'Aufgezeichnet seit ' + fmtDay(v.first.days) + '.' : 'Noch nichts aufgezeichnet.'),
         backupInfo(),
-        h('p', { class: 'muted' }, 'Zusätzlich kannst du die Statistik als Datei sichern, zum Beispiel für einen anderen Rechner. Die Sicherung der Skriptzentrale enthält sie nicht.'),
+        h('p', { class: 'muted' }, 'Zusätzlich kannst du die Statistik als Datei sichern. Die XLSX-Datei der Skriptzentrale (Reiter „Sicherung“) enthält sie samt allen anderen Modulen.'),
         h('div', { class: 'lst-row' },
           h('button', { class: 'lst-btn primary', onclick: run(async () => download('lss-statistik-' + stamp + '.json', JSON.stringify(await exportJson()), 'application/json')) }, 'Sicherung speichern'),
           h('button', { class: 'lst-btn', onclick: () => file.click() }, 'Sicherung einlesen'), file,
@@ -11351,6 +11351,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       document.addEventListener('visibilitychange', () => { if (document.hidden) run(false); });
     }
     st.run = () => run(false);
+    st.collect = collect;
+    st.accepts = (k) => OWN.test(k) && k !== MARK && !SKIP.test(k);
     return st;
   })();
 
@@ -11528,8 +11530,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   /* ---------- Stil ---------- */
   const CSS = `
   #lsz-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
-  #lsz-box{--bg:#1e2126;--bg2:#262a30;--bg3:#2b3037;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--sw-off:#4a505a}
-  #lsz-box.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--sw-off:#c4c4c4}
+  #lsz-box,#lsz-ask{--bg:#1e2126;--bg2:#262a30;--bg3:#2b3037;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--sw-off:#4a505a}
+  #lsz-box.light,#lsz-ask.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--sw-off:#c4c4c4}
   #lsz-box{background:var(--bg);color:var(--fg);width:min(860px,96vw);max-height:92vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
   #lsz-box *{box-sizing:border-box}
   #lsz-box,#lsz-box p,#lsz-box label,#lsz-box span,#lsz-box h3,#lsz-box h4{color:var(--fg)}
@@ -11568,7 +11570,11 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   .lsz-banner span{color:var(--warn) !important;flex:1}
   #lsz-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
   #lsz-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px;color:var(--fg)}
-  #lsz-box textarea,#lsz-box select{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #lsz-ask{position:fixed;right:16px;bottom:16px;z-index:99999;width:min(340px,calc(100vw - 32px));background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.45);font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lsz-ask p{margin:0 0 10px;color:var(--fg)}
+  #lsz-ask .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #lsz-ask .err{color:var(--err)}
+  #lsz-box textarea,#lsz-box select,#lsz-box input[type=number]{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
   #lsz-box textarea{width:100%;min-height:120px;font-family:Consolas,Menlo,monospace;font-size:12px}
   #lsz-box option{color:var(--in-fg);background:var(--in-bg)}
   #lsz-box .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
@@ -11720,8 +11726,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     return { format: 'lss-skriptzentrale', version: VERSION, exportedAt: new Date().toISOString(),
       modules: MODULES.map((m) => ({ id: m.id, version: m.version })), data };
   }
-  function download(name, text) {
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  function download(name, content, type) {
+    const url = URL.createObjectURL(new Blob([content], { type: type || 'application/json' }));
     const a = h('a', { href: url, download: name, style: { display: 'none' } });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
@@ -11741,6 +11747,222 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     return { done, skipped };
   }
 
+  /* ---------- XLSX-Datei mit allen Daten ----------
+   * Eine XLSX-Datei ist ein ZIP mit XML-Dateien. Die Blätter „Credits je Tag“ und „Buchungen“ sind zum
+   * Ansehen. Das Blatt „Sicherung“ enthält alles, was der Import braucht: je Zeile Schlüssel, Teil, Inhalt und Prüfsumme.
+   * Der Inhalt ist JSON in reinem ASCII, geteilt in Stücke, weil eine Zelle höchstens 32767 Zeichen fasst.
+   * So übersteht er auch Öffnen und Speichern in Excel oder LibreOffice.
+   */
+  const XLSX = (function () {
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    const crc32 = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    const pipe = async (b, stream) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(stream)).arrayBuffer());
+
+    async function zip(files) {
+      const now = new Date();
+      const time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1;
+      const date = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
+      const parts = [], dir = [];
+      let pos = 0;
+      for (const [name, text] of files) {
+        const raw = enc.encode(text), fn = enc.encode(name);
+        const method = typeof CompressionStream === 'function' ? 8 : 0;
+        const body = method ? await pipe(raw, new CompressionStream('deflate-raw')) : raw;
+        const common = new DataView(new ArrayBuffer(26));   // gleicher Teil in Dateikopf und Verzeichnis
+        [[0, 20], [4, method], [6, time], [8, date], [22, fn.length]].forEach(([o, v]) => common.setUint16(o, v, true));
+        [[10, crc32(raw)], [14, body.length], [18, raw.length]].forEach(([o, v]) => common.setUint32(o, v, true));
+        const c = new Uint8Array(common.buffer);
+        const tail = new DataView(new ArrayBuffer(14));
+        tail.setUint32(10, pos, true);
+        parts.push(new Uint8Array([80, 75, 3, 4]), c, fn, body);
+        dir.push(new Uint8Array([80, 75, 1, 2, 20, 0]), c, new Uint8Array(tail.buffer), fn);
+        pos += 30 + fn.length + body.length;
+      }
+      const size = dir.reduce((a, b) => a + b.length, 0);
+      const end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true);
+      end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+      end.setUint32(12, size, true); end.setUint32(16, pos, true);
+      return new Blob(parts.concat(dir, new Uint8Array(end.buffer)), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    }
+
+    function unzip(buf) {
+      const v = new DataView(buf), b = new Uint8Array(buf), files = {};
+      let e = b.length - 22;
+      while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+      if (e < 0) throw new Error('Das ist keine XLSX-Datei.');
+      let p = v.getUint32(e + 16, true);
+      for (let i = v.getUint16(e + 10, true); i > 0; i--) {
+        const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), n = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
+        files[dec.decode(b.subarray(p + 46, p + 46 + n))] = async () => {
+          const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+          const raw = b.subarray(start, start + size);
+          return dec.decode(method ? await pipe(raw, new DecompressionStream('deflate-raw')) : raw);
+        };
+        p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+      }
+      return files;
+    }
+
+    // eslint-disable-next-line no-control-regex
+    const esc = (x) => String(x).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    // Zelle: Text, Zahl (mit Tausenderpunkten) oder { day: 'JJJJ-MM-TT' }
+    function cell(x, col, row, bold) {
+      const at = ' r="' + String.fromCharCode(65 + col) + row + '"';
+      if (typeof x === 'number') return '<c' + at + ' s="2"><v>' + x + '</v></c>';
+      if (x && x.day) return '<c' + at + ' s="1"><v>' + (Date.parse(x.day) / 864e5 + 25569) + '</v></c>';
+      return '<c' + at + (bold ? ' s="3"' : '') + ' t="inlineStr"><is><t xml:space="preserve">' + esc(x) + '</t></is></c>';
+    }
+    // sheets: [{ name, widths, rows }], die erste Zeile ist die Überschrift
+    function write(sheets) {
+      const sheet = (s) => HEAD + '<worksheet xmlns="' + NS + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+        + '<cols>' + s.widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols><sheetData>'
+        + s.rows.map((r, i) => '<row r="' + (i + 1) + '">' + r.map((x, c) => cell(x, c, i + 1, i === 0)).join('') + '</row>').join('') + '</sheetData></worksheet>';
+      const CT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+      return zip([
+        ['[Content_Types].xml', HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + CT + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + CT + 'styles+xml"/>'
+          + sheets.map((s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + CT + 'worksheet+xml"/>').join('') + '</Types>'],
+        ['_rels/.rels', HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+        ['xl/workbook.xml', HEAD + '<workbook xmlns="' + NS + '" xmlns:r="' + REL + '"><sheets>' + sheets.map((s, i) => '<sheet name="' + esc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
+        ['xl/_rels/workbook.xml.rels', HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + REL + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('')
+          + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + REL + '/styles" Target="styles.xml"/></Relationships>'],
+        ['xl/styles.xml', HEAD + '<styleSheet xmlns="' + NS + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+          + '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>'],
+      ].concat(sheets.map((s, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', sheet(s)])));
+    }
+
+    // liest ein Blatt als Zeilen aus Texten
+    async function read(buf, name) {
+      const files = unzip(buf);
+      const xml = async (f) => {
+        if (!files[f]) throw new Error('In der Datei fehlt ' + f + '.');
+        return new DOMParser().parseFromString(await files[f](), 'application/xml');
+      };
+      const all = (n, tag) => Array.from(n.getElementsByTagNameNS('*', tag));
+      const text = (n) => all(n, 't').filter((t) => t.parentNode.localName !== 'rPh').map((t) => t.textContent).join('');
+      const sh = all(await xml('xl/workbook.xml'), 'sheet').find((x) => x.getAttribute('name') === name);
+      if (!sh) return null;
+      const id = Array.from(sh.attributes).find((a) => a.localName === 'id' && a.name !== 'id').value;
+      const target = all(await xml('xl/_rels/workbook.xml.rels'), 'Relationship').find((x) => x.getAttribute('Id') === id).getAttribute('Target');
+      const shared = files['xl/sharedStrings.xml'] ? all(await xml('xl/sharedStrings.xml'), 'si').map(text) : [];
+      const doc = await xml(target.startsWith('/') ? target.slice(1) : 'xl/' + target);
+      return all(doc, 'row').map((row) => {
+        const out = [];
+        all(row, 'c').forEach((c, i) => {
+          const ref = /^([A-Z]+)\d/.exec(c.getAttribute('r') || '');
+          const col = ref ? Array.from(ref[1]).reduce((a, x) => a * 26 + x.charCodeAt(0) - 64, 0) - 1 : i;
+          const v = all(c, 'v')[0], t = c.getAttribute('t');
+          out[col] = t === 'inlineStr' ? text(c) : t === 's' ? shared[+v.textContent] : v ? v.textContent : '';
+        });
+        return out;
+      });
+    }
+    return { write, read, sum: (t) => crc32(enc.encode(t)).toString(16) };
+  })();
+
+  const SHEET = 'Sicherung', STAT_KEY = '#statistik', CELL_MAX = 30000;
+  // „_x“ hat in XLSX eine Sonderbedeutung (_x000D_), deshalb wird auch das x maskiert
+  const ascii = (o) => JSON.stringify(o).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')).replace(/_x/g, '_\\u0078');
+
+  async function buildXlsx() {
+    const local = SAFE.collect();
+    const st = window.__lssStatistik ? await window.__lssStatistik.exportJson() : null;
+    const save = [['Schlüssel', 'Teil', 'Inhalt', 'Prüfsumme']];
+    for (const [k, v] of Object.entries(local).concat(st ? [[STAT_KEY, st]] : [])) {
+      const t = ascii(v), n = Math.ceil(t.length / CELL_MAX);
+      for (let i = 0; i < n; i++) save.push([k, (i + 1) + ' von ' + n, t.slice(i * CELL_MAX, (i + 1) * CELL_MAX), 'x' + XLSX.sum(t)]);
+    }
+    const days = st ? st.days.slice().sort((a, b) => (a.d < b.d ? 1 : -1)) : [];
+    const sum = (d, sign) => d.rows.reduce((a, r) => a + (r[1] * sign > 0 ? r[1] : 0), 0);
+    const info = [['Sicherung der LSS Skriptzentrale', ''],
+      ['Erstellt am', new Date().toLocaleString('de-DE')],
+      ['Skriptzentrale', 'v' + VERSION],
+      ['Statistik', st ? days.length + ' Tage' : 'nicht enthalten, das Modul war ausgeschaltet'],
+      ['Wieder einlesen', 'Im Spiel: Skriptzentrale → Sicherung → Datei wählen'],
+      ['Wichtig', 'Das Blatt „' + SHEET + '“ nicht verändern, daraus wird eingelesen.']];
+    const blob = await XLSX.write([
+      { name: 'Info', widths: [34, 70], rows: info },
+      { name: 'Credits je Tag', widths: [12, 16, 16, 16], rows: [['Datum', 'Einnahmen', 'Ausgaben', 'Saldo']].concat(days.map((d) => { const a = sum(d, 1), b = sum(d, -1); return [{ day: d.d }, a, b, a + b]; })) },
+      { name: 'Buchungen', widths: [12, 60, 10, 16], rows: [['Datum', 'Buchung', 'Anzahl', 'Credits']].concat(days.flatMap((d) => d.rows.map((r) => [{ day: d.d }, r[0], r[2], r[1]]))) },
+      { name: SHEET, widths: [36, 12, 60, 12], rows: save }]);
+    return { blob, stat: !!st };
+  }
+  async function readXlsx(buf) {
+    const rows = await XLSX.read(buf, SHEET);
+    if (!rows || !rows.length || rows[0][0] !== 'Schlüssel') throw new Error('Das ist keine Sicherung der Skriptzentrale: Das Blatt „' + SHEET + '“ fehlt.');
+    const parts = {}, sums = {};
+    for (const [k, part, text, sum] of rows.slice(1)) {
+      const m = /^(\d+) von (\d+)$/.exec(part || '');
+      if (!k || !m) continue;
+      const p = parts[k] || (parts[k] = new Array(+m[2]).fill(null));
+      p[m[1] - 1] = text;
+      sums[k] = sum;
+    }
+    const local = {};
+    let stat = null;
+    for (const [k, p] of Object.entries(parts)) {
+      let v;
+      try { if (p.some((x) => x == null) || 'x' + XLSX.sum(p.join('')) !== sums[k]) throw new Error(); v = JSON.parse(p.join('')); } catch (e) { throw new Error('Die Datei ist unvollständig oder verändert: „' + k + '“ lässt sich nicht lesen. Es wurde nichts eingelesen.'); }
+      if (k === STAT_KEY) stat = v;
+      else if (SAFE.accepts(k) && typeof v === 'string') local[k] = v;
+    }
+    return { local, stat };
+  }
+  // Statistik zuerst: Sie wird zusammengeführt. Schlägt das fehl, bleiben die Einstellungen unberührt.
+  async function applyXlsx({ local, stat }) {
+    if (stat && window.__lssStatistik) await window.__lssStatistik.importJson(JSON.stringify(stat));
+    for (const [k, v] of Object.entries(local)) localStorage.setItem(k, v);
+    CFG = loadCfg();
+    SAFE.run();
+  }
+
+  /* ---------- Erinnerung: alle X Tage herunterladen ---------- */
+  const REMIND_KEY = 'lssSkriptzentrale.export';   // { days: Abstand (0 = aus), at: letzter Export, later: frühestens wieder fragen }
+  const DAY = 24 * 60 * 60 * 1000;
+  function remind() {
+    const r = Object.assign({ days: 7, at: 0, later: 0 }, readJson(REMIND_KEY));
+    r.days = Math.min(365, Math.max(0, Math.round(Number(r.days)) || 0));
+    return r;
+  }
+  const setRemind = (o) => localStorage.setItem(REMIND_KEY, JSON.stringify(Object.assign(remind(), o)));
+  async function saveXlsx() {
+    const x = await buildXlsx();
+    const d = new Date(), two = (n) => String(n).padStart(2, '0');
+    const name = 'lss-sicherung-' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + '.xlsx';
+    download(name, x.blob, x.blob.type);
+    setRemind({ at: Date.now(), later: 0 });
+    return { name, stat: x.stat };
+  }
+  function checkRemind() {
+    const r = remind(), now = Date.now(), old = document.getElementById('lsz-ask');
+    const due = r.days > 0 && now >= r.at + r.days * DAY && now >= r.later;
+    if (!due) { if (old && !old.dataset.busy) old.remove(); return; }
+    if (old) return;
+    const age = Math.floor((now - r.at) / DAY);
+    const text = h('p', null, h('b', null, 'Daten als XLSX exportieren?'), h('br'),
+      (r.at ? 'Deine letzte Datei ist ' + age + (age === 1 ? ' Tag' : ' Tage') + ' alt.' : 'Du hast noch keine Sicherungsdatei.') + ' Damit kannst du alles wiederherstellen oder in einen anderen Browser übertragen.');
+    const yes = h('button', { class: 'lsz-btn primary', onclick: () => {
+      box.dataset.busy = '1';
+      yes.disabled = true;
+      saveXlsx().then((x) => {
+        box.replaceChildren(h('p', { style: { margin: 0 } }, 'Wird heruntergeladen: ' + x.name));
+        setTimeout(() => box.remove(), 5000);
+      }, (e) => { delete box.dataset.busy; yes.disabled = false; text.replaceChildren(h('span', { class: 'err' }, 'Der Export ist fehlgeschlagen: ' + ((e && e.message) || e))); });
+    } }, 'Ja');
+    const box = h('div', { id: 'lsz-ask', class: CFG.theme === 'light' ? 'light' : '', role: 'dialog', 'aria-label': 'Daten exportieren' }, text,
+      h('div', { class: 'row' }, yes,
+        h('button', { class: 'lsz-btn', onclick: () => { setRemind({ later: Date.now() + DAY }); box.remove(); } }, 'Morgen erinnern'),
+        h('button', { class: 'lsz-btn', onclick: () => { box.remove(); setRemind({ later: Date.now() + DAY }); openUI('backup'); } }, 'Einstellen')));
+    document.body.append(box);
+  }
+  setTimeout(checkRemind, 5000);
+  setInterval(checkRemind, 10 * 60 * 1000);
+  window.addEventListener('storage', (e) => { if (e.key === REMIND_KEY) checkRemind(); });   // in einem anderen Tab beantwortet
+
   function renderBackup(body) {
     const io = h('textarea', { placeholder: 'Hier eine Sicherung einfügen, oder unten eine Datei wählen …', spellcheck: 'false' });
     const msg = h('div', { class: 'row' });
@@ -11753,9 +11975,27 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
         if (b) b.prepend(reloadBanner(r.done.length + ' Einträge übernommen' + (r.skipped.length ? ', ' + r.skipped.length + ' unbekannte übersprungen' : '') + '. Seite neu laden, damit alle Module sie nutzen.'));
       } catch (e) { msg.append(h('span', { class: 'err' }, e.message)); }
     };
-    const file = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onchange: () => {
+    const fail = (e) => { msg.replaceChildren(h('span', { class: 'err' }, (e && e.message) || String(e))); };
+    const askXlsx = (x) => {
+      const days = x.stat && Array.isArray(x.stat.days) ? x.stat.days.length : 0;
+      const go = h('button', { class: 'lsz-btn primary', onclick: () => {
+        go.disabled = true;
+        applyXlsx(x).then(() => {
+          render();
+          const b = document.getElementById('lsz-body');
+          if (b) b.prepend(reloadBanner('Alle Daten eingelesen. Seite neu laden, damit alle Module sie nutzen.'));
+        }).catch(fail);
+      } }, 'Einlesen');
+      msg.replaceChildren(h('span', null, Object.keys(x.local).length + ' Einträge' + (days ? ' und ' + days + ' Tage Statistik' : '') + ' gefunden. Die Einstellungen in diesem Browser werden ersetzt. '
+        + (!days ? '' : window.__lssStatistik ? 'Die Statistik wird mit der vorhandenen zusammengeführt.' : 'Die Statistik wird ausgelassen, weil das Modul ausgeschaltet ist.')), go);
+    };
+    const rem = remind();
+    const state = h('span', { class: 'muted' }, rem.at ? 'Zuletzt ' + new Date(rem.at).toLocaleString('de-DE') + '.' : '');
+    const file = h('input', { type: 'file', accept: '.xlsx,.json,application/json', style: { display: 'none' }, onchange: () => {
       const f = file.files && file.files[0];
       if (!f) return;
+      file.value = '';
+      if (/\.xlsx$/i.test(f.name)) { f.arrayBuffer().then(readXlsx).then(askXlsx).catch(fail); return; }
       f.text().then((t) => { io.value = t; doImport(t); });
     } });
     const stamp = new Date().toISOString().slice(0, 10);
@@ -11766,11 +12006,20 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
           ? h('p', null, h('span', { class: SAFE.error ? 'err' : 'ok' }, SAFE.error ? 'Fehlgeschlagen: ' + SAFE.error : 'Ist an.'), ' ',
             h('span', { class: 'muted' }, (SAFE.at ? 'Zuletzt ' + new Date(SAFE.at).toLocaleString('de-DE') + '. ' : '') + (SAFE.restored ? SAFE.restored + ' gelöschte Einträge wurden wiederhergestellt.' : '')))
           : h('p', null, h('span', { class: 'err' }, 'Nicht eingerichtet. '), h('a', { href: SAFE.url, target: '_blank', rel: 'noopener', style: { color: 'inherit', textDecoration: 'underline' } }, 'Sicherungs-Skript installieren'), ' und danach das Spiel neu laden.'),
-        h('p', { class: 'muted' }, 'Bewahrt die Daten aller Module samt Statistik in Tampermonkey auf. Löschst du Cookies und Websitedaten, sind sie beim nächsten Laden des Spiels wieder da. Sie schützt nicht, wenn du das Sicherungs-Skript oder Tampermonkey entfernst, und gilt nur für diesen Browser. Für andere Geräte gibt es die Datei unten und die eigene Datei der Statistik.')),
+        h('p', { class: 'muted' }, 'Bewahrt die Daten aller Module samt Statistik in Tampermonkey auf. Löschst du Cookies und Websitedaten, sind sie beim nächsten Laden des Spiels wieder da. Sie schützt nicht, wenn du das Sicherungs-Skript oder Tampermonkey entfernst, und gilt nur für diesen Browser. Dafür gibt es die XLSX-Datei.')),
       h('fieldset', null, h('legend', null, 'Exportieren'),
-        h('p', { class: 'muted' }, 'Sichert die Einstellungen aller Module und der Skriptzentrale (welche Module an sind) in einer Datei. Damit kannst du sie auf einen anderen Rechner oder Browser mitnehmen.'),
+        h('p', { class: 'muted' }, 'Die XLSX-Datei enthält alle Daten aller Module samt Statistik. Du kannst sie in Excel ansehen, später wieder einlesen oder in einen anderen Browser mitnehmen.'),
         h('div', { class: 'row' },
-          h('button', { class: 'lsz-btn primary', onclick: () => download('lss-skriptzentrale-' + stamp + '.json', JSON.stringify(buildExport(), null, 2)) }, 'Als Datei speichern'),
+          h('button', { class: 'lsz-btn primary', onclick: (e) => {
+            const b = e.currentTarget; b.disabled = true;
+            saveXlsx().then((x) => { state.textContent = x.name + ' wird heruntergeladen.' + (x.stat ? '' : ' Die Statistik fehlt darin, weil das Modul ausgeschaltet ist.'); checkRemind(); }, (err) => { state.textContent = 'Fehlgeschlagen: ' + ((err && err.message) || err); }).then(() => { b.disabled = false; });
+          } }, 'Alles als XLSX speichern'), state),
+        h('div', { class: 'row' }, h('label', { style: { margin: 0, fontWeight: 'normal' } }, 'Alle ',
+          h('input', { type: 'number', min: 0, max: 365, value: rem.days, style: { width: '64px' }, onchange: (e) => { setRemind({ days: e.target.value, later: 0 }); e.target.value = remind().days; checkRemind(); } }),
+          ' Tage daran erinnern'), h('span', { class: 'muted' }, '(0 = nie)')),
+        h('p', { class: 'muted' }, 'Nur die Einstellungen, ohne Statistik und gesammelte Zahlen:'),
+        h('div', { class: 'row' },
+          h('button', { class: 'lsz-btn', onclick: () => download('lss-skriptzentrale-' + stamp + '.json', JSON.stringify(buildExport(), null, 2)) }, 'Als JSON speichern'),
           h('button', { class: 'lsz-btn', onclick: (e) => {
             const t = JSON.stringify(buildExport());
             const btn = e.currentTarget;
@@ -11782,7 +12031,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
           h('td', null, m.name), h('td', { class: 'muted' }, m.storeKeys.map((k) => h('code', null, k)).reduce((a, c) => a.concat(a.length ? [' '] : [], c), [])),
           h('td', { class: 'muted' }, fmtBytes(sizeOf(m)))))))),
       h('fieldset', null, h('legend', null, 'Importieren'),
-        h('p', { class: 'muted' }, 'Überschreibt die Einstellungen, die in der Sicherung stehen. Andere Daten im Browser werden nicht angefasst.'),
+        h('p', { class: 'muted' }, 'Wähle eine XLSX- oder JSON-Datei. Überschrieben werden nur Einstellungen, die in der Sicherung stehen.'),
         io,
         h('div', { class: 'row', style: { marginTop: '6px' } },
           h('button', { class: 'lsz-btn primary', onclick: () => doImport(io.value) }, 'Eingefügten Text importieren'),

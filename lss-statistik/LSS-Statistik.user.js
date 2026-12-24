@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statistik
 // @namespace    lss-statistik
-// @version      0.7.0
+// @version      0.7.1
 // @description  Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.7.0';
+  const VERSION = '0.7.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -1263,7 +1263,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       h('fieldset', null, h('legend', null, 'Gespeicherte Daten'),
         h('p', null, v.first.days ? 'Aufgezeichnet seit ' + fmtDay(v.first.days) + '.' : 'Noch nichts aufgezeichnet.'),
         backupInfo(),
-        h('p', { class: 'muted' }, 'Zusätzlich kannst du die Statistik als Datei sichern, zum Beispiel für einen anderen Rechner. Die Sicherung der Skriptzentrale enthält sie nicht.'),
+        h('p', { class: 'muted' }, 'Zusätzlich kannst du die Statistik als Datei sichern. Die XLSX-Datei der Skriptzentrale (Reiter „Sicherung“) enthält sie samt allen anderen Modulen.'),
         h('div', { class: 'lst-row' },
           h('button', { class: 'lst-btn primary', onclick: run(async () => download('lss-statistik-' + stamp + '.json', JSON.stringify(await exportJson()), 'application/json')) }, 'Sicherung speichern'),
           h('button', { class: 'lst-btn', onclick: () => file.click() }, 'Sicherung einlesen'), file,

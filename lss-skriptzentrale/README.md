@@ -13,7 +13,7 @@ Die Einstellungen der Module bleiben erhalten, weil die Module dieselben Speiche
 ## Was die Skriptzentrale kann
 
 - **Module**: jedes Modul ein-/ausschalten (wirkt nach dem Neuladen), Einstellungen des Moduls öffnen, Modul auf Grundeinstellungen zurücksetzen, Status sehen (läuft, aus, Fehler, läuft doppelt als Einzelskript).
-- **Sicherung**: Einstellungen aller Module als JSON-Datei speichern oder in die Zwischenablage kopieren und wieder importieren. Beim Import werden nur Schlüssel der eigenen Module übernommen. Die gesammelten Zahlen der Statistik sind nicht dabei, sie haben eine eigene Sicherung (Statistik → Daten & Einstellungen).
+- **Sicherung**: alle Daten aller Module samt Statistik als eine XLSX-Datei speichern und wieder einlesen, auch in einem anderen Browser. Alle 7 Tage (einstellbar, 0 = nie) fragt die Skriptzentrale danach, ein Klick auf „Ja“ lädt die Datei herunter. Eingelesen wird nur das Blatt „Sicherung“, die übrigen Blätter sind zum Ansehen. Dazu gibt es wie bisher die reinen Einstellungen als JSON.
 - **Darstellung**: Farbschema der Skriptzentrale, auf Wunsch für alle Module gleichzeitig.
 
 Module mit `const LSZ_MENU_VISIBLE = true` (z. B. die Personal-Übersicht) behalten ihren eigenen Eintrag im Profil-Menü; in der Skriptzentrale heißt ihr Knopf dann „Öffnen“ statt „Einstellungen“.
