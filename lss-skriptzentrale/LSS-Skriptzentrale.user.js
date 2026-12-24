@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612241531
+// @version      1.0.0.202612241536
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Statistik. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T15:31:41.856Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T15:36:22.889Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612241531';
+  const VERSION = '1.0.0.202612241536';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -5226,11 +5226,11 @@ DLK 23/12 = DLK
   if (mB || mS) LOG('v' + VERSION + ' aktiv');
 })();
     } }),
-    /* ===== Modul: Personal-Übersicht 0.13.0 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
-    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.13.0","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
+    /* ===== Modul: Personal-Übersicht 0.14.0 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
+    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.14.0","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.13.0';
+  const VERSION = '0.14.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -5717,7 +5717,7 @@ DLK 23/12 = DLK
           h('h3', null, 'Personal-Übersicht ', h('span', { class: 'muted', style: { fontSize: '12px', fontWeight: 'normal' } }, 'v' + VERSION)),
           h('button', { class: 'lpu-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
         h('div', { id: 'lpu-tabs' },
-          [['table', 'Wachen'], ['suggest', 'Vorschläge'], ['targets', 'Sollwerte'], ['station', 'Wachen-Sollwerte'], ['settings', 'Einstellungen']].map(([k, l]) =>
+          [['table', 'Wachen'], ['suggest', 'Vorschläge'], ['courses', 'Lehrgänge'], ['targets', 'Sollwerte'], ['station', 'Wachen-Sollwerte'], ['settings', 'Einstellungen']].map(([k, l]) =>
             h('button', { 'data-tab': k, onclick: () => { tab = k; render(); } }, l))),
         h('div', { id: 'lpu-status' }),
         h('div', { id: 'lpu-bar' }),
@@ -5768,7 +5768,7 @@ DLK 23/12 = DLK
       bar.innerHTML = '';
       bar.style.display = 'none';
       body.innerHTML = '';
-      if (tab === 'targets') renderTargets(body); else if (tab === 'suggest') renderSuggest(body); else if (tab === 'station') renderStation(body); else renderSettings(body);
+      if (tab === 'targets') renderTargets(body); else if (tab === 'suggest') renderSuggest(body); else if (tab === 'courses') renderCourses(body); else if (tab === 'station') renderStation(body); else renderSettings(body);
       return;
     }
     bar.style.display = '';
@@ -5979,10 +5979,16 @@ DLK 23/12 = DLK
     const ext = Array.isArray(b.extensions) ? b.extensions : [];
     return 1 + ext.filter((e) => /Klassenraum/i.test(e.caption || '') && e.available !== false && e.enabled !== false).length;
   }
-  // Belegte Räume: falls die API laufende Lehrgänge mitliefert
-  function busyOf(b) {
+  // Belegte Räume: aus /api/schoolings bzw. /api/alliance_schoolings (ein Lehrgang belegt einen Raum, bis er endet)
+  function busyOf(b, running) {
+    if (running) return running.filter((c) => c.building_id === b.id && c.end > Date.now()).length;
     if (Array.isArray(b.schoolings)) return b.schoolings.filter((s) => !s.finish_time || new Date(s.finish_time) > new Date()).length;
     return null;
+  }
+  // Lehrgänge aus der API: { result: [{ id, education_title, running, open_spaces, finish_time, building_id }] }
+  function apiSchoolings(u) {
+    return fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status))))
+      .then((d) => (Array.isArray(d) ? d : (d && Array.isArray(d.result) ? d.result : [])));
   }
   // Lehrgangsname -> Ausbildung (wie in der Personal-Liste)
   function trainingOfCourse(text) {
@@ -6029,10 +6035,25 @@ DLK 23/12 = DLK
       lssJson('/api/alliance_buildings', { force }).catch((e) => { errors.push('Verbandsgebäude: ' + e.message); return []; }),
       fetch('/schoolings', { credentials: 'include' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('/schoolings: HTTP ' + r.status))))
         .then(parseSchoolings).catch((e) => { errors.push('Lehrgänge: ' + e.message); return []; }),
-    ]).then(([own, ally, courses]) => {
+      apiSchoolings('/api/schoolings').catch((e) => { errors.push('Eigene Lehrgänge: ' + e.message); return null; }),
+      apiSchoolings('/api/alliance_schoolings').catch(() => []),
+    ]).then(([own, ally, courses, mine, allyRun]) => {
+      // laufende Lehrgänge (eigene zuerst, doppelte aus der Verbandsliste weg)
+      let running = null;
+      if (mine) {
+        const seen = new Set();
+        running = mine.map((c) => Object.assign({ mine: true }, c)).concat(allyRun.map((c) => Object.assign({ mine: false }, c)))
+          .filter((c) => c && c.id != null && !seen.has(c.id) && seen.add(c.id))
+          .map((c) => ({ id: c.id, title: String(c.education_title || ''), training: trainingOfCourse(c.education_title), running: c.running !== false,
+            free: Number.isFinite(Number(c.open_spaces)) ? Number(c.open_spaces) : null, end: c.finish_time ? new Date(c.finish_time).getTime() : 0,
+            building_id: c.building_id, mine: c.mine }))
+          .filter((c) => c.end > Date.now())
+          .sort((a, b) => a.end - b.end);
+      }
       const schools = (list, alliance) => (Array.isArray(list) ? list : []).filter((b) => SCHOOL_TYPES.includes(b.building_type))
-        .map((b) => ({ id: b.id, caption: b.caption, type: b.building_type, rooms: roomsOf(b), busy: busyOf(b), alliance }));
-      SCH = { own: schools(own, false), alliance: schools(ally, true), courses, errors, at: Date.now() };
+        .map((b) => ({ id: b.id, caption: b.caption, type: b.building_type, rooms: roomsOf(b), busy: busyOf(b, running), alliance,
+          ends: running ? running.filter((c) => c.building_id === b.id).map((c) => c.end) : [] }));
+      SCH = { own: schools(own, false), alliance: schools(ally, true), courses, running, errors, at: Date.now() };
       return SCH;
     }).finally(() => { schLoading = null; });
     return schLoading;
@@ -6095,7 +6116,7 @@ DLK 23/12 = DLK
     body.append(h('div', { class: 'row', style: { marginTop: '10px' } },
       h('span', { class: 'muted' }, SCH.own.length + ' eigene Schulen, ' + SCH.alliance.length + ' Verbandsschulen, ' + SCH.courses.filter((c) => c.alliance).length + ' offene Verbandslehrgänge erkannt.'),
       h('button', { class: 'lpu-btn', onclick: () => { SCH = null; render(); } }, 'Schulen neu laden')),
-      SCH.errors.length ? h('p', { class: 'warn' }, SCH.errors.join(' · ')) : null);
+      h('div', null, SCH.errors.length ? h('p', { class: 'warn' }, SCH.errors.join(' · ')) : null));
     if (!groups.length) {
       body.append(h('p', { class: 'muted' }, staffBuildings().some((b) => DATA[b.id]) ? 'Keine Lücken gefunden. Alles ausgebildet!' : 'Lade zuerst die Wachen im Reiter „Wachen“.'));
       return;
@@ -6121,6 +6142,81 @@ DLK 23/12 = DLK
     body.append(h('p', { class: 'muted' }, 'Je Schulart die Lehrgänge mit den meisten fehlenden Personen zuerst. Ein Lehrgang hat ' + SEATS + ' Plätze pro Klassenraum; gezeigt werden höchstens ' + MAX_SCHOOLS + ' Schulen, eigene zuerst. ' +
       (busyKnown ? '' : 'Ob ein Klassenraum gerade belegt ist, liefert das Spiel hier nicht mit; gezählt werden alle vorhandenen Räume. ') +
       'Gestartet wird nichts: die Links öffnen nur die Seiten.'));
+  }
+
+  /* ---------- Lehrgänge: laufende Lehrgänge, freie Räume, was als Nächstes ---------- */
+  const fmtLeft = (ms) => {
+    const m = Math.max(0, Math.round(ms / 60000)), d = Math.floor(m / 1440), hh = Math.floor((m % 1440) / 60), mm = m % 60;
+    return d ? d + ' T ' + hh + ' Std' : hh ? hh + ' Std ' + mm + ' Min' : mm + ' Min';
+  };
+  const fmtEnd = (t) => {
+    const dt = new Date(t), hm = dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return (dt.toDateString() === new Date().toDateString() ? 'heute' : dt.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })) + ' ' + hm;
+  };
+  function renderCourses(body) {
+    if (!SCH) {
+      body.append(h('p', { class: 'muted', style: { marginTop: '12px' } }, 'Lade Schulen, Klassenräume und Lehrgänge …'));
+      loadSchools().then(() => { if (tab === 'courses') render(); }).catch((e) => { body.append(h('p', { class: 'err' }, e.message)); });
+      return;
+    }
+    const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+    const now = Date.now();
+    const run = SCH.running || [];
+    const schoolName = (id) => { const sc = SCH.own.concat(SCH.alliance).find((x) => x.id === id); return sc ? sc.caption : 'Schule ' + id; };
+    const freeOf = (sc) => (sc.busy == null ? sc.rooms : Math.max(0, sc.rooms - sc.busy));
+    const nextFree = (sc) => (freeOf(sc) > 0 ? 0 : (sc.ends.length ? Math.min(...sc.ends) : 0));
+    body.append(h('div', { class: 'row', style: { marginTop: '10px' } },
+      h('span', { class: 'muted' }, 'Stand ' + new Date(SCH.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' · ' + run.filter((c) => c.mine).length + ' eigene Lehrgänge laufen.'),
+      h('button', { class: 'lpu-btn', onclick: () => { SCH = null; render(); } }, 'Neu laden')),
+      h('div', null, SCH.errors.length ? h('p', { class: 'warn' }, SCH.errors.join(' · ')) : null,
+        SCH.running == null ? h('p', { class: 'warn' }, 'Die laufenden Lehrgänge ließen sich nicht abrufen. Belegte Räume sind deshalb unbekannt.') : null));
+
+    // 1. Als Nächstes ausbilden: je Schulart die Ausbildung mit den meisten fehlenden Personen
+    const groups = suggestions().filter((g) => g.kind && g.items.length);
+    const KIND_TYPE = SCHOOL_OF;
+    body.append(h('fieldset', null, h('legend', null, 'Als Nächstes ausbilden'),
+      groups.length ? h('table', { class: 'lpu-sug' }, h('tbody', null, groups.map((g) => {
+        const mine = SCH.own.filter((sc) => sc.type === KIND_TYPE[g.kind]);
+        const free = mine.filter((sc) => freeOf(sc) > 0).sort((a, b) => freeOf(b) - freeOf(a));
+        const soon = mine.map(nextFree).filter((t) => t > now).sort((a, b) => a - b)[0];
+        const top = g.items.slice(0, 3);
+        return h('tr', null,
+          h('td', { class: 'l' }, h('b', null, g.typeName)),
+          h('td', { class: 'l' }, top.map((x, i) => {
+            const going = run.filter((c) => c.training === x.tr);
+            return h('div', null, i ? h('span', { class: 'muted' }, (i + 1) + '. ') : h('b', null, '→ '), i ? x.tr : h('b', null, x.tr), ' – ' + x.missing + (x.missing === 1 ? ' fehlt' : ' fehlen'),
+              x.days ? h('span', { class: 'muted' }, ', ' + x.days + ' Tag' + (x.days > 1 ? 'e' : '')) : null,
+              going.length ? h('span', { class: 'muted' }, ' · läuft schon ' + going.length + '×, bis ' + fmtEnd(going[going.length - 1].end)) : null);
+          })),
+          h('td', { class: 'l' }, !mine.length ? h('span', { class: 'muted' }, 'keine eigene Schule')
+            : free.length ? [h('span', { class: 'ok' }, free.reduce((n, sc) => n + freeOf(sc), 0) + ' Raum/Räume frei: '), free.slice(0, 3).map((sc, k) => [k ? ', ' : '', link('/buildings/' + sc.id, sc.caption), ' (' + freeOf(sc) + ')'])]
+              : h('span', { class: 'warn' }, 'alles belegt' + (soon ? ', nächster Raum frei ' + fmtEnd(soon) + ' (in ' + fmtLeft(soon - now) + ')' : ''))));
+      }))) : h('p', { class: 'muted' }, staffBuildings().some((b) => DATA[b.id]) ? 'Keine Lücken gefunden. Alles ausgebildet!' : 'Lade zuerst die Wachen im Reiter „Wachen“.'),
+      h('p', { class: 'muted' }, 'Reihenfolge wie im Reiter „Vorschläge“ (meiste fehlende Personen zuerst). Personen, die gerade im Lehrgang sind, zählen erst nach dem Ende.')));
+
+    // 2. Schulen und freie Räume
+    const own = SCH.own.slice().sort((a, b) => a.type - b.type || freeOf(b) - freeOf(a) || String(a.caption).localeCompare(String(b.caption), 'de'));
+    body.append(h('fieldset', null, h('legend', null, 'Eigene Schulen – ' + own.reduce((n, sc) => n + freeOf(sc), 0) + ' von ' + own.reduce((n, sc) => n + sc.rooms, 0) + ' Klassenräumen frei'),
+      own.length ? h('table', { class: 'lpu-sug' }, h('tbody', null, own.map((sc) => {
+        const nf = nextFree(sc), f = freeOf(sc);
+        return h('tr', null,
+          h('td', { class: 'l' }, link('/buildings/' + sc.id, sc.caption)),
+          h('td', { class: 'l muted' }, typeName(sc.type)),
+          h('td', null, h('span', { class: f ? 'ok' : 'warn' }, f + ' von ' + sc.rooms + ' frei')),
+          h('td', { class: 'l muted' }, sc.ends.length ? 'nächstes Ende ' + fmtEnd(Math.min(...sc.ends)) + (nf ? ' (in ' + fmtLeft(nf - now) + ')' : '') : ''));
+      }))) : h('p', { class: 'muted' }, 'Keine eigenen Schulen gefunden.')));
+
+    // 3. Laufende Lehrgänge
+    body.append(h('fieldset', null, h('legend', null, 'Laufende Lehrgänge (' + run.length + ')'),
+      run.length ? h('table', { class: 'lpu-sug' }, h('tbody', null,
+        h('tr', null, ['Ende', 'Noch', 'Lehrgang', 'Schule', 'Freie Plätze'].map((t) => h('td', { class: 'l muted' }, t))),
+        run.map((c) => h('tr', null,
+          h('td', { class: 'l' }, fmtEnd(c.end)),
+          h('td', { class: 'l' }, fmtLeft(c.end - now)),
+          h('td', { class: 'l' }, link('/schoolings/' + c.id, c.title || c.training || 'Lehrgang'), c.mine ? null : h('span', { class: 'muted' }, ' (Verband)')),
+          h('td', { class: 'l' }, link('/buildings/' + c.building_id, schoolName(c.building_id))),
+          h('td', null, c.free == null ? '' : String(c.free)))))) : h('p', { class: 'muted' }, SCH.running == null ? 'Unbekannt.' : 'Gerade läuft kein Lehrgang.'),
+      h('p', { class: 'muted' }, 'Eigene Lehrgänge und offene Lehrgänge im Verband, nach Endzeit sortiert. Gestartet wird nichts: die Links öffnen nur die Seiten.')));
   }
 
   /* ---------- Sollwerte ---------- */
