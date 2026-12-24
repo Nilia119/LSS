@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.9.0
+// @version      0.9.1
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.9.0';
+  const VERSION = '0.9.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -1666,6 +1666,8 @@
   }
 
   window.__lssAusbauPlaner = { open: openUI, VERSION, menuVisible: LSZ_MENU_VISIBLE, parseItems, planOf: (b) => planOf(b), vorschlag: vorschlagFor,
+    // für die Auslastung: Fahrzeugtypen zu einem Soll-Eintrag (Typ oder Gruppe)
+    keyIds,
     // für die Personal-Übersicht: Ausbildungs-Soll je Wache aus den Regeln
     trainOf: (b) => trainOf(b), hasTrain: () => S.rules.some((r) => r.on && Object.keys(parseTrain(r.train)).length),
     trainReady: () => S.numFrom !== 'order' || !!BUILDINGS, load: () => loadData() };
