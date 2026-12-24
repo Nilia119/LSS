@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612241622
+// @version      1.0.0.202612242237
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T16:22:34.441Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T22:37:43.306Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612241622';
+  const VERSION = '1.0.0.202612242237';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -4587,11 +4587,11 @@ DLK 23/12 = DLK
   }
 })();
     } }),
-    /* ===== Modul: Verbandsschul-Lehrgänge 0.3.1 (lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js) ===== */
-    Object.assign({"id":"verbandsschul-lehrgaenge","name":"Verbandsschul-Lehrgänge","version":"0.3.1","description":"Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.","storeKeys":["lssVerbandsLehrgaenge.v1"],"themeKey":"lssVerbandsLehrgaenge.v1","launchIds":[],"hook":"__lssVerbandsLehrgaenge","menuVisible":false,"source":"lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js"}, { run: function () {
+    /* ===== Modul: Verbandsschul-Lehrgänge 0.3.2 (lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js) ===== */
+    Object.assign({"id":"verbandsschul-lehrgaenge","name":"Verbandsschul-Lehrgänge","version":"0.3.2","description":"Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.","storeKeys":["lssVerbandsLehrgaenge.v1"],"themeKey":"lssVerbandsLehrgaenge.v1","launchIds":[],"hook":"__lssVerbandsLehrgaenge","menuVisible":false,"source":"lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.3.1';
+  const VERSION = '0.3.2';
 
   /*
    * Ablauf im Spiel (Stand Dezember 2026):
@@ -5258,8 +5258,23 @@ DLK 23/12 = DLK
   const mS = location.pathname.match(/^\/schoolings\/(\d+)\/?$/);
   if (/^\/(schoolings|buildings)(\/|$)/.test(location.pathname)) { const pl = getPlan(); LOG('Seite geladen', pl ? 'Plan: ' + pl.phase + ', ' + pl.people.length + ' Leute, Schule ' + pl.school : 'kein Plan'); }
   if (continueQueue()) return;
-  if (mB) initSchoolPage(mB[1]);
-  else if (mS) initCoursePage(mS[1]);
+  if (mB && (document.querySelector('form[action$="/education"]') || getSession(PENDING_SS) || getPlan())) {
+    const own = !document.querySelector('dl dd a[href^="/alliances/"]');
+    if (!own) initSchoolPage(mB[1]);
+    else lssJson('/api/buildings').then((list) => {
+      if (!(Array.isArray(list) ? list : []).some((b) => String(b.id) === mB[1])) initSchoolPage(mB[1]);
+    }).catch(() => { /* ohne Gebäudeliste lieber nichts tun */ });
+  }
+  else if (mS) {
+    // Nur Lehrgänge an Verbandsschulen: Lehrgänge eigener Schulen bleiben genau wie im Spiel
+    const sid = ((Array.from(document.scripts).map((x) => x.textContent).join('\n').match(/\/buildings\/(\d+)\/schoolingEducationCheck/)) || [])[1];
+    if (sid) {
+      lssJson('/api/buildings').then((own) => {
+        if ((Array.isArray(own) ? own : []).some((b) => String(b.id) === String(sid))) { LOG('Lehrgang einer eigenen Schule, nichts zu tun'); return; }
+        initCoursePage(mS[1]);
+      }).catch(() => initCoursePage(mS[1]));
+    }
+  }
   if (mB || mS) LOG('v' + VERSION + ' aktiv');
 })();
     } }),
