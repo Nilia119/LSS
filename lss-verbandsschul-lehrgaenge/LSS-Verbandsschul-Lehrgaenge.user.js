@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Verbandsschul-Lehrgänge
 // @namespace    lss-verbandsschul-lehrgaenge
-// @version      0.2.0
+// @version      0.2.1
 // @description  Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
 
   /*
    * Ablauf im Spiel (Stand Dezember 2026):
@@ -37,6 +37,10 @@
   const STORE_KEY = 'lssVerbandsLehrgaenge.v1';
   const PENDING_SS = 'lssVerbandsLehrgaenge.start';   // gerade an einer Verbandsschule gestartet
   const QUEUE_SS = 'lssVerbandsLehrgaenge.queue';     // restliche Leute und Lehrgänge
+  const PICK_LS = 'lssVerbandsLehrgaenge.auswahl';     // an der Verbandsschule angehakte Leute (localStorage)
+  const PICK_MAX_AGE = 30 * 60 * 1000;
+  const getPick = () => { try { const v = JSON.parse(localStorage.getItem(PICK_LS)); return v && Date.now() - v.at < PICK_MAX_AGE ? v : null; } catch (e) { return null; } };
+  const setPick = (v) => { if (v == null) localStorage.removeItem(PICK_LS); else localStorage.setItem(PICK_LS, JSON.stringify(v)); };
   const DEFAULTS = {
     theme: 'dark',
     autoJump: true,      // nach dem Start an einer Verbandsschule direkt zur Personal-Auswahl
@@ -177,12 +181,19 @@
     ]);
     const preview = S.autoJump ? buildPreview(schoolId, form, rooms) : null;
 
-    form.addEventListener('submit', () => {
+    const remember = () => {
       const sel = form.querySelector('#education_select');
       const v = sel ? String(sel.value || '') : '';
       if (!v.includes(':') || !S.autoJump) return;
-      setSession(PENDING_SS, { school: schoolId, key: v.split(':')[0], rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now(), people: preview ? preview.people() : [] });
-    });
+      const people = preview ? preview.people() : [];
+      const pend = { school: schoolId, key: v.split(':')[0], rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now(), people };
+      setSession(PENDING_SS, pend);
+      if (people.length) setPick(pend);
+      LOG('Start gemerkt:', pend.key, pend.rooms + ' Räume,', people.length + ' Leute');
+    };
+    // auch beim Klick auf „Ausbilden“, falls das Spiel das Formular ohne submit-Ereignis abschickt
+    form.addEventListener('submit', remember);
+    form.querySelectorAll('input[type=submit], button[type=submit]').forEach((b) => b.addEventListener('click', remember));
   }
 
   /* ---------- Vorschau: Wachen und Personal schon an der Verbandsschule ---------- */
@@ -206,6 +217,8 @@
     const checked = () => all().filter((c) => c.checked);
     function sync() {
       if (freeEl) { const want = String(capacity() - checked().length); if (freeEl.textContent.trim() !== want) freeEl.textContent = want; }
+      const k = eduKey();
+      if (k && checked().length) setPick({ school: schoolId, key: k, rooms: rooms ? parseInt(rooms.value, 10) || 1 : 1, at: Date.now(), people: checked().map((c) => ({ id: c.value, b: c.getAttribute('building_id') })) });
     }
     function disableTrained() {
       const k = eduKey();
@@ -326,7 +339,7 @@
         msg.textContent = 'öffne den ersten neuen Lehrgang …';
         msg.className = 'ok';
         if (pending.people && pending.people.length) {
-          setSession(QUEUE_SS, { at: Date.now(), fresh: true, next: list[0].id, courses: [], people: pending.people, step: 0, total: Math.max(1, pending.rooms || 1) });
+          setSession(QUEUE_SS, { at: Date.now(), fresh: true, key: pending.key, next: list[0].id, courses: [], people: pending.people, step: 0, total: Math.max(1, pending.rooms || 1) });
         }
         location.href = '/schoolings/' + list[0].id;
         return;
@@ -350,7 +363,15 @@
     if (!eduKey || !freeEl) return false;
 
     let queue = getSession(QUEUE_SS);
-    if (queue && (Date.now() - queue.at > QUEUE_MAX_AGE || queue.next !== courseId)) queue = null;
+    if (queue && (Date.now() - queue.at > QUEUE_MAX_AGE || (queue.next !== courseId && !(queue.fresh && queue.key === eduKey)))) queue = null;
+    if (!queue) {
+      // Auswahl von der Verbandsschule, auch wenn der Lehrgang von Hand (oder in einem neuen Tab) geöffnet wurde
+      const pick = getPick();
+      if (pick && pick.key === eduKey && pick.people && pick.people.length) {
+        queue = { at: Date.now(), fresh: true, key: eduKey, next: courseId, courses: [], people: pick.people, step: 0, total: Math.max(1, pick.rooms || 1) };
+      }
+    }
+    LOG('Lehrgang ' + courseId + ' (' + eduKey + '):', queue ? queue.people.length + ' Leute zum Anhaken' : 'keine gemerkte Auswahl');
 
     const listEl = el('div', { class: 'lvl-list' }, [el('span', { class: 'muted', text: 'Lade die offenen Verbandslehrgänge …' })]);
     const statusEl = el('div', { class: 'lvl-status' });
@@ -484,6 +505,7 @@
     form.addEventListener('submit', () => {
       const all = checked();
       const courses = ordered();
+      setPick(null); // die Auswahl von der Schule ist jetzt verbraucht, der Rest steht in der Warteschlange
       if (all.length <= own.free || courses.length < 2) { setSession(QUEUE_SS, null); return; }
       const rest = all.slice(own.free);
       rest.forEach((c) => { c.checked = false; }); // das Spiel schickt nur die angehakten Leute
@@ -528,7 +550,7 @@
   /* ------------------------------------------------------------------ *
    * Start
    * ------------------------------------------------------------------ */
-  const mB = location.pathname.match(/^\/buildings\/(\d+)\/?$/);
+  const mB = location.pathname.match(/^\/buildings\/(\d+)(?:\/education)?\/?$/);
   const mS = location.pathname.match(/^\/schoolings\/(\d+)\/?$/);
   if (continueQueue()) return;
   if (mB) initSchoolPage(mB[1]);
