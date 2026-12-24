@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Verbandsschul-Lehrgänge
 // @namespace    lss-verbandsschul-lehrgaenge
-// @version      0.3.1
+// @version      0.3.2
 // @description  Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.3.1';
+  const VERSION = '0.3.2';
 
   /*
    * Ablauf im Spiel (Stand Dezember 2026):
@@ -678,7 +678,22 @@
   const mS = location.pathname.match(/^\/schoolings\/(\d+)\/?$/);
   if (/^\/(schoolings|buildings)(\/|$)/.test(location.pathname)) { const pl = getPlan(); LOG('Seite geladen', pl ? 'Plan: ' + pl.phase + ', ' + pl.people.length + ' Leute, Schule ' + pl.school : 'kein Plan'); }
   if (continueQueue()) return;
-  if (mB) initSchoolPage(mB[1]);
-  else if (mS) initCoursePage(mS[1]);
+  if (mB && (document.querySelector('form[action$="/education"]') || getSession(PENDING_SS) || getPlan())) {
+    const own = !document.querySelector('dl dd a[href^="/alliances/"]');
+    if (!own) initSchoolPage(mB[1]);
+    else lssJson('/api/buildings').then((list) => {
+      if (!(Array.isArray(list) ? list : []).some((b) => String(b.id) === mB[1])) initSchoolPage(mB[1]);
+    }).catch(() => { /* ohne Gebäudeliste lieber nichts tun */ });
+  }
+  else if (mS) {
+    // Nur Lehrgänge an Verbandsschulen: Lehrgänge eigener Schulen bleiben genau wie im Spiel
+    const sid = ((Array.from(document.scripts).map((x) => x.textContent).join('\n').match(/\/buildings\/(\d+)\/schoolingEducationCheck/)) || [])[1];
+    if (sid) {
+      lssJson('/api/buildings').then((own) => {
+        if ((Array.isArray(own) ? own : []).some((b) => String(b.id) === String(sid))) { LOG('Lehrgang einer eigenen Schule, nichts zu tun'); return; }
+        initCoursePage(mS[1]);
+      }).catch(() => initCoursePage(mS[1]));
+    }
+  }
   if (mB || mS) LOG('v' + VERSION + ' aktiv');
 })();
