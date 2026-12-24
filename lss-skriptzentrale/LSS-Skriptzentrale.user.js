@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612241553
+// @version      1.0.0.202612241554
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-24T15:53:51.169Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-24T15:54:39.096Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612241553';
+  const VERSION = '1.0.0.202612241554';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -10002,11 +10002,11 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   window.__lssStatistik = { backup, open: openUI, sync, flushAlarms, parseDaily, mergeDay, addDistances, importJson, exportJson, exportCsv, catOf, putDay, getAll, VERSION };
 })();
     } }),
-    /* ===== Modul: Heatmap 0.1.0 (lss-heatmap/LSS-Heatmap.user.js) ===== */
-    Object.assign({"id":"heatmap","name":"Heatmap","version":"0.1.0","description":"Heatmap auf der Spielkarte für alle Gebäudetypen, Erweiterungen und Fahrzeugtypen: zeigt, wie viele davon im Umkreis stehen, und in der Lücken-Ansicht, wo im Gebiet deiner Wachen eine Art fehlt. Mit Legende in echten Zahlen und Anzeige unter dem Mauszeiger.","storeKeys":["lssHeatmap.v1"],"themeKey":"lssHeatmap.v1","launchIds":["lhm-nav"],"hook":"__lssHeatmap","menuVisible":false,"source":"lss-heatmap/LSS-Heatmap.user.js"}, { run: function () {
+    /* ===== Modul: Heatmap 0.2.0 (lss-heatmap/LSS-Heatmap.user.js) ===== */
+    Object.assign({"id":"heatmap","name":"Heatmap","version":"0.2.0","description":"Heatmap auf der Spielkarte für alle Gebäudetypen, Erweiterungen und Fahrzeugtypen: zeigt, wie viele davon im Umkreis stehen, und in der Lücken-Ansicht, wo im Gebiet deiner Wachen eine Art fehlt. Auf Wunsch mit Markern an vorgeschlagenen Standorten. Mit Legende in echten Zahlen und Anzeige unter dem Mauszeiger.","storeKeys":["lssHeatmap.v1"],"themeKey":"lssHeatmap.v1","launchIds":["lhm-nav"],"hook":"__lssHeatmap","menuVisible":false,"source":"lss-heatmap/LSS-Heatmap.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
 
   /*
    * Wichtig: Dieses Script liest nur. Es ruft /api/buildings und /api/vehicles ab, auf Wunsch auch
@@ -10025,6 +10025,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     full: { b: 0, e: 0, v: 0 },        // volle Farbe ab dieser Anzahl, 0 = automatisch
     opacity: 75,                       // Prozent
     alliance: false,                   // Verbandsgebäude mitzählen (Gebäude und Erweiterungen)
+    tips: false,                       // vorgeschlagene Standorte als Marker zeigen
+    tipMax: 10,                        // höchstens so viele
     pos: 'bottomleft',
   };
   const POSITIONS = [['bottomleft', 'Unten links'], ['bottomright', 'Unten rechts'], ['topleft', 'Oben links'], ['topright', 'Oben rechts']];
@@ -10042,6 +10044,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     per('radius', (x) => clamp(x == null ? 10 : x, 1, 100, 10));
     per('full', (x) => Math.round(clamp(x || 0, 0, 9999, 0)));
     s.opacity = clamp(s.opacity, 20, 100, DEFAULTS.opacity);
+    s.tipMax = Math.round(clamp(s.tipMax, 1, 50, DEFAULTS.tipMax));
     if (!MODE_KEYS.includes(s.mode)) s.mode = 'b';
     if (s.view !== 'gap') s.view = 'heat';
     if (!POSITIONS.some((p) => p[0] === s.pos)) s.pos = DEFAULTS.pos;
@@ -10052,10 +10055,10 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 
   /*
    * Namen (Quelle: LSS-Manager V.4, de_DE, Stand Dezember 2026). Arten, die hier fehlen, erscheinen trotzdem, sobald du sie besitzt.
-   * BLD: Gebäudetyp: [Name, [Erweiterungen]]   VEH: Fahrzeugtyp: Name
+   * BLD: Gebäudetyp: [Name, [Erweiterungen]]   VEH: Fahrzeugtyp: [Name, [Gebäudetypen]]
    */
   const BLD = {"0":["Feuerwache",["Rettungsdienst","Abrollbehälter-Stellplatz","Wasserrettung","Flughafenfeuerwehr","Großwache","Werkfeuerwehr","Netzersatzanlage 50","Netzersatzanlage 200","Großlüfter","Drohneneinheit","Verpflegungsdienst","Anhänger-Stellplatz","Bahnrettung","Tierrettung","Wald- und Vegetationsbrandbekämpfung"]],"1":["Feuerwehrschule",["Weiterer Klassenraum"]],"2":["Rettungswache",["Großwache"]],"3":["Rettungsschule",["Weiterer Klassenraum"]],"4":["Krankenhaus",["Allgemeine Innere","Allgemeine Chirurgie","Gynäkologie","Urologie","Unfallchirurgie","Neurologie","Neurochirurgie","Kardiologie","Kardiochirurgie","Großkrankenhaus"]],"5":["Rettungshubschrauber-Station",["Windenrettung"]],"6":["Polizeiwache",["Zelle","Diensthundestaffel","Kriminalpolizei","Dienstgruppenleitung","Motorradstaffel","Großwache","Großgewahrsam","Autobahnpolizei"]],"7":["Leitstelle",[]],"8":["Polizeischule",["Weiterer Klassenraum"]],"9":["THW",["1. Technischer Zug: Fachgruppe Notversorgung/Notinstandsetzung","1. Technischer Zug: Zugtrupp","Fachgruppe Räumen","Fachgruppe Wassergefahren","2. Technischer Zug - Bergungsgruppe","2. Technischer Zug: Fachgruppe Notversorgung/Notinstandsetzung","2. Technischer Zug: Zugtrupp","Fachgruppe Ortung","Fachgruppe Wasserschaden/Pumpen","Fachgruppe Schwere Bergung","Fachgruppe Elektroversorgung","Ortsverbands-Mannschaftstransportwagen","Trupp Unbemannte Luftfahrtsysteme","Fachzug Führung und Kommunikation","Fachgruppe Logistik-Verpflegung","Fachgruppe Brückenbau"]],"10":["THW Bundesschule",["Weiterer Klassenraum"]],"11":["Bereitschaftspolizei",["2. Zug der 1. Hundertschaft","3. Zug der 1. Hundertschaft","Sonderfahrzeug: Gefangenenkraftwagen","Technischer Zug: Wasserwerfer","SEK: 1. Zug","SEK: 2. Zug","MEK: 1. Zug","MEK: 2. Zug","Diensthundestaffel","Reiterstaffel","Sonderfahrzeug: Lautsprecherkraftwagen"]],"12":["Schnelleinsatzgruppe (SEG)",["Führung","Sanitätsdienst","Wasserrettung","Rettungshundestaffel","SEG Drohne","Betreuungs- und Verpflegungsdienst","Technik und Sicherheit"]],"13":["Polizeihubschrauberstation",["Außenlastbehälter","Windenrettung"]],"14":["Bereitstellungsraum",[]],"15":["Wasserrettung",[]],"16":["Verbandszellen",["Zelle","Großgewahrsam"]],"17":["Polizei-Sondereinheiten",["SEK: 1. Zug","SEK: 2. Zug","MEK: 1. Zug","MEK: 2. Zug","Diensthundestaffel"]],"18":["Feuerwache (Kleinwache)",["Rettungsdienst","Abrollbehälter-Stellplatz","Wasserrettung","Flughafenfeuerwehr","Werkfeuerwehr","Netzersatzanlage 50","Großlüfter","Drohneneinheit","Verpflegungsdienst","Anhänger-Stellplatz","Bahnrettung","Tierrettung","Wald- und Vegetationsbrandbekämpfung"]],"19":["Polizeiwache (Kleinwache)",["Zelle","Diensthundestaffel","Kriminalpolizei","Dienstgruppenleitung","Motorradstaffel","Autobahnpolizei"]],"20":["Rettungswache (Kleinwache)",[]],"21":["Rettungshundestaffel",[]],"22":["Großer Komplex",[]],"23":["Kleiner Komplex",[]],"24":["Reiterstaffel",["Reiterstaffel"]],"25":["Bergrettungswache",["Höhenrettung","Drohneneinheit","Rettungshundestaffel","Rettungsdienst"]],"26":["Seenotrettungswache",[]],"27":["Schule für Seefahrt und Seenotrettung",["Weiterer Klassenraum"]],"28":["Hubschrauberstation (Seenotrettung)",[]],"29":["Autobahnpolizei",["Zelle"]]};
-  const VEH = {"0":"LF 20","1":"LF 10","2":"DLK 23","3":"ELW 1","4":"RW","5":"GW-A","6":"LF 8/6","7":"LF 20/16","8":"LF 10/6","9":"LF 16-TS","10":"GW-Öl","11":"GW-L2-Wasser","12":"GW-Messtechnik","13":"SW 1000","14":"SW 2000","15":"SW 2000-Tr","16":"SW-Kats","17":"TLF 2000","18":"TLF 3000","19":"TLF 8/8","20":"TLF 8/18","21":"TLF 16/24-Tr","22":"TLF 16/25","23":"TLF 16/45","24":"TLF 20/40","25":"TLF 20/40-SL","26":"TLF 16","27":"GW-Gefahrgut","28":"RTW","29":"NEF","30":"HLF 20","31":"RTH","32":"FuStW","33":"GW-Höhenrettung","34":"ELW 2","35":"leBefKw","36":"MTW","37":"TSF-W","38":"KTW","39":"GKW","40":"MTW-TZ","41":"MzGW (FGr N)","42":"LKW K 9","43":"BRmG R","44":"Anh DLE","45":"MLW 5","46":"WLF","47":"AB-Rüst","48":"AB-Atemschutz","49":"AB-Öl","50":"GruKw","51":"FüKW (Polizei)","52":"GefKw","53":"Dekon-P","54":"AB-Dekon-P","55":"KdoW-LNA","56":"KdoW-OrgL","57":"FwK","58":"KTW Typ B","59":"ELW 1 (SEG)","60":"GW-San","61":"Polizeihubschrauber","62":"AB-Schlauch","63":"GW-Taucher","64":"GW-Wasserrettung","65":"LKW 7 Lkr 19 tm","66":"Anh MzB","67":"Anh SchlB","68":"Anh MzAB","69":"Tauchkraftwagen","70":"MZB","71":"AB-MZB","72":"WaWe 10","73":"GRTW","74":"NAW","75":"FLF","76":"Rettungstreppe","77":"AB-Gefahrgut","78":"AB-Einsatzleitung","79":"SEK - ZF","80":"SEK - MTF","81":"MEK - ZF","82":"MEK - MTF","83":"GW-Werkfeuerwehr","84":"ULF mit Löscharm","85":"TM 50","86":"Turbolöscher","87":"TLF 4000","88":"KLF","89":"MLF","90":"HLF 10","91":"Rettungshundefahrzeug","92":"Anh Hund","93":"MTW-O","94":"DHuFüKW","95":"Polizeimotorrad","96":"Außenlastbehälter (allgemein)","97":"ITW","98":"Zivilstreifenwagen","100":"MLW 4","101":"Anh SwPu","102":"Anh 7","103":"FuStW (DGL)","104":"GW-L1","105":"GW-L2","106":"MTF-L","107":"LF-L","108":"AB-L","109":"MzGW SB","110":"NEA50","111":"NEA50","112":"NEA200","113":"NEA200","114":"GW-Lüfter","115":"Anh Lüfter","116":"AB-Lüfter","117":"AB-Tank","118":"Kleintankwagen","119":"AB-Lösch","120":"Tankwagen","121":"GTLF","122":"LKW 7 Lbw (FGr E)","123":"LKW 7 Lbw (FGr WP)","124":"MTW-OV","125":"MTW-Tr UL","126":"MTF Drohne","127":"GW-UAS","128":"ELW Drohne","129":"ELW 2 Drohne","130":"GW-Bt","131":"Bt-Kombi","132":"FKH","133":"Bt LKW","134":"Pferdetransporter klein","135":"Pferdetransporter groß","136":"Anh Pferdetransport","137":"Zugfahrzeug Pferdetransport","138":"GW-Verpflegung","139":"GW-Küche","140":"MTW-Verpflegung","141":"FKH","142":"AB-Küche","143":"Anh Schlauch","144":"FüKW (THW)","145":"FüKomKW","146":"Anh FüLa","147":"FmKW","148":"MTW-FGr K","149":"GW-Bergrettung (NEF)","150":"GW-Bergrettung","151":"ELW Bergrettung","152":"ATV","153":"Hundestaffel (Bergrettung)","154":"Schneefahrzeug","155":"Anh Höhenrettung (Bergrettung)","156":"Polizeihubschrauber mit verbauter Winde","157":"RTH Winde","158":"GW-Höhenrettung (Bergrettung)","159":"Seenotrettungskreuzer","160":"Seenotrettungsboot","161":"Hubschrauber (Seenotrettung)","162":"RW-Schiene","163":"HLF Schiene","164":"AB-Schiene","165":"LauKw","166":"PTLF 4000","167":"SLF","168":"Anh Sonderlöschmittel","169":"AB-Sonderlöschmittel","170":"AB-Wasser/Schaum","171":"GW-TeSi","172":"LKW Technik (Notstrom)","173":"MTW-TeSi","174":"Anh TeSi","175":"Anh NEA 50","176":"LKW 7 Lbw (FGr Log-V)","177":"MTW-FGr Log-V","178":"Anh 12 Lbw (FGr Log-V)","179":"AB-NEA50","180":"AB-NEA200","181":"MzGW (FGr BrB)","182":"Mobilkran","183":"Anh Plattform (FGr BrB)","184":"FuStW (AP)","185":"GW-Tierrettung","186":"Anh Tierrettung","187":"TLF 3000 W","188":"TLF 5000 W","189":"GTLF 10000 W","190":"GW-Waldbrand","191":"Anh Waldbrand","192":"AB-Waldbrand","193":"ITH"};
+  const VEH = {"0":["LF 20",[0,18]],"1":["LF 10",[0,18]],"2":["DLK 23",[0,18]],"3":["ELW 1",[0,18]],"4":["RW",[0,18]],"5":["GW-A",[0,18]],"6":["LF 8/6",[0,18]],"7":["LF 20/16",[0,18]],"8":["LF 10/6",[0,18]],"9":["LF 16-TS",[0,18]],"10":["GW-Öl",[0,18]],"11":["GW-L2-Wasser",[0,18]],"12":["GW-Messtechnik",[0,18]],"13":["SW 1000",[0,18]],"14":["SW 2000",[0,18]],"15":["SW 2000-Tr",[0,18]],"16":["SW-Kats",[0,18]],"17":["TLF 2000",[0,18]],"18":["TLF 3000",[0,18]],"19":["TLF 8/8",[0,18]],"20":["TLF 8/18",[0,18]],"21":["TLF 16/24-Tr",[0,18]],"22":["TLF 16/25",[0,18]],"23":["TLF 16/45",[0,18]],"24":["TLF 20/40",[0,18]],"25":["TLF 20/40-SL",[0,18]],"26":["TLF 16",[0,18]],"27":["GW-Gefahrgut",[0,18]],"28":["RTW",[0,18,2,12,20,25]],"29":["NEF",[0,18,2,20,25]],"30":["HLF 20",[0,18]],"31":["RTH",[5]],"32":["FuStW",[6,19]],"33":["GW-Höhenrettung",[0,18]],"34":["ELW 2",[0,18]],"35":["leBefKw",[11]],"36":["MTW",[0,18]],"37":["TSF-W",[0,18]],"38":["KTW",[0,2,18,20,25]],"39":["GKW",[9]],"40":["MTW-TZ",[9]],"41":["MzGW (FGr N)",[9]],"42":["LKW K 9",[9]],"43":["BRmG R",[9]],"44":["Anh DLE",[9]],"45":["MLW 5",[9]],"46":["WLF",[0,18]],"47":["AB-Rüst",[0,18]],"48":["AB-Atemschutz",[0,18]],"49":["AB-Öl",[0,18]],"50":["GruKw",[11]],"51":["FüKW (Polizei)",[11,17]],"52":["GefKw",[6,11]],"53":["Dekon-P",[0,18]],"54":["AB-Dekon-P",[0,18]],"55":["KdoW-LNA",[2,20]],"56":["KdoW-OrgL",[2,20]],"57":["FwK",[0,18]],"58":["KTW Typ B",[12]],"59":["ELW 1 (SEG)",[12]],"60":["GW-San",[12]],"61":["Polizeihubschrauber",[13]],"62":["AB-Schlauch",[0,18]],"63":["GW-Taucher",[0,12,15,18]],"64":["GW-Wasserrettung",[0,12,15,18]],"65":["LKW 7 Lkr 19 tm",[9]],"66":["Anh MzB",[9]],"67":["Anh SchlB",[9]],"68":["Anh MzAB",[9]],"69":["Tauchkraftwagen",[9]],"70":["MZB",[0,12,15,18]],"71":["AB-MZB",[0,18]],"72":["WaWe 10",[11]],"73":["GRTW",[0,2,18,20,25]],"74":["NAW",[0,2,18,20,25]],"75":["FLF",[0,18]],"76":["Rettungstreppe",[0,18]],"77":["AB-Gefahrgut",[0,18]],"78":["AB-Einsatzleitung",[0,18]],"79":["SEK - ZF",[11,17]],"80":["SEK - MTF",[11,17]],"81":["MEK - ZF",[11,17]],"82":["MEK - MTF",[11,17]],"83":["GW-Werkfeuerwehr",[0,18]],"84":["ULF mit Löscharm",[0,18]],"85":["TM 50",[0,18]],"86":["Turbolöscher",[0,18]],"87":["TLF 4000",[0,18]],"88":["KLF",[0,18]],"89":["MLF",[0,18]],"90":["HLF 10",[0,18]],"91":["Rettungshundefahrzeug",[12,21]],"92":["Anh Hund",[9]],"93":["MTW-O",[9]],"94":["DHuFüKW",[6,11,17,19]],"95":["Polizeimotorrad",[6,19]],"96":["Außenlastbehälter (allgemein)",[13]],"97":["ITW",[0,2,18,20,25]],"98":["Zivilstreifenwagen",[6,19]],"100":["MLW 4",[9]],"101":["Anh SwPu",[9]],"102":["Anh 7",[9]],"103":["FuStW (DGL)",[6,19]],"104":["GW-L1",[0,18]],"105":["GW-L2",[0,18]],"106":["MTF-L",[0,18]],"107":["LF-L",[0,18]],"108":["AB-L",[0,18]],"109":["MzGW SB",[9]],"110":["NEA50",[9]],"111":["NEA50",[0,18]],"112":["NEA200",[9]],"113":["NEA200",[0]],"114":["GW-Lüfter",[0,18]],"115":["Anh Lüfter",[0,18]],"116":["AB-Lüfter",[0,18]],"117":["AB-Tank",[0,18]],"118":["Kleintankwagen",[0,18]],"119":["AB-Lösch",[0,18]],"120":["Tankwagen",[0,18]],"121":["GTLF",[0,18]],"122":["LKW 7 Lbw (FGr E)",[9]],"123":["LKW 7 Lbw (FGr WP)",[9]],"124":["MTW-OV",[9]],"125":["MTW-Tr UL",[9]],"126":["MTF Drohne",[0,18]],"127":["GW-UAS",[12]],"128":["ELW Drohne",[0,18]],"129":["ELW 2 Drohne",[0,18]],"130":["GW-Bt",[12]],"131":["Bt-Kombi",[12]],"132":["FKH",[12]],"133":["Bt LKW",[12]],"134":["Pferdetransporter klein",[11,24]],"135":["Pferdetransporter groß",[11,24]],"136":["Anh Pferdetransport",[11,24]],"137":["Zugfahrzeug Pferdetransport",[11,24]],"138":["GW-Verpflegung",[0,18]],"139":["GW-Küche",[0,18]],"140":["MTW-Verpflegung",[0,18]],"141":["FKH",[0,18]],"142":["AB-Küche",[0,18]],"143":["Anh Schlauch",[0,18]],"144":["FüKW (THW)",[9]],"145":["FüKomKW",[9]],"146":["Anh FüLa",[9]],"147":["FmKW",[9]],"148":["MTW-FGr K",[9]],"149":["GW-Bergrettung (NEF)",[25]],"150":["GW-Bergrettung",[25]],"151":["ELW Bergrettung",[25]],"152":["ATV",[25]],"153":["Hundestaffel (Bergrettung)",[25]],"154":["Schneefahrzeug",[25]],"155":["Anh Höhenrettung (Bergrettung)",[25]],"156":["Polizeihubschrauber mit verbauter Winde",[13]],"157":["RTH Winde",[5]],"158":["GW-Höhenrettung (Bergrettung)",[25]],"159":["Seenotrettungskreuzer",[26]],"160":["Seenotrettungsboot",[26]],"161":["Hubschrauber (Seenotrettung)",[28]],"162":["RW-Schiene",[0,18]],"163":["HLF Schiene",[0,18]],"164":["AB-Schiene",[0,18]],"165":["LauKw",[11]],"166":["PTLF 4000",[0,18]],"167":["SLF",[0,18]],"168":["Anh Sonderlöschmittel",[0,18]],"169":["AB-Sonderlöschmittel",[0,18]],"170":["AB-Wasser/Schaum",[0,18]],"171":["GW-TeSi",[12]],"172":["LKW Technik (Notstrom)",[12]],"173":["MTW-TeSi",[12]],"174":["Anh TeSi",[12]],"175":["Anh NEA 50",[12]],"176":["LKW 7 Lbw (FGr Log-V)",[9]],"177":["MTW-FGr Log-V",[9]],"178":["Anh 12 Lbw (FGr Log-V)",[9]],"179":["AB-NEA50",[0,18]],"180":["AB-NEA200",[0]],"181":["MzGW (FGr BrB)",[9]],"182":["Mobilkran",[9]],"183":["Anh Plattform (FGr BrB)",[9]],"184":["FuStW (AP)",[6,19,29]],"185":["GW-Tierrettung",[0,18]],"186":["Anh Tierrettung",[0,18]],"187":["TLF 3000 W",[0,18]],"188":["TLF 5000 W",[0,18]],"189":["GTLF 10000 W",[0,18]],"190":["GW-Waldbrand",[0,18]],"191":["Anh Waldbrand",[0,18]],"192":["AB-Waldbrand",[0,18]],"193":["ITH",[5]]};
   // Kleinwachen meldet die API als Typ 0/2/6 mit small_building. Hier zählen sie als 18/20/19.
   const SMALL_OF = { 0: 18, 2: 20, 6: 19 };
   const typeOf = (b) => (b.small_building && SMALL_OF[b.building_type] != null ? SMALL_OF[b.building_type] : b.building_type);
@@ -10113,7 +10116,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 
   function keyName(mode, key) {
     if (mode === 'b') return bldName(key);
-    if (mode === 'v') return key.startsWith('c:') ? key.slice(2) + ' (eigene Klasse)' : VEH[key] || 'Fahrzeugtyp ' + key;
+    if (mode === 'v') return key.startsWith('c:') ? key.slice(2) + ' (eigene Klasse)' : (VEH[key] ? VEH[key][0] : 'Fahrzeugtyp ' + key);
     const i = key.indexOf(':');
     return bldName(key.slice(0, i)) + ' – ' + key.slice(i + 1);
   }
@@ -10196,6 +10199,78 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     });
   }
 
+  /* ---------- Vorgeschlagene Standorte ---------- */
+  // Gebäudetypen, in denen die gewählten Erweiterungen oder Fahrzeuge stehen können
+  function hostTypes() {
+    const out = new Set(), sel = new Set(S.sel[S.mode]);
+    if (S.mode === 'e') sel.forEach((k) => out.add(k.slice(0, k.indexOf(':'))));
+    if (S.mode === 'v') {
+      const seen = new Set();        // Typen ohne bekannte Gebäude: dort, wo sie heute schon stehen
+      const types = new Set([...sel].filter((k) => !k.startsWith('c:')));
+      D.vehicles.forEach((v) => { if (vehKeys(v).some((k) => sel.has(k))) { types.add(String(v.vehicle_type)); if (!VEH[v.vehicle_type]) seen.add(v.building_id); } });
+      types.forEach((t) => (VEH[t] ? VEH[t][1] : []).forEach((b) => out.add(String(b))));
+      D.own.forEach((p) => { if (seen.has(p.id)) out.add(p.type); });
+    }
+    return out;
+  }
+  /*
+   * Schrittweise den Standort nehmen, der die meisten eigenen Gebäude ohne die gewählte Art abdeckt.
+   * Für Erweiterungen und Fahrzeuge zählt ein vorhandenes passendes Gebäude doppelt, damit ein Neubau
+   * nur vorgeschlagen wird, wo er deutlich mehr bringt.
+   * Ergebnis: { missing, covered, list: [{ lat, lng, n, host: Gebäude | null, near: Gebäude }] }
+   */
+  function tips() {
+    return cached('tips|' + S.tipMax + '|' + ptsKey(), () => {
+      const pts = points(), r = S.radius[S.mode], out = { missing: 0, covered: 0, list: [] };
+      if (!S.sel[S.mode].length) return out;
+      const need = D.own.filter((p) => !pts.some((q) => dist(p, q) <= r)).sort((a, b) => a.lat - b.lat);
+      out.missing = need.length;
+      const open = new Uint8Array(need.length).fill(1), dLat = r / KM_DEG;
+      const covers = (at) => {
+        let lo = 0, hi = need.length;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (need[m].lat < at.lat - dLat) lo = m + 1; else hi = m; }
+        const res = [];
+        for (let i = lo; i < need.length && need[i].lat <= at.lat + dLat; i++) if (open[i] && dist(at, need[i]) <= r) res.push(i);
+        return res;
+      };
+      const score = (c) => covers(c).length * (c.host ? 2 : 1);
+      const pick = (cands) => {
+        cands.forEach((c) => { c.n = score(c); });
+        while (out.list.length < S.tipMax) {
+          // Die Abdeckung wird nur kleiner: Es genügt, den jeweils besten Kandidaten neu zu zählen
+          let best = null;
+          for (;;) {
+            best = cands.reduce((a, c) => (!a || c.n > a.n ? c : a), null);
+            if (!best || !best.n) return;
+            const n = score(best);
+            if (n === best.n) break;
+            best.n = n;
+          }
+          let at = { lat: best.lat, lng: best.lng }, got = covers(at);
+          if (!best.host) {
+            // Neubau in die Mitte der abgedeckten Gebäude rücken, solange nichts verloren geht
+            const mid = { lat: got.reduce((s, i) => s + need[i].lat, 0) / got.length, lng: got.reduce((s, i) => s + need[i].lng, 0) / got.length }, g2 = covers(mid);
+            if (g2.length >= got.length) { at = mid; got = g2; }
+          }
+          got.forEach((i) => { open[i] = 0; });
+          best.n = 0;
+          out.covered += got.length;
+          out.list.push({ lat: at.lat, lng: at.lng, n: got.length, host: best.host || null, near: best.host || around(at, D.own.map((p) => Object.assign({ n: 1 }, p)), r).nearest });
+        }
+      };
+      const hosts = hostTypes();
+      const cands = hosts.size ? D.own.filter((p) => hosts.has(p.type)).map((p) => ({ lat: p.lat, lng: p.lng, host: p })) : [];
+      // Mögliche Neubauten: je Rasterfeld die Mitte der nicht abgedeckten Gebäude
+      const f = {}, step = dLat / 3;
+      need.forEach((p) => {
+        const k = Math.floor(p.lat / step) + '|' + Math.floor(p.lng * Math.cos(Math.round(p.lat) * RAD) / step), c = f[k] || (f[k] = { lat: 0, lng: 0, c: 0 });
+        c.lat += p.lat; c.lng += p.lng; c.c++;
+      });
+      pick(cands.concat(Object.values(f).map((c) => ({ lat: c.lat / c.c, lng: c.lng / c.c }))));
+      return out;
+    });
+  }
+
   /* ------------------------------------------------------------------ *
    * Ebene auf der Karte
    * ------------------------------------------------------------------ */
@@ -10228,15 +10303,46 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   };
   const pxPerKm = (lat, size) => size / (EARTH_KM * Math.cos(lat * RAD));
 
-  function pane() {
+  function pane(name, z) {
     if (typeof map.createPane !== 'function') return map.getPanes().overlayPane;
-    let p = map.getPane('lssHeatmapPane');
+    let p = map.getPane(name);
     if (!p) {
-      p = map.createPane('lssHeatmapPane');
-      p.style.zIndex = 350;            // über den Kacheln (200), unter Linien (400) und Symbolen (600)
+      p = map.createPane(name);
+      p.style.zIndex = z;
       p.style.pointerEvents = 'none';
     }
     return p;
+  }
+
+  /* ---------- Marker der Vorschläge ---------- */
+  let tipLayer = null, tipShown = null, tipMarkers = [];
+  const tipTitle = (t) => (t.host ? t.host.name : S.mode === 'b' ? 'Neubau' : 'Neue Wache') + (t.host ? '' : ' bei ' + t.near.name);
+  function drawTips() {
+    const list = S.on && S.tips && D ? tips().list : null;
+    if (list === tipShown) return;     // beim Schieben und Zoomen bleibt alles stehen
+    tipShown = list;
+    if (tipLayer) map.removeLayer(tipLayer);
+    tipLayer = null; tipMarkers = [];
+    if (!list || !list.length) return;
+    const L = window.L, r = S.radius[S.mode], what = selText();
+    const own = typeof map.createPane === 'function';
+    if (own) pane('lssHeatmapTippPane', 590);     // unter den Symbolen des Spiels (600), damit Einsätze anklickbar bleiben
+    tipLayer = L.layerGroup();
+    list.forEach((t, i) => {
+      const m = L.marker([t.lat, t.lng], Object.assign({
+        icon: L.divIcon({ className: 'lhm-tip' + (t.host ? ' host' : ''), html: String(i + 1), iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -13] }),
+        title: 'Vorschlag ' + (i + 1) + ': ' + tipTitle(t), keyboard: false,
+      }, own ? { pane: 'lssHeatmapTippPane' } : {}));
+      const area = L.circle([t.lat, t.lng], Object.assign({ radius: r * 1000, color: '#00695c', weight: 2, fill: false, interactive: false }, own ? { pane: 'lssHeatmapTippPane' } : {}));
+      m.bindPopup(h('div', { class: 'lhm-pop' }, h('b', null, 'Vorschlag ' + (i + 1)), h('br'), what, h('br'),
+        t.host ? ['Vorhandene Wache: ', h('a', { href: '/buildings/' + t.host.id, class: 'lightbox-open' }, t.host.name)] : tipTitle(t), h('br'),
+        'Deckt ' + num(t.n) + (t.n === 1 ? ' weiteres eigenes Gebäude' : ' weitere eigene Gebäude') + ' im Umkreis von ' + km(r) + ' ab.'));
+      m.on('popupopen', () => { if (tipLayer) tipLayer.addLayer(area); });
+      m.on('popupclose', () => { if (tipLayer) tipLayer.removeLayer(area); });
+      tipLayer.addLayer(m);
+      tipMarkers.push(m);
+    });
+    tipLayer.addTo(map);
   }
   // Für jede Zelle im Umkreis (in px) eines Punkts fn(Index, Abstand²) aufrufen
   function splat(g, x, y, r, fn) {
@@ -10253,12 +10359,13 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   }
   function draw() {
     if (!map) return;
+    drawTips();
     if (!S.on || !D) { if (canvas) canvas.style.display = 'none'; return; }
     const size = map.getSize();
     if (!size.x || !size.y) return;
     if (!canvas) {
       canvas = h('canvas', { id: 'lhm-canvas', class: 'leaflet-zoom-animated', 'aria-hidden': 'true' });
-      pane().append(canvas);
+      pane('lssHeatmapPane', 350).append(canvas)   // über den Kacheln (200), unter Linien (400) und Symbolen (600);
     }
     const zoom = map.getZoom(), ws = 256 * Math.pow(2, zoom);
     const pad = [Math.round(size.x * PAD), Math.round(size.y * PAD)];
@@ -10487,6 +10594,9 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       list,
       slider('Umkreis', S.radius[mode], 1, 100, 'km', (x) => { S.radius[mode] = x; changed('live'); }));
     if (mode !== 'v') body.append(h('div', { class: 'lhm-row' }, h('label', null, h('input', { type: 'checkbox', checked: S.alliance, onchange: (e) => { S.alliance = e.target.checked; save(); refresh(); } }), ' Verbandsgebäude mitzählen')));
+    body.append(h('div', { class: 'lhm-row' },
+      h('label', { title: 'Marker an Stellen, die möglichst viele deiner Gebäude ohne die gewählte Art abdecken' }, h('input', { type: 'checkbox', checked: S.tips, onchange: (e) => { S.tips = e.target.checked; if (S.tips) S.on = true; changed(); } }), ' Vorgeschlagene Standorte'),
+      S.tips && h('label', { style: { marginLeft: 'auto' } }, 'höchstens ', h('input', { type: 'number', min: 1, max: 50, value: S.tipMax, onchange: (e) => { S.tipMax = Math.round(clamp(e.target.value || 10, 1, 50, 10)); e.target.value = S.tipMax; changed('live'); } }))));
     body.append(h('div', { id: 'lhm-info' }));
     body.append(h('details', { open: ui.more, ontoggle: (e) => { ui.more = e.target.open; } }, h('summary', null, 'Darstellung'),
       S.view === 'heat' && h('div', { class: 'lhm-row' }, h('span', { class: 'lhm-lab' }, 'Dunkelste Farbe ab'),
@@ -10503,6 +10613,17 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     const el = document.getElementById('lhm-info');
     if (!el || !D) return;
     el.innerHTML = '';
+    renderStats(el);
+    if (S.tips && S.sel[S.mode].length) renderTips(el);
+  }
+  function renderTips(el) {
+    const t = tips();
+    if (!t.missing) { if (S.view === 'heat') el.append(h('p', null, 'Keine Vorschläge nötig: Alle deine Gebäude haben das im Umkreis.')); return; }
+    el.append(h('p', null, (t.list.length === 1 ? '1 Vorschlag deckt ' : num(t.list.length) + ' Vorschläge decken ') + num(t.covered) + ' von ' + num(t.missing) + ' Gebäuden ohne Abdeckung ab.'),
+      S.mode === 'b' ? '' : h('p', { class: 'muted' }, 'Runde Marker: vorhandene Wache. Eckige Marker: Neubau.'),
+      h('ol', null, t.list.map((x, i) => h('li', null, h('button', { type: 'button', class: 'plain', title: tipTitle(x), onclick: () => { jump(x); draw(); if (tipMarkers[i]) tipMarkers[i].openPopup(); } }, tipTitle(x)), h('span', { class: 'n' }, '+' + num(x.n))))));
+  }
+  function renderStats(el) {
     if (!S.sel[S.mode].length) { el.append(h('p', { class: 'muted' }, 'Wähle oben eine oder mehrere Arten. Mehrere werden zusammengezählt.')); return; }
     const pts = points(), r = S.radius[S.mode], total = pts.reduce((s, p) => s + p.n, 0);
     if (!pts.length) { el.append(h('p', null, 'Davon hast du noch nichts.')); return; }
@@ -10511,7 +10632,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     el.append(h('p', null, g.missing
       ? num(g.missing) + ' von ' + num(D.own.length) + ' eigenen Gebäuden haben im Umkreis von ' + km(r) + ' nichts davon.'
       : 'Keine Lücke: Alle deine Gebäude haben im Umkreis von ' + km(r) + ' mindestens einen Standort.'));
-    if (g.list.length) {
+    if (g.list.length && !S.tips) {      // mit Vorschlägen steht deren Liste hier
       el.append(h('p', { class: 'muted' }, 'Größte Lücken (Klick springt hin):'),
         h('ol', null, g.list.map((x) => h('li', null, h('button', { type: 'button', class: 'plain', title: 'Nächster Standort: ' + x.a.nearest.name, onclick: () => jump(x.p) }, x.p.name), h('span', { class: 'n' }, km(x.a.d))))));
     }
@@ -10576,6 +10697,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   .lhm li .n{float:right}
   .lhm details{border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
   .lhm summary{cursor:pointer;display:list-item}
+  .lhm-tip{background:#00897b;color:#fff;border:2px solid #fff;border-radius:4px;box-shadow:0 1px 5px rgba(0,0,0,.6);font:bold 12px/22px Arial,sans-serif;text-align:center;cursor:pointer;pointer-events:auto}
+  .lhm-tip.host{border-radius:50%}
   #lhm-canvas{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;max-width:none}
   `;
   document.head.append(h('style', { id: 'lhm-style' }, CSS));
@@ -10612,7 +10735,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   addProfileEntry(0);
 
   // Für Tests ohne Spiel
-  window.__lssHeatmap = { open: openPanel, draw, points, gaps, kinds, around, dist, autoFull, settings: () => S, refresh, VERSION };
+  window.__lssHeatmap = { open: openPanel, draw, points, gaps, tips, kinds, around, dist, autoFull, settings: () => S, refresh, VERSION };
 })();
     } }),
     /* ===== Modul: Landkreise 0.2.0 (lss-landkreise/LSS-Landkreise.user.js) ===== */
