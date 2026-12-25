@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Namensgenerator
 // @namespace    lss-namensgenerator
-// @version      1.8.0
+// @version      1.9.0
 // @description  Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -28,17 +28,18 @@
     SEG: 'SEG',
     BRSAR: 'BR/SAR (Berg-/Seenotrettung)',
     BEPOL: 'Bereitschaftspolizei',
-    LUFT: 'Hubschrauber (RTH / Polizei)',
+    RTH: 'Rettungshubschrauber (RTH/ITH)',
+    POLH: 'Polizeihubschrauber',
   };
 
   // LSS-Gebäudetyp -> Organisation (Voreinstellung, pro Wache änderbar)
   const BUILDING_ORG = {
     0: 'FW', 18: 'FW',                 // Feuerwache, Feuerwache (Kleinwache)
-    2: 'RD', 20: 'RD', 5: 'LUFT',      // Rettungswache (+Klein), Rettungshubschrauber-Station
+    2: 'RD', 20: 'RD', 5: 'RTH',       // Rettungswache (+Klein), Rettungshubschrauber-Station
     12: 'SEG', 15: 'SEG', 21: 'SEG',   // SEG, Wasserrettung, Rettungshundestaffel
     25: 'BRSAR', 26: 'BRSAR',          // Bergrettungswache, Seenotrettungswache
     6: 'POL', 19: 'POL', 11: 'BEPOL',  // Polizeiwache (+Klein), Bereitschaftspolizei
-    13: 'LUFT', 17: 'POL', 24: 'POL',  // Polizeihubschrauber-Station, Sondereinheiten, Reiterstaffel
+    13: 'POLH', 17: 'POL', 24: 'POL',  // Polizeihubschrauber-Station, Sondereinheiten, Reiterstaffel
     9: 'THW',
   };
 
@@ -176,8 +177,10 @@
   ];
   const bepolSig = (rows) => rows.filter((x) => x.org === 'BEPOL').map((x) => x.kuerzel + '|' + (x.text || '')).join(';');
   // Ab 1.7: Hubschrauber. Die Kennung (Christoph 11, D-HPND) bleibt, nur das Kürzel vorne wird vereinheitlicht.
-  const lu = (type, kuerzel) => r('LUFT', type, kuerzel, '', { addedIn: '1.7' });
-  const DEFAULT_LUFT = [lu(31, 'RTH'), lu(157, 'RTH-W'), lu(193, 'ITH'), lu(61, 'PolHbs'), lu(156, 'PolHbsW')];
+  // Ab 1.9 getrennt: Rettungshubschrauber (RTH) und Polizeihubschrauber (POLH).
+  const lu = (org, type, kuerzel) => r(org, type, kuerzel, '', { addedIn: '1.9' });
+  const DEFAULT_LUFT = [lu('RTH', 31, 'RTH'), lu('RTH', 157, 'RTH-W'), lu('RTH', 193, 'ITH'), lu('POLH', 61, 'PolHbs'), lu('POLH', 156, 'PolHbsW')];
+  const LUFT_ORG = { 31: 'RTH', 157: 'RTH', 193: 'RTH', 61: 'POLH', 156: 'POLH' };
   DEFAULT_ROWS.push(...DEFAULT_BEPOL, ...DEFAULT_LUFT);
 
 
@@ -514,7 +517,7 @@ DLK 23/12 = DLK
     theme: 'dark',
     nbsp: true,
     delayMs: 400,
-    rufname: { FW: 'Florian', RD: 'Rettung', POL: 'Hanno', THW: 'Heros', SEG: '', BRSAR: '', BEPOL: 'Bepo', LUFT: '' },
+    rufname: { FW: 'Florian', RD: 'Rettung', POL: 'Hanno', THW: 'Heros', SEG: '', BRSAR: '', BEPOL: 'Bepo', RTH: '', POLH: '' },
     templates: {
       FW: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr2}-{lfd2}{text}',
       RD: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr2}-{lfd}{_}{text}',
@@ -523,10 +526,13 @@ DLK 23/12 = DLK
       SEG: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}',
       BRSAR: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}',
       BEPOL: '{kuerzel} {rufname}-{land} {kp}. {text}',
-      LUFT: '{kuerzel} | {kennung}',
+      RTH: '{kuerzel} | {kennung}',
+      POLH: '{kuerzel} | {kennung}',
     },
     rows: DEFAULT_ROWS,
-    rowsVersion: '1.7.2',
+    rowsVersion: '1.9',
+    // Anfang der Kennung, den „Namen generieren“ vorgibt, wenn ein Hubschrauber noch keine hat
+    kennungVorgabe: { RTH: 'Christoph ', POLH: 'D-HPN' },
     stations: {}, // buildingId -> { org: 'FW'|'RD'|'POL'|'THW'|'OFF', nr: '43', ort: '' }
     exceptions: {}, // vehicleId -> { caption, grund, seit } – Ausnahmen, die nicht nach Schema benannt werden
   };
@@ -541,17 +547,24 @@ DLK 23/12 = DLK
     if (!s) return d;
     return Object.assign(d, s, {
       rufname: Object.assign(d.rufname, s.rufname || {}, (s.rufname && s.rufname.BEPOL === '') ? { BEPOL: d.rufname.BEPOL } : {}),
-      templates: Object.assign(d.templates, s.templates || {}, (s.templates && s.templates.RD === '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}') ? { RD: d.templates.RD } : {},
+      templates: Object.assign(d.templates, s.templates || {}, (s.templates && s.templates.LUFT) ? { RTH: s.templates.LUFT, POLH: s.templates.LUFT } : {}, (s.templates && s.templates.RD === '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}') ? { RD: d.templates.RD } : {},
         (s.templates && s.templates.BEPOL === '{kuerzel} | {rufname}{_}{wache2}/{nr2}') ? { BEPOL: d.templates.BEPOL } : {}),
-      rows: Array.isArray(s.rows) ? (s.rowsVersion === '1.7.2' ? s.rows : mergeNewRows(s.rows)) : d.rows,
-      rowsVersion: '1.7.2',
-      stations: s.stations || {},
+      rows: Array.isArray(s.rows) ? (s.rowsVersion === '1.9' ? s.rows : mergeNewRows(s.rows)) : d.rows,
+      rowsVersion: '1.9',
+      kennungVorgabe: Object.assign(d.kennungVorgabe, s.kennungVorgabe || {}),
+      stations: migrateLuftStations(s.stations || {}),
       exceptions: s.exceptions && typeof s.exceptions === 'object' ? s.exceptions : {},
       orte: typeof s.orte === 'string' && s.orte.includes('[') ? s.orte : d.orte,  // alte Liste ohne Regionen ersetzen
     });
   }
   // Neue Organisationen aus Updates in bestehende Einstellungen übernehmen
+  // 1.9: alte Organisation „LUFT“ (RTH und Polizei zusammen) aufteilen
+  function migrateLuftStations(stations) {
+    Object.keys(stations).forEach((id) => { if (stations[id] && stations[id].org === 'LUFT') stations[id].org = ''; });
+    return stations;
+  }
   function mergeNewRows(rows) {
+    rows = rows.map((x) => (x.org === 'LUFT' ? Object.assign({}, x, { org: LUFT_ORG[x.type] || 'RTH' }) : x));
     // BePol-Einträge aus 1.4 (nur Kürzel, sonst leer) durch das neue BePol-Schema ersetzen
     const bep = rows.filter((x) => x.org === 'BEPOL');
     if ((bep.length && bep.every((x) => !String(x.nr || '').trim() && !String(x.text || '').trim())) || OLD_BEPOL_SIGS.includes(bepolSig(rows))) {
@@ -620,7 +633,8 @@ DLK 23/12 = DLK
   function orgFromCaption(caption) {
     const c = ' ' + String(caption || '').toUpperCase() + ' ';
     if (/\s(BEPOL|BEPO|BPOL|BEREITSCHAFTSPOLIZEI)\s/.test(c)) return 'BEPOL';
-    if (/\s(POLH|RTHS|RTH)[\s-]/.test(c)) return 'LUFT';
+    if (/\sPOLH[\s-]/.test(c)) return 'POLH';
+    if (/\s(RTHS|RTH)[\s-]/.test(c)) return 'RTH';
     if (/\sPOL\s/.test(c)) return 'POL';
     if (/\sTHW\s/.test(c)) return 'THW';
     if (/\sSEG\s/.test(c)) return 'SEG';
@@ -758,7 +772,12 @@ DLK 23/12 = DLK
           lsstyp: LSS_TYPES[v.vehicle_type] || '',
         };
         vals.text = fillRaw(row.text || '', vals);
-        if (usesAny(tpl, ['kennung']) && !kennung) { res.note = 'Kennung fehlt (z. B. „Christoph 11“ oder „D-HPND“): einmal von Hand als „Kürzel | Kennung“ benennen'; return; }
+        if (usesAny(tpl, ['kennung']) && !kennung) {
+          const vorgabe = (S.kennungVorgabe || {})[st.org] || '';
+          res.prefix = vorgabe ? fillRaw(tpl, Object.assign({}, vals, { kennung: vorgabe })) : '';
+          res.note = 'Kennung fehlt: auf „Fahrzeug bearbeiten“ mit „Namen generieren“ vorbelegen' + (res.prefix ? ' („' + res.prefix.trim() + ' …“)' : '') + ' und ergänzen';
+          return;
+        }
         if (usesAny(tpl, ['kp']) && !st.kp) { res.note = 'Kompanie (z. B. „III. Kp“) nicht im Wachennamen gefunden'; return; }
         if (usesAny(tpl, ['land']) && !vals.land) { res.note = 'Regionskürzel (z. B. NI-H) fehlt im Wachennamen'; return; }
         res.newName = fill(tpl, vals);
@@ -1308,6 +1327,10 @@ DLK 23/12 = DLK
     const rf = h('fieldset', null, h('legend', null, 'Rufnamen'));
     Object.entries(ORGS).forEach(([k, l]) => rf.append(field(l, txt(t.rufname, k))));
     body.append(rf);
+    t.kennungVorgabe = Object.assign({}, t.kennungVorgabe || {});
+    body.append(h('fieldset', null, h('legend', null, 'Hubschrauber: Anfang der Kennung'),
+      h('p', { class: 'muted' }, '„Namen generieren“ auf „Fahrzeug bearbeiten“ trägt bei Hubschraubern ohne Kennung diesen Anfang ein, z. B. „RTH-W | Christoph “. Den Rest ergänzt du selbst.'),
+      field(ORGS.RTH, txt(t.kennungVorgabe, 'RTH')), field(ORGS.POLH, txt(t.kennungVorgabe, 'POLH'))));
 
     const tf = h('fieldset', null, h('legend', null, 'Namensvorlagen'),
       h('p', { class: 'muted' }, 'Platzhalter: {kuerzel} {rufname} {ort} {wache} {wache2} {nr} {nr2} {lfd} {lfd2} {fgr} {text} {schicht} {lsstyp} und {_} für ein Leerzeichen. Die „2“ bedeutet zweistellig mit führender Null.'));
@@ -1335,7 +1358,7 @@ DLK 23/12 = DLK
         } }, 'Alles zurücksetzen'))));
 
     setFoot(h('button', { class: 'lng-btn primary', onclick: () => {
-      S.defaultOrt = t.defaultOrt; S.orte = t.orte; S.vorschlag = t.vorschlag; S.theme = t.theme; S.nbsp = t.nbsp; S.delayMs = t.delayMs; S.rufname = t.rufname; S.templates = t.templates;
+      S.defaultOrt = t.defaultOrt; S.orte = t.orte; S.vorschlag = t.vorschlag; S.theme = t.theme; S.nbsp = t.nbsp; S.delayMs = t.delayMs; S.rufname = t.rufname; S.kennungVorgabe = t.kennungVorgabe; S.templates = t.templates;
       saveSettings(); applyTheme(); setFoot(h('span', null, 'Gespeichert.'));
     } }, 'Speichern'));
   }
@@ -1393,7 +1416,15 @@ DLK 23/12 = DLK
       try {
         const st = await loadStation(await buildingOfVehicle(vehicleId));
         const res = computeNames(st.vehicles, [st.building]).find((x) => x.vehicle.id === vehicleId);
-        if (!res || !res.newName) {
+        if (res && !res.newName && res.prefix) {
+          const old = input.value;
+          input.value = res.prefix;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          input.focus();
+          try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) { /* egal */ }
+          info.textContent = 'Anfang eingetragen, bitte Kennung ergänzen und dann „Speichern“. Vorher: ' + old;
+        } else if (!res || !res.newName) {
           info.textContent = 'Kein Vorschlag: ' + ((res && res.note) || 'unbekannter Grund');
         } else if (res.exception) {
           info.textContent = 'Dieses Fahrzeug ist als Ausnahme markiert (Namensgenerator → Prüfen). Vorschlag wäre: ' + res.newName;
