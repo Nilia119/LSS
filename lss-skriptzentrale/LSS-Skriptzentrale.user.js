@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612250808
+// @version      1.0.0.202612271539
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-25T08:08:16.500Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-27T15:39:59.025Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612250808';
+  const VERSION = '1.0.0.202612271539';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -4618,11 +4618,11 @@ DLK 23/12 = DLK
   }
 })();
     } }),
-    /* ===== Modul: Verbandsschul-Lehrgänge 0.4.0 (lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js) ===== */
-    Object.assign({"id":"verbandsschul-lehrgaenge","name":"Verbandsschul-Lehrgänge","version":"0.4.0","description":"Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.","storeKeys":["lssVerbandsLehrgaenge.v1"],"themeKey":"lssVerbandsLehrgaenge.v1","launchIds":[],"hook":"__lssVerbandsLehrgaenge","menuVisible":false,"source":"lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js"}, { run: function () {
+    /* ===== Modul: Verbandsschul-Lehrgänge 0.4.1 (lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js) ===== */
+    Object.assign({"id":"verbandsschul-lehrgaenge","name":"Verbandsschul-Lehrgänge","version":"0.4.1","description":"Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.","storeKeys":["lssVerbandsLehrgaenge.v1"],"themeKey":"lssVerbandsLehrgaenge.v1","launchIds":[],"hook":"__lssVerbandsLehrgaenge","menuVisible":false,"source":"lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.4.0';
+  const VERSION = '0.4.1';
 
   /*
    * Ablauf im Spiel (Stand Dezember 2026):
@@ -4812,7 +4812,7 @@ DLK 23/12 = DLK
       el('div', { class: 'lvl-status' + (plan ? ' ok' : ''), text: plan
         ? 'Noch ' + plan.people.length + ' Leute übrig. „Ausbilden“ öffnet die gewählten Räume, danach füllst du sie mit „Ausbilden“.'
         : !S.autoJump ? 'Unter Verband → Lehrgänge kannst du in einem der neuen Lehrgänge Personal für alle gleichen Lehrgänge auf einmal anhaken.'
-          : S.oneByOne ? 'Personal unten wie bei eigenen Schulen anhaken. „Ausbilden“ öffnet so viele Räume, wie oben gewählt; die füllst du nacheinander mit „Ausbilden“. Hakst du mehr Leute an, als die Räume fassen, kommst du danach mit dem Rest hierher zurück.'
+          : S.oneByOne ? 'Personal unten wie bei eigenen Schulen anhaken (10 je gewähltem Raum). „Ausbilden“ öffnet die Räume, die füllst du nacheinander mit „Ausbilden“.'
             : 'Personal unten wie bei eigenen Schulen anhaken. Nach „Ausbilden“ öffnet sich der erste neue Lehrgang mit deiner Auswahl; jeden Lehrgang schickst du dort mit „Ausbilden“ ab.' }),
       settingsRow(),
     ]);
@@ -4855,8 +4855,8 @@ DLK 23/12 = DLK
     const freeEl = document.getElementById('schooling_free');
     const eduKey = () => { const v = String((eduSel && eduSel.value) || ''); return v.includes(':') ? v.split(':')[0] : null; };
     const maxRooms = rooms ? Math.max(1, ...Array.from(rooms.options).map((o) => parseInt(o.value, 10) || 1)) : 1;
-    // schrittweise dürfen so viele Leute angehakt werden, wie Räume frei sind; sonst so viele, wie gerade gestartet werden
-    const capacity = () => 10 * (S.oneByOne ? Math.max(maxRooms, plan ? Math.ceil(plan.people.length / 10) : 1) : (rooms ? parseInt(rooms.value, 10) || 1 : 1));
+    // wie an eigenen Schulen: 10 Plätze je gewähltem Raum
+    const capacity = () => 10 * (rooms ? parseInt(rooms.value, 10) || 1 : 1);
     let ready = !plan;
     const sayEl = el('div', { class: 'lvl-status' });
     // Die Auswahl liegt bewusst außerhalb des Formulars: das Spiel bekommt beim Starten nur Räume und Lehrgang
@@ -5002,7 +5002,7 @@ DLK 23/12 = DLK
         const body = acc.querySelector('.panel-body[building_id="' + b + '"]');
         ids.forEach((id) => {
           const c = body && body.querySelector('input.schooling_checkbox[value="' + id + '"]');
-          if (c && !c.disabled) { c.checked = true; ok++; } else gone++;
+          if (c && !c.disabled && checked().length < capacity()) { c.checked = true; ok++; } else if (!c || c.disabled) gone++;
         });
       }
       disableTrained();
