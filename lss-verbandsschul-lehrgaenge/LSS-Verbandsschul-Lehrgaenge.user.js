@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Verbandsschul-Lehrgänge
 // @namespace    lss-verbandsschul-lehrgaenge
-// @version      0.4.0
+// @version      0.4.1
 // @description  Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.4.0';
+  const VERSION = '0.4.1';
 
   /*
    * Ablauf im Spiel (Stand Dezember 2026):
@@ -201,7 +201,7 @@
       el('div', { class: 'lvl-status' + (plan ? ' ok' : ''), text: plan
         ? 'Noch ' + plan.people.length + ' Leute übrig. „Ausbilden“ öffnet die gewählten Räume, danach füllst du sie mit „Ausbilden“.'
         : !S.autoJump ? 'Unter Verband → Lehrgänge kannst du in einem der neuen Lehrgänge Personal für alle gleichen Lehrgänge auf einmal anhaken.'
-          : S.oneByOne ? 'Personal unten wie bei eigenen Schulen anhaken. „Ausbilden“ öffnet so viele Räume, wie oben gewählt; die füllst du nacheinander mit „Ausbilden“. Hakst du mehr Leute an, als die Räume fassen, kommst du danach mit dem Rest hierher zurück.'
+          : S.oneByOne ? 'Personal unten wie bei eigenen Schulen anhaken (10 je gewähltem Raum). „Ausbilden“ öffnet die Räume, die füllst du nacheinander mit „Ausbilden“.'
             : 'Personal unten wie bei eigenen Schulen anhaken. Nach „Ausbilden“ öffnet sich der erste neue Lehrgang mit deiner Auswahl; jeden Lehrgang schickst du dort mit „Ausbilden“ ab.' }),
       settingsRow(),
     ]);
@@ -244,8 +244,8 @@
     const freeEl = document.getElementById('schooling_free');
     const eduKey = () => { const v = String((eduSel && eduSel.value) || ''); return v.includes(':') ? v.split(':')[0] : null; };
     const maxRooms = rooms ? Math.max(1, ...Array.from(rooms.options).map((o) => parseInt(o.value, 10) || 1)) : 1;
-    // schrittweise dürfen so viele Leute angehakt werden, wie Räume frei sind; sonst so viele, wie gerade gestartet werden
-    const capacity = () => 10 * (S.oneByOne ? Math.max(maxRooms, plan ? Math.ceil(plan.people.length / 10) : 1) : (rooms ? parseInt(rooms.value, 10) || 1 : 1));
+    // wie an eigenen Schulen: 10 Plätze je gewähltem Raum
+    const capacity = () => 10 * (rooms ? parseInt(rooms.value, 10) || 1 : 1);
     let ready = !plan;
     const sayEl = el('div', { class: 'lvl-status' });
     // Die Auswahl liegt bewusst außerhalb des Formulars: das Spiel bekommt beim Starten nur Räume und Lehrgang
@@ -391,7 +391,7 @@
         const body = acc.querySelector('.panel-body[building_id="' + b + '"]');
         ids.forEach((id) => {
           const c = body && body.querySelector('input.schooling_checkbox[value="' + id + '"]');
-          if (c && !c.disabled) { c.checked = true; ok++; } else gone++;
+          if (c && !c.disabled && checked().length < capacity()) { c.checked = true; ok++; } else if (!c || c.disabled) gone++;
         });
       }
       disableTrained();
