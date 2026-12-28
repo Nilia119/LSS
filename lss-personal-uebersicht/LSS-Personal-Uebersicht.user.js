@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Personal-Übersicht
 // @namespace    lss-personal-uebersicht
-// @version      0.15.1
+// @version      0.15.2
 // @description  Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.15.1';
+  const VERSION = '0.15.2';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -1059,7 +1059,8 @@
       const d = DATA[b.id]; if (d) Object.entries(d.e).forEach(([k, v]) => { ofType[k] = (ofType[k] || 0) + v; });
     });
     const t = S.targets[targetType] || {};
-    const names = allTrainings().map((x) => x.name).filter((n) => fitsType(n, targetType) || ofType[n] || (S.targets[targetType] || {})[n]).sort((a, b) => ((ofType[b] || 0) - (ofType[a] || 0)) || a.localeCompare(b, 'de'));
+    // alle Ausbildungen, die zum Wachentyp passen, auch wenn noch niemand sie hat (z. B. Hundertschaftsführer (FüKw))
+    const names = [...new Set(allTrainings().map((x) => x.name).concat(Object.keys(SCHOOLING)))].filter((n) => fitsType(n, targetType) || ofType[n] || (S.targets[targetType] || {})[n]).sort((a, b) => ((ofType[b] || 0) - (ofType[a] || 0)) || a.localeCompare(b, 'de'));
     const custom = h('input', { type: 'text', placeholder: 'Ausbildung von Hand hinzufügen', style: { width: '220px' } });
     body.append(
       h('fieldset', null, h('legend', null, 'Sollwerte je Wachentyp'),
