@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.11.1
+// @version      1.12.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.11.1';
+  const VERSION = '1.12.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -149,6 +149,7 @@
     useMissing: true,        // bei laufenden Einsätzen „Fehlende Fahrzeuge“ auswerten
     subtractDriving: true,   // eigene Fahrzeuge auf Anfahrt von den fehlenden abziehen
     learnedFastest: true,
+    noSubst: null,           // null = Vorgabe DEFAULT_NO_SUBST
     rdHeli: true,            // Hubschrauber (RTH, RTH Winde, ITH) trotz „Rettungsdienst nie vorwählen“ erlauben
     aaoSwap: 'RTH: RTHI',    // AAO durch andere AAO ersetzen, wenn deren Fahrzeug schneller ist („AAO: Ersatz-AAO, …“)    // gemerkte Einzel-AAO: schnellstes gleichwertiges Fahrzeug nehmen (auch anderer Organisationen)
     hotkey: 'Enter',         // Taste für „Vorauswählen“ im Einsatzfenster ('' = aus)
@@ -625,8 +626,18 @@
   // (Liste „Ersatzfahrzeuge“, nach jxn_30 im LSS-Forum), z. B. für Schlauchwagen auch Anh SwPu des THW.
   // Gibt es für die Anforderung eine Regel „schnellstes Fahrzeug“ (Rüstwagen -> GKW über G+Tz+N+OV), gilt die.
   // Abrollbehälter bleiben außen vor (brauchen einen WLF); feste Typ-AAO (FuStW, DGL …) bleiben unverändert.
-  const PREMIUM_TYPES = new Set(['ELW 2', 'ELW 2 Drohne', 'TM 50', 'NEA200 (THW)', 'NEA200 (FW)', 'TLF 3000 W', 'TLF 5000 W', 'GTLF 10000 W',
-    'HLF Schiene', 'RW-Schiene', 'GW-Waldbrand', 'Anh Waldbrand', 'Polizeihubschrauber mit verbauter Winde', 'RTH Winde', 'GW-Höhenrettung (Bergrettung)', 'Mobilkran', 'FwK', 'GTLF', 'PTLF 4000', 'SLF', 'ULF mit Löscharm', 'Turbolöscher', 'FLF']);
+  // Nicht als Ersatz verwenden (⚙ → Ersatzfahrzeuge): Sonderfahrzeuge, die sonst z. B. zu normalen Bränden fahren.
+  // Gilt nur, solange für die Anforderung noch andere Typen übrig bleiben.
+  const DEFAULT_NO_SUBST = 'ELW 2, ELW 2 Drohne, NEA200 (THW), NEA200 (FW), TLF 3000 W, TLF 5000 W, GTLF 10000 W, HLF Schiene, RW-Schiene, GW-Waldbrand, Anh Waldbrand, Polizeihubschrauber mit verbauter Winde, RTH Winde, GW-Höhenrettung (Bergrettung), Mobilkran, FwK, GTLF, PTLF 4000, SLF, ULF mit Löscharm, Turbolöscher, FLF';
+  const noSubstSet = () => new Set(String(S.noSubst == null ? DEFAULT_NO_SUBST : S.noSubst).split(',').map((x) => norm(x)).filter(Boolean));
+  // Typen, die für eine Anforderung als gleichwertig gewählt werden dürfen (Liste „Ersatzfahrzeuge“)
+  function substTypes(label) {
+    let types = (findReplace(parseReplace(S.replace), label) || []).map(String).filter((t) => !/^AB-/.test(LSS_TYPES[t] || ''));
+    const no = noSubstSet();
+    const plain = types.filter((t) => !no.has(norm(LSS_TYPES[t])));
+    if (plain.length) types = plain;
+    return types;
+  }
   function equivalentOpts(aao, fast, aaos) {
     if (!aao || !aao.single || /^(t|c):/.test(aao.single)) return null;
     const label = Object.keys(CLASS_MAP).find((l) => (CLASS_MAP[l] || []).includes(aao.single));
@@ -636,10 +647,7 @@
       const opts = rule.filter((o) => o.type != null).map((o) => Object.assign({}, o, { aao: o.aaoName ? aaos.find((a) => nameKey(a.caption) === nameKey(o.aaoName)) || null : null }));
       return opts.length > 1 ? { label, opts } : null;
     }
-    let types = (findReplace(parseReplace(S.replace), label) || []).map(String).filter((t) => !/^AB-/.test(LSS_TYPES[t] || ''));
-    // Höherwertige Sonderfahrzeuge (ELW 2 für ELW 1, TM 50 für DLK, Bahn-HLF für LF …) nicht als Ersatz verschwenden
-    const plain = types.filter((t) => !PREMIUM_TYPES.has(LSS_TYPES[t]));
-    if (plain.length) types = plain;
+    const types = substTypes(label);
     return types.length > 1 ? { label, opts: types.map((type) => ({ type, aaoName: '', aao: null })) } : null;
   }
   // Gemerkte Zuordnung: genau diese Variante, sonst die Grund-Einsatzart, sonst eine andere Variante derselben Art
@@ -1044,6 +1052,20 @@
       }
       const have = covered(r.label);
       if (have >= r.n) { plan.skipped.push(r.n + '× ' + r.label + ' (kommt schon mit einer anderen AAO mit)'); return; }
+      // Einzel-AAO mit Fahrzeugklasse: schnellstes gleichwertiges Fahrzeug laut „Ersatzfahrzeuge“ (z. B. TM 50 für DLK)
+      if (S.learnedFastest !== false && m.aao.single && !/^(t|c):/.test(m.aao.single)) {
+        const st = substTypes(r.label);
+        if (st.length > 1) {
+          const nn = r.n - have;
+          plan.steps.push({ kind: 'fastest', n: nn, clicks: nn, opts: st.map((type) => ({ type, aaoName: '', aao: null })),
+            aao: { id: 'fast:sub:' + r.label, caption: 'schnellstes statt ' + m.aao.caption },
+            label: nn + '× ' + r.label + (have ? ' (' + have + ' kommen schon mit)' : '') + ', schnellstes von ' + st.length + ' gleichwertigen Typen',
+            title: st.map((t) => LSS_TYPES[t]).join(', '), how: 'Ersatzliste',
+            // beim Klicken mitzählen, was schon angehakt ist (z. B. HLF Schiene aus „Schiene“ zählt als LF)
+            subst: { n: r.n, types: (findReplace(parseReplace(S.replace), r.label) || st).map(String) } });
+          return;
+        }
+      }
       const clicks = Math.ceil((r.n - have) / m.per);
       // Einzel-AAO: beim Klicken mitzählen, was schon angehakt ist (auch durch andere AAO, z. B. HLF Schiene als LF)
       const reqTypes = m.aao.single ? findReplace(parseReplace(S.replace), r.label) : null;
@@ -1276,9 +1298,9 @@
     const usedGroup = new Set();
     // Reihenfolge: zuerst feste Knöpfe (Gruppen, Wasser, gemerkte), dann „schnellstes Fahrzeug“,
     // zuletzt Einzel-AAO, die nur noch so oft klicken, wie danach wirklich fehlt
-    const rank = (st) => (st.kind === 'fastest' ? 1 : st.req ? 2 : 0);
+    const rank = (st) => (st.subst ? 2 : st.kind === 'fastest' ? 1 : st.req ? 2 : 0);
     // Einzel-AAO: speziellere Anforderung zuerst (z. B. Bahnrettung vor Löschfahrzeugen, DGL vor FuStW)
-    const spec = (st) => (st.req ? st.req.types.length : 0);
+    const spec = (st) => (st.req ? st.req.types.length : st.subst ? st.subst.types.length : 0);
     const ordered = plan.steps.map((st, i) => [st, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || spec(a[0]) - spec(b[0]) || a[1] - b[1]).map((x) => x[0]);
     for (const step of ordered) {
       step.swapped = null;
@@ -1304,7 +1326,8 @@
       }
       if (step.kind === 'fastest') {
         step.picked = []; step.short = false;
-        for (let i = 0; i < step.n; i++) {
+        const cnt = step.subst ? Math.max(0, step.subst.n - selectedOfTypes(step.subst.types)) : step.n;
+        for (let i = 0; i < cnt; i++) {
           // Knappe Typen (FuStW (DGL)) nur, solange ihre eigene Anforderung noch nicht erfüllt ist
           const caps = plan.caps || {};
           const allowed = step.opts.map((o) => String(o.type)).filter((t) => !CAP_TYPES.includes(t) ||
@@ -1729,7 +1752,7 @@
           onkeydown: (e) => { e.preventDefault(); e.stopPropagation(); if (['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key)) return; t.hotkey = e.key === 'Escape' ? '' : e.key; e.target.value = keyLabel(t.hotkey); } }),
         h('span', { class: 'muted' }, ' Feld anklicken und Taste drücken, Esc = aus. Wirkt nicht in Textfeldern.'))),
       field('', chk('rdHeli', 'Hubschrauber (RTH, RTH Winde, ITH) trotzdem vorwählen, RTW, NEF usw. bleiben ausgenommen')),
-      field('Gemerkte Einsatzarten', chk('learnedFastest', 'statt einer gemerkten Einzel-AAO das schnellste gleichwertige Fahrzeug nehmen, auch von anderen Organisationen (z. B. THW-Anh SwPu statt GW-S)')),
+      field('Gleichwertige Fahrzeuge', chk('learnedFastest', 'statt einer Einzel-AAO (z. B. „DLK“, „GW-S“) das schnellste Fahrzeug aus der Liste „Ersatzfahrzeuge“ nehmen, auch von anderen Organisationen (gemerkte Einsatzarten und Vorschläge)')),
       field('Popup „Es fehlen …“', chk('suppressAlert', 'nicht als Browser-Meldung zeigen, sondern im Feld des Assistenten')),
       field('', chk('subtractDriving', 'eigene Fahrzeuge auf Anfahrt davon abziehen (das Spiel zählt bei „fehlt“ nur Fahrzeuge vor Ort)')),
       field('Vorschläge', chk('onlyLearned', 'nur gemerkte Einsatzarten vorwählen (keine eigenen Vorschläge aus Einsatz-AAO oder Anforderungen)')),
@@ -1763,7 +1786,10 @@
       h('p', { class: 'muted' }, 'Eine Zeile pro Anforderung: „Anforderung: Typ, Typ, …“ = diese Fahrzeugtypen erfüllen die Anforderung. Werden zwei Anforderungen gleichzeitig gebraucht und erfüllt ein Fahrzeug beide (z. B. FuStW (DGL) zählt auch als Funkstreifenwagen), wird es nur einmal gewählt: aus 4 FuStW + 1 DGL werden 3 FuStW + 1 DGL. Vorbefüllt nach der Liste von jxn_30 im LSS-Forum.'),
       h('textarea', { rows: 8, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace', whiteSpace: 'pre' }, value: t.replace, oninput: (e) => { t.replace = e.target.value; showRepCheck(); } }),
       repCheck,
-      h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.replace = DEFAULT_REPLACE; e.target.closest('fieldset').querySelector('textarea').value = DEFAULT_REPLACE; showRepCheck(); } }, 'Vorgabe wiederherstellen'))));
+      h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.replace = DEFAULT_REPLACE; e.target.closest('fieldset').querySelector('textarea').value = DEFAULT_REPLACE; showRepCheck(); } }, 'Vorgabe wiederherstellen')),
+      h('p', { class: 'muted', style: { marginTop: '10px' } }, 'Nicht als Ersatz verwenden (Fahrzeugtypen mit Komma getrennt): Diese Typen wählt der Assistent nicht als gleichwertiges Fahrzeug aus, außer eine Anforderung lässt nur solche Typen zu. Abrollbehälter werden nie direkt als Ersatz gewählt (sie brauchen einen WLF).'),
+      h('textarea', { rows: 3, class: 'w-full', value: t.noSubst == null ? DEFAULT_NO_SUBST : t.noSubst, oninput: (e) => { t.noSubst = e.target.value; } }),
+      h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.noSubst = null; e.target.closest('div').previousElementSibling.value = DEFAULT_NO_SUBST; } }, 'Vorgabe wiederherstellen'))));
     body.append(h('fieldset', null, h('legend', null, 'AAO durch schnellere AAO ersetzen'),
       h('p', { class: 'muted' }, 'Je Zeile „AAO: Ersatz-AAO, …“. Beispiel „RTH: RTHI“: Wo sonst „RTH“ geklickt wird, nimmt der Assistent „RTHI“, wenn dessen Fahrzeug schneller da ist. Nur in diese Richtung, auch bei gemerkten Einsatzarten. Geht nur für AAO mit festen Fahrzeugtypen oder der Klasse RTH. Eine Winde ist damit nicht garantiert.'),
       h('textarea', { rows: 3, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace', whiteSpace: 'pre' }, value: t.aaoSwap || '', oninput: (e) => { t.aaoSwap = e.target.value; } })));
@@ -1786,7 +1812,7 @@
           localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
         } }, 'Alles zurücksetzen'))));
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
-      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'learnedFastest', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace', 'rdHeli', 'aaoSwap'];
+      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'learnedFastest', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace', 'rdHeli', 'aaoSwap', 'noSubst'];
       saveSettings((f) => { keys.forEach((k) => { f[k] = t[k]; }); });
       const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
       setFoot(h('span', null, 'Gespeichert.'));
