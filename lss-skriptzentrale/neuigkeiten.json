@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-28", "modul": "alarm-assistent", "version": "1.11.1", "text": [
+    "Varianten: Ist nur eine andere Variante der Einsatzart gemerkt (z. B. 689+ac statt 689+acd), ergänzt der Assistent, was genau diese Variante zusätzlich braucht (z. B. das LauKw). Was sie weniger braucht, steht als Hinweis im Feld.",
+    "Behoben: Fahrzeuge auf Anfahrt wurden beim Nachalarmieren nicht abgezogen, wenn es für sie keine Ersatzregel gab (z. B. LauKw). Dann kam ein zweites. Außerdem hat die Tabelle „Noch benötigt“ jetzt Vorrang vor der Meldung des Spiels.",
+    "Die Reihenfolge der Zusatz-Buchstaben spielt beim Merken keine Rolle mehr („+cad“ = „+acd“)."] },
   { "datum": "2026-12-28", "modul": "alarm-assistent", "version": "1.11.0", "text": [
     "Neu: „AAO durch schnellere AAO ersetzen“ (⚙ → Einstellungen). Mit „RTH: RTHI“ nimmt der Assistent statt „RTH“ den Knopf „RTHI“, wenn dessen Hubschrauber schneller da ist. Das gilt nur in diese Richtung und auch für gemerkte Einsatzarten.",
     "Hubschrauber (RTH, RTH Winde, ITH) dürfen jetzt trotz „Rettungsdienst nie vorwählen“ vorgewählt werden. RTW, NEF usw. bleiben ausgenommen. Abschaltbar unter ⚙ → Verhalten."] },

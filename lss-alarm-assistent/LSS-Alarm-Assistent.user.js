@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.11.0
+// @version      1.11.1
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.11.0';
+  const VERSION = '1.11.1';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -613,7 +613,9 @@
     if ((oi == null || oi === '') && gi) oi = gi.getAttribute('data-overlay-index');
     if (oi === 'null') oi = '';
     const ao = url.searchParams.get('additive_overlays') || (gi && gi.getAttribute('data-additive-overlays')) || '';
-    const key = id + (oi ? '-' + oi : '') + (ao && ao !== 'null' ? '+' + ao : '');
+    // Zusatz-Buchstaben sortiert, damit „+cad“ und „+acd“ dieselbe Variante sind
+    const aoS = ao && ao !== 'null' ? String(ao).split(/[,\s]*/).filter(Boolean).sort().join('') : '';
+    const key = id + (oi ? '-' + oi : '') + (aoS ? '+' + aoS : '');
     const nameEl = document.querySelector('#missionH1');
     const name = nameEl ? nameEl.textContent.replace(/\s+/g, ' ').trim() : '';
     return { id, key, helpUrl: url.pathname + url.search, name };
@@ -641,9 +643,19 @@
     return types.length > 1 ? { label, opts: types.map((type) => ({ type, aaoName: '', aao: null })) } : null;
   }
   // Gemerkte Zuordnung: genau diese Variante, sonst die Grund-Einsatzart, sonst eine andere Variante derselben Art
+  const normKey = (k) => { const m = String(k).match(/^([^+]*)(?:\+(.*))?$/); return m[1] + (m[2] ? '+' + m[2].split('').sort().join('') : ''); };
+  // Schlüssel -> Hilfeseite dieser Variante
+  const helpUrlOf = (k) => {
+    const m = String(k).match(/^(\d+)(?:-([^+]+))?(?:\+(.+))?$/);
+    if (!m) return null;
+    const q = []; if (m[2]) q.push('overlay_index=' + m[2]); if (m[3]) q.push('additive_overlays=' + m[3]);
+    return '/einsaetze/' + m[1] + (q.length ? '?' + q.join('&') : '');
+  };
   function findLearned(info) {
     const L = S.learned || {};
     if (L[info.key]) return { entry: L[info.key], key: info.key };
+    const same = Object.keys(L).find((k) => normKey(k) === normKey(info.key) && L[k] && L[k].picks);
+    if (same) return { entry: L[same], key: same };
     if (L[info.id]) return { entry: L[info.id], key: String(info.id) };
     const base = String(info.id);
     const other = Object.keys(L).filter((k) => k.split(/[-+]/)[0] === base && L[k] && L[k].picks)
@@ -755,7 +767,9 @@
     const table = parseMissingTable(labels.concat(KNOWN_LABELS));
     // Die Tabelle gilt nur, wenn die Meldung des Spiels versteckt ist oder fehlt; sonst die Meldung
     const hidden = el && (el.classList.contains('hidden') || el.style.display === 'none' || (!el.offsetParent && !el.getClientRects().length && document.body.getClientRects().length));
-    if (table && (!el || hidden)) return table;
+    // Die Tabelle („Noch benötigt“ zieht Fahrzeuge auf Anfahrt schon ab) hat Vorrang, wenn sie da ist
+    if (table && (table.list.length || table.water || !el || hidden)) return table;
+    if (table && !table.list.length && !table.unknown.length) return table;
     if (!el) return null;
     const clean = (x) => x.replace(/\s+/g, ' ').trim();
     const txt = clean(el.textContent);
@@ -808,7 +822,7 @@
     try { vehicles = await lssJson('/api/vehicles'); } catch (e) { return list; }
     const typeOf = new Map((Array.isArray(vehicles) ? vehicles : []).map((v) => [String(v.id), String(v.vehicle_type)]));
     const rep = parseReplace(S.replace);
-    const rest = list.map((r) => Object.assign({}, r, { types: findReplace(rep, r.label) }));
+    const rest = list.map((r) => { const t = findReplace(rep, r.label) || typesForLabel(r.label); return Object.assign({}, r, { types: t && t.length ? t.map(String) : null }); });
     const used = [];
     [...new Set(ids)].forEach((id) => {
       const t = typeOf.get(String(id));
@@ -890,6 +904,29 @@
             title: alt.opts.map((o) => LSS_TYPES[o.type]).join(', ') });
         } else plan.steps.push({ aao, clicks: n, label: 'gemerkt' });
       });
+      // Gemerkt nur für eine andere Variante: mit den Anforderungen genau dieser Variante abgleichen
+      if (lf.variant) {
+        try {
+          const url = helpUrlOf(lf.key);
+          const mine = await loadRequirements(info);
+          const other = url ? await loadRequirements({ key: lf.key, helpUrl: url, name: info.name }) : null;
+          if (other && mine) {
+            const nOf = (list, label) => (list.find((r) => r.label === label) || { n: 0 }).n;
+            const more = mine.req.filter((r) => !(r.chance != null && r.chance < 100 && r.chance < S.chanceMin))
+              .map((r) => Object.assign({}, r, { n: r.n - nOf(other.req, r.label) })).filter((r) => r.n > 0);
+            const less = other.req.map((r) => ({ label: r.label, n: r.n - nOf(mine.req, r.label) })).filter((r) => r.n > 0);
+            const water = Math.max(0, (mine.water || 0) - (other.water || 0));
+            if (more.length || water) {
+              const caps = plan.caps;
+              const before = plan.steps.length;
+              addNeedSteps(plan, more, water, aaos);
+              plan.caps = caps;
+              plan.steps.slice(before).forEach((st) => { st.label = 'diese Variante zusätzlich: ' + st.label; });
+            }
+            if (less.length) plan.note = (plan.note ? plan.note + ' ' : '') + 'Diese Variante braucht weniger als ' + lf.key + ': ' + less.map((r) => r.n + '× ' + r.label).join(', ') + '. Bitte prüfen und ggf. abwählen.';
+          }
+        } catch (e) { /* ohne Anforderungen kein Abgleich */ }
+      }
       return plan;
     }
     if (S.onlyLearned) {
