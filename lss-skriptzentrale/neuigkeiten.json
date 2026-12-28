@@ -1,4 +1,9 @@
 [
+  { "datum": "2026-12-28", "modul": "ausbau-planer", "version": "0.11.0", "text": [
+    "„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.",
+    "Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."] },
+  { "datum": "2026-12-28", "modul": "personal-uebersicht", "version": "0.15.1", "text": [
+    "Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."] },
   { "datum": "2026-12-28", "modul": "ausbau-planer", "version": "0.10.0", "text": [
     "Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).",
     "Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.",

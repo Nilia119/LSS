@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.10.0
+// @version      0.11.0
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.10.0';
+  const VERSION = '0.11.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -601,7 +601,7 @@
       costVeh, costExt, costLevel, cost: costVeh + costExt + costLevel, gaps,
       nSurplus: Object.values(surplus).reduce((s, l) => s + l.length, 0) };
   }
-  function invalidate() { LIMITS = null; PLAN = null; NOSURPLUS = null; ALIAS = null; parseCache.clear(); }
+  function invalidate() { STAFF_CACHE.clear(); LIMITS = null; PLAN = null; NOSURPLUS = null; ALIAS = null; parseCache.clear(); }
 
   /* ------------------------------------------------------------------ *
    * Fahrzeug-Verteiler
@@ -862,6 +862,11 @@
   .lap-chip.bad{border-color:var(--err);color:var(--err) !important;text-decoration:line-through}
   .lap-card{border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:10px 0;background:var(--bg2)}
   .lap-card.off{opacity:.6}
+  #lap-inline{margin:8px 0;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lap-inline fieldset{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px 12px;max-width:1100px}
+  #lap-inline legend{color:var(--fg);font-weight:600;font-size:13px;width:auto;border:0;margin:0;padding:0 4px}
+  #lap-inline td,#lap-inline th,#lap-inline b,#lap-inline div{color:var(--fg)}
+  #lap-inline .muted{color:var(--fg2) !important}#lap-inline .ok{color:var(--ok) !important}#lap-inline .err{color:var(--err) !important}#lap-inline .warn{color:var(--warn) !important}
   .lap-card.min{padding:5px 12px;margin:4px 0}
   .lap-card .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .lap-card .hd input[type=text].name{font-weight:600;min-width:220px;flex:1}
@@ -1073,6 +1078,7 @@
    * ------------------------------------------------------------------ */
   const PU_STORE = 'lssPersonalUebersicht.daten.v1';
   const PERS = {};   // eigene Abrufe in dieser Sitzung: id -> Daten
+  const STAFF_CACHE = new Map();   // Hinweis 👥 je Wache, bis zur nächsten Neuberechnung
   const pu = () => window.__lssPersonalUebersicht || null;
   function persOf(id) {
     if (PERS[id]) return PERS[id];
@@ -1178,12 +1184,12 @@
       return Object.assign(g, { vids, cost: vids.reduce((a, v) => a + vehPrice(v), 0) });
     });
   }
-  function staffBox(p) {
+  function staffBox(p, onUpdate) {
     const b = p.b, d = persOf(b.id);
     const box = h('div', { style: { marginTop: '10px' } }, h('b', null, 'Personal und Kaufeinheiten'));
     const btn = h('button', { class: 'lap-btn sm', style: { marginLeft: '8px' }, onclick: () => {
       btn.disabled = true; btn.textContent = 'lädt …';
-      loadPers(b.id).then(() => render(true)).catch((e) => { btn.textContent = 'Fehler: ' + e.message; });
+      loadPers(b.id).then(() => (onUpdate ? onUpdate() : render(true))).catch((e) => { btn.textContent = 'Fehler: ' + e.message; });
     } }, d ? 'Personal neu laden' : 'Personal laden');
     box.append(btn);
     if (!pu()) { box.append(h('div', { class: 'lap-help muted' }, 'Dafür muss die Personal-Übersicht eingeschaltet sein (sie kennt die Ausbildungen je Fahrzeug).')); return box; }
@@ -1192,7 +1198,8 @@
     if (d.fs == null) { box.append(h('div', { class: 'lap-help warn' }, 'Die gespeicherten Daten kennen „frei/gebunden“ noch nicht. Bitte Personal neu laden.')); return box; }
     const groups = buyGroups(p);
     // Ausbildungen, die für diese Kaufeinheiten zählen
-    const trs = [...new Set(groups.flatMap((g) => g.vids.flatMap((v) => seatsOf(v).seats.map((x) => x.tr).concat((seatsOf(v).trailer || []).map((x) => x[0])))).filter(Boolean))];
+    const trs = [...new Set(groups.flatMap((g) => g.vids.flatMap((v) => seatsOf(v).seats.map((x) => x.tr).concat((seatsOf(v).trailer || []).map((x) => x[0])))).filter(Boolean))]
+      .filter((tr) => ((d.e || {})[tr] || 0) > 0);   // Ausbildungen, die niemand hat, stehen unten bei „fehlen“
     const freeWith = (tr) => Object.entries(d.fs).reduce((a, [k, n]) => a + (k.split('|').includes(tr) ? n : 0), 0);
     box.append(h('div', { class: 'lap-help' }, 'Personal ' + d.n + ', davon frei (keinem Fahrzeug fest zugewiesen) ' + d.f + (d.u ? ', im Unterricht ' + d.u : ''),
       age != null ? h('span', { class: 'muted' }, ' · Stand vor ' + (age < 1 ? 'unter 1' : age) + ' Std.') : null));
@@ -1216,9 +1223,12 @@
     return box;
   }
   function staffChip(p) {
-    const d = persOf(p.b.id);
-    if (!d || d.fs == null || !pu()) return null;
-    const ok = buyGroups(p).filter((g) => !staffCheck(g.vids, d).missing);
+    if (!pu() || !pu().data) return null;
+    const d = PERS[p.b.id] || pu().data()[p.b.id];
+    if (!d || d.fs == null) return null;
+    const ck = p.b.id + ':' + (d.t || 0);
+    if (!STAFF_CACHE.has(ck)) STAFF_CACHE.set(ck, buyGroups(p).filter((g) => !staffCheck(g.vids, d).missing).map((g) => g.name));
+    const ok = STAFF_CACHE.get(ck).map((name) => ({ name }));
     return ok.length ? h('span', { class: 'lap-chip', style: { borderColor: 'var(--ok)', color: 'var(--ok)' }, title: 'Mit dem freien Personal voll besetzt kaufbar' }, '👥 ' + ok.map((g) => g.name).join(', ')) : null;
   }
 
@@ -1794,6 +1804,35 @@
     }
   }
   if (MAIN) addProfileEntry();
+
+  /* ---------- Auf der Wache im Spiel: „Fahrzeug kaufen“ und Wachenseite ---------- */
+  const PAGE = location.pathname.match(/^\/buildings\/(\d+)(\/vehicles\/new)?\/?$/);
+  if (PAGE) {
+    const bid = Number(PAGE[1]);
+    const getJ = (u) => fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status))));
+    const place = (box) => {
+      const old = document.getElementById('lap-inline'); if (old) old.remove();
+      const after = document.getElementById('lng-buy') || document.querySelector('h1');
+      if (after && after.after) after.after(box); else document.body.prepend(box);
+    };
+    const show = async (first) => {
+      let b, vl;
+      try {
+        [b, vl] = await Promise.all([getJ('/api/buildings/' + bid), getJ('/api/buildings/' + bid + '/vehicles')]);
+      } catch (e) { return; }
+      if (!b || !PLAN_TYPES.includes(Number(b.small_building && SMALL_OF[b.building_type] != null ? SMALL_OF[b.building_type] : b.building_type))) return;
+      if (b.small_building && SMALL_OF[b.building_type] != null) b = Object.assign({}, b, { building_type: SMALL_OF[b.building_type] });
+      VBY[b.id] = Array.isArray(vl) ? vl : (vl && vl.result) || [];
+      // Personal einmal frisch holen, wenn nichts da oder älter als 30 Minuten
+      const d = persOf(b.id);
+      if (first && pu() && (!d || d.fs == null || Date.now() - (d.t || 0) > 30 * 60e3)) { try { await loadPers(b.id); } catch (e) { /* Hinweis im Kasten */ } }
+      invalidate();
+      ensureStyle();
+      const box = h('div', { id: 'lap-inline', class: themeClass() }, h('fieldset', null, h('legend', null, 'Ausbau-Planer'), staffBox(planOf(b), () => show(false))));
+      place(box);
+    };
+    setTimeout(() => show(true), 600);
+  }
 
   /*
    * Fahrzeug-Soll einer Wache für andere Module (z. B. Namensgenerator auf der Kaufseite).

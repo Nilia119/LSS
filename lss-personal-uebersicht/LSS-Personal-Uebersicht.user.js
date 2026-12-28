@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Personal-Übersicht
 // @namespace    lss-personal-uebersicht
-// @version      0.15.0
+// @version      0.15.1
 // @description  Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.15.0';
+  const VERSION = '0.15.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -21,7 +21,9 @@
    * beim Öffnen der Seiten von Hand. Es wählt niemanden aus und startet keine Ausbildung.
    */
 
-  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+  // Oberfläche und Hintergrund-Abrufe nur auf der Hauptseite. Die Fahrzeugdaten (VREQ) und das Lesen einer
+  // Personal-Seite stehen auch auf den Wachenseiten bereit (für den Ausbau-Planer).
+  const MAIN = window.top === window && (location.pathname === '/' || location.pathname === '');
 
   const STORE_KEY = 'lssPersonalUebersicht.v1';
   const CACHE_STORE = 'lssPersonalUebersicht.daten.v1';   // abgerufene Zahlen (nicht Teil der Sicherung)
@@ -1253,7 +1255,7 @@
       document.body.append(h('button', { id: 'lpu-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '33px', zIndex: 9999 }, onclick: () => openUI() }, 'Personal-Übersicht'));
     }
   }
-  addProfileEntry();
+  if (MAIN) addProfileEntry();
 
   /* ---------- Bedarf für den Ausbildungs-Filter bereitstellen ---------- */
   // Der Ausbildungs-Filter liest diesen Schlüssel auf der Schulseite und zeigt „benötigt“ je Wache.
@@ -1284,7 +1286,7 @@
   (() => {
     let old = 0;
     try { old = (JSON.parse(localStorage.getItem(NEED_STORE)) || {}).at || 0; } catch (e) { old = 0; }
-    if (Date.now() - old > 6 * 3600e3 && Object.keys(DATA).length) setTimeout(() => loadBuildings().then(exportNeeds).catch(() => {}), 8000);
+    if (MAIN && Date.now() - old > 6 * 3600e3 && Object.keys(DATA).length) setTimeout(() => loadBuildings().then(exportNeeds).catch(() => {}), 8000);
   })();
 
   /* ---------- Automatisch im Hintergrund aktualisieren (nur lesen) ---------- */
@@ -1328,7 +1330,7 @@
     saveSettings();
     render(true);
   }
-  setInterval(() => {
+  if (MAIN) setInterval(() => {
     const n = autoRate();
     if (!n || running || queue.length) return;
     if (Date.now() - autoLast < 3600e3 / n) return;
