@@ -1,0 +1,41 @@
+[
+  { "datum": "2026-12-28", "modul": "skriptzentrale", "version": "1.1.0", "text": [
+    "Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.",
+    "Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."] },
+  { "datum": "2026-12-28", "modul": "namensgenerator", "version": "1.10.0", "text": [
+    "Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.",
+    "Neuer Baustein {wachenname} für Vorlagen."] },
+  { "datum": "2026-12-28", "modul": "wachen-namensgenerator", "version": "1.2.0", "text": [
+    "Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."] },
+  { "datum": "2026-12-27", "modul": "verbandsschul-lehrgaenge", "version": "0.4.1", "text": [
+    "An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."] },
+  { "datum": "2026-12-25", "modul": "verbandsschul-lehrgaenge", "version": "0.4.0", "text": [
+    "Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."] },
+  { "datum": "2026-12-25", "modul": "namensgenerator", "version": "1.9.0", "text": [
+    "RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."] },
+  { "datum": "2026-12-24", "modul": "skriptzentrale", "version": "1.0.0", "text": [
+    "Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.",
+    "Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."] },
+  { "datum": "2026-12-24", "modul": "landkreise", "version": "0.2.0", "text": [
+    "Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."] },
+  { "datum": "2026-12-24", "modul": "heatmap", "version": "0.2.0", "text": [
+    "Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."] },
+  { "datum": "2026-12-24", "modul": "auslastung", "version": "0.2.0", "text": [
+    "Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."] },
+  { "datum": "2026-12-24", "modul": "krankenhaus-uebersicht", "version": "0.1.0", "text": [
+    "Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."] },
+  { "datum": "2026-12-24", "modul": "personal-uebersicht", "version": "0.14.3", "text": [
+    "Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."] },
+  { "datum": "2026-12-24", "modul": "ausbau-planer", "version": "0.9.1", "text": [
+    "Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."] },
+  { "datum": "2026-12-24", "modul": "alarm-assistent", "version": "1.8.2", "text": [
+    "Gemerkte Einsatzarten gehen nicht mehr verloren."] },
+  { "datum": "2026-12-24", "modul": "verbandsschul-lehrgaenge", "version": "0.3.2", "text": [
+    "Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."] },
+  { "datum": "2026-12-24", "modul": "statistik", "version": "0.7.1", "text": [
+    "Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."] },
+  { "datum": "2026-12-23", "modul": "ausbildungs-filter", "version": "0.4.0", "text": [
+    "Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."] },
+  { "datum": "2026-12-17", "modul": "sprechwunsch-assistent", "version": "0.3.1", "text": [
+    "Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."] }
+]

@@ -8,12 +8,14 @@
  * wird unverändert als Modul eingepackt; Name, Version und Beschreibung kommen
  * aus seinem ==UserScript==-Kopf, die Speicher-Schlüssel aus `const …KEY = '…'`
  * und die Menüeinträge aus `id: 'xyz-nav'` / `id: 'xyz-float'`.
+ * Was sich für Nutzer geändert hat, steht in neuigkeiten.json. Fehlt dort die aktuelle
+ * Version eines Moduls, bricht der Bau ab.
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-const MANAGER_VERSION = '1.0.0';
+const MANAGER_VERSION = '1.1.0';
 // Reihenfolge im Menü (und beim Start). Unbekannte Module kommen alphabetisch danach.
 const ORDER = ['lss-namensgenerator', 'lss-wachen-namensgenerator', 'lss-alarm-assistent', 'lss-sprechwunsch-assistent', 'lss-ausbildungs-filter', 'lss-verbandsschul-lehrgaenge', 'lss-personal-uebersicht', 'lss-ausbau-planer', 'lss-krankenhaus-uebersicht', 'lss-statistik', 'lss-heatmap', 'lss-landkreise'];
 
@@ -73,6 +75,25 @@ for (const { dir, file } of found) {
   mods.push({ info, body });
 }
 
+// Neuigkeiten: neueste zuerst, und jede aktuelle Version braucht einen Eintrag
+const news = JSON.parse(fs.readFileSync(path.join(here, 'neuigkeiten.json'), 'utf8'))
+  .map((n, i) => ({ n, i })).sort((a, b) => b.n.datum.localeCompare(a.n.datum) || a.i - b.i).map((x) => x.n);
+const current = [{ id: 'skriptzentrale', version: MANAGER_VERSION }].concat(mods.map((m) => m.info));
+const problems = [];
+const newsIds = new Set();
+for (const n of news) {
+  const id = n.modul + ' ' + n.version;
+  if (!/^\d{4}-\d\d-\d\d$/.test(n.datum) || !Array.isArray(n.text) || !n.text.length) problems.push(id + ': datum (JJJJ-MM-TT) oder text fehlt');
+  if (!current.some((c) => c.id === n.modul)) problems.push(id + ': dieses Modul gibt es nicht');
+  if (newsIds.has(id)) problems.push(id + ': steht doppelt darin');
+  newsIds.add(id);
+}
+for (const c of current) if (!newsIds.has(c.id + ' ' + c.version)) problems.push(c.id + ' ' + c.version + ': Eintrag fehlt');
+if (problems.length) {
+  console.error('Nicht gebaut. Bitte neuigkeiten.json ergänzen (kurz, für Spieler verständlich):\n  ' + problems.join('\n  '));
+  process.exit(1);
+}
+
 const list = '[\n' + mods.map(({ info, body }) =>
   '    /* ===== Modul: ' + info.name + ' ' + info.version + ' (' + info.source + ') ===== */\n' +
   '    Object.assign(' + JSON.stringify(info) + ', { run: function () {\n' + body + '\n    } })').join(',\n') + '\n  ]';
@@ -84,7 +105,8 @@ const version = MANAGER_VERSION + '.' + stamp;
 
 const kern = fs.readFileSync(path.join(here, 'src', 'kern.js'), 'utf8')
   .replace(/^\/\*[\s\S]*?\*\/\s*/, '')          // Kommentar über dem Kern weglassen
-  .split('__MANAGER_VERSION__').join(version);
+  .split('__MANAGER_VERSION__').join(version)
+  .split('__NEWS_LIST__').join(JSON.stringify(news));
 const idx = kern.indexOf('__MODULE_LIST__');
 if (idx < 0) throw new Error('Platzhalter __MODULE_LIST__ fehlt in src/kern.js');
 const code = kern.slice(0, idx) + list + kern.slice(idx + '__MODULE_LIST__'.length);

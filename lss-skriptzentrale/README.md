@@ -14,6 +14,7 @@ Die Einstellungen der Module bleiben erhalten, weil die Module dieselben Speiche
 
 - **Module**: jedes Modul ein-/ausschalten (wirkt nach dem Neuladen), Einstellungen des Moduls öffnen, Modul auf Grundeinstellungen zurücksetzen, Status sehen (läuft, aus, Fehler, läuft doppelt als Einzelskript).
 - **Einrichtung**: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau an den eigenen Wachen. Neue Spieler werden einmal danach gefragt. Ohne Einrichtung starten die Namensgeneratoren mit neutralen Vorgaben (kein fester Ort). Wer Wachen in den Regionen NI-H, NI-DH, NI-HM, NI-HI, NI-HOL oder NI-SHG hat, bekommt weiter die Vorlage „Niedersachsen“ und keine Frage.
+- **Neuigkeiten**: Nach einem Update erscheint einmal eine Meldung, was sich geändert hat. Der Reiter zeigt alle Einträge zum Nachlesen. Neue Spieler bekommen keine Meldung.
 - **Sicherung**: alle Daten aller Module samt Statistik als eine XLSX-Datei speichern und wieder einlesen, auch in einem anderen Browser. Alle 7 Tage (einstellbar, 0 = nie) fragt die Skriptzentrale danach, ein Klick auf „Ja“ lädt die Datei herunter. Eingelesen wird nur das Blatt „Sicherung“, die übrigen Blätter sind zum Ansehen. Dazu gibt es wie bisher die reinen Einstellungen als JSON.
 - **Darstellung**: Farbschema der Skriptzentrale, auf Wunsch für alle Module gleichzeitig.
 
@@ -44,16 +45,17 @@ Weitere Helfer, wenn `window.__lssData` da ist: `buildings()`, `vehicles()`, `bu
 
 ## Ein Skript ändern oder ein neues hinzufügen
 
-Die Einzelskripte bleiben die Quelle. Nach einer Änderung neu bauen:
+Die Einzelskripte bleiben die Quelle. Nach einer Änderung die `@version` erhöhen, in `neuigkeiten.json` einen Eintrag mit Datum, Modul (Ordnername ohne `lss-`), Version und kurzem Text für Spieler ergänzen und neu bauen:
 
 ```
 cd lss-skriptzentrale
 node build.js
 ```
 
-`build.js` sammelt alle `lss-*/*.user.js`, packt sie unverändert als Module ein und liest Name, Version, Beschreibung, Speicher-Schlüssel (`const …KEY = '…'`) und Menüeintrag (`id: 'xyz-nav'`) automatisch aus. Ein neues Skript in einem neuen `lss-…`-Ordner taucht beim nächsten Bauen von selbst als Modul auf. Danach die neue `LSS-Skriptzentrale.user.js` in Tampermonkey einfügen; die Version enthält Datum und Uhrzeit des Baus.
+`build.js` sammelt alle `lss-*/*.user.js`, packt sie unverändert als Module ein und liest Name, Version, Beschreibung, Speicher-Schlüssel (`const …KEY = '…'`) und Menüeintrag (`id: 'xyz-nav'`) automatisch aus. Ein neues Skript in einem neuen `lss-…`-Ordner taucht beim nächsten Bauen von selbst als Modul auf. Fehlt zu einer aktuellen Version der Eintrag in `neuigkeiten.json`, bricht der Bau ab und nennt sie. Bei Änderungen an `src/kern.js`, die Spieler bemerken, `MANAGER_VERSION` in `build.js` erhöhen (Modul `skriptzentrale`). Danach die neue `LSS-Skriptzentrale.user.js` in Tampermonkey einfügen; die Version enthält Datum und Uhrzeit des Baus.
 
 Dateien:
 - `LSS-Skriptzentrale.user.js` – das fertige Skript für Tampermonkey (gebaut, nicht von Hand ändern)
 - `src/kern.js` – die Skriptzentrale selbst (Menü, Ein/Aus, Sicherung)
-- `build.js` – setzt beides zusammen
+- `neuigkeiten.json` – Texte für „Was ist neu“
+- `build.js` – setzt alles zusammen
