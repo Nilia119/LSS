@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statistik
 // @namespace    lss-statistik
-// @version      0.7.1
+// @version      0.8.0
 // @description  Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.7.1';
+  const VERSION = '0.8.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -37,13 +37,16 @@
     measure: 'plus',    // Diagramm in der Übersicht
     topN: 10,           // Fahrzeuge je Typ in der aufgeklappten Liste
     group: 'auto',      // Tag / Woche / Monat
+    best: '3',          // Bestenliste: letzte X Monate oder 'all'
   };
+  const BEST_PERIODS = [['1', 'Letzter Monat bis heute'], ['3', 'Letzte 3 Monate'], ['6', 'Letzte 6 Monate'], ['12', 'Letzte 12 Monate'], ['all', 'Alles']];
   function loadSettings() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
     s = Object.assign({}, DEFAULTS, s && typeof s === 'object' ? s : {});
     s.everyMin = clampMin(s.everyMin);
     s.topN = [5, 10, 25, 50].includes(+s.topN) ? +s.topN : DEFAULTS.topN;
+    s.best = BEST_PERIODS.some((x) => x[0] === s.best) ? s.best : DEFAULTS.best;
     return s;
   }
   function clampMin(v) { return Math.min(240, Math.max(5, Math.round(+v) || DEFAULTS.everyMin)); }
@@ -499,6 +502,12 @@
   /* ---------- Auswertung ---------- */
   function period() {
     const t = todayKey(), y = +t.slice(0, 4), m = +t.slice(5, 7);
+    if (tab === 'best') {
+      if (S.best === 'all') return [null, t];
+      const last = new Date(Date.UTC(y, m - +S.best, 0)).toISOString().slice(0, 10);   // letzter Tag des Monats vor X Monaten
+      const same = last.slice(0, 8) + t.slice(8);
+      return [addDays(same < last ? same : last, 1), t];
+    }
     const p = S.period;
     const dow = (new Date(t + 'T12:00:00Z').getUTCDay() + 6) % 7;   // 0 = Montag
     if (p === 'today') return [t, t];
@@ -668,6 +677,16 @@
   .lst-chart .hit:hover,.lst-chart .hit.on{fill:var(--fg);fill-opacity:.07}
   .lst-tip{position:absolute;pointer-events:none;background:var(--bg3);border:1px solid var(--line);border-radius:5px;padding:5px 9px;white-space:nowrap;font-size:12px;z-index:3;box-shadow:0 4px 14px rgba(0,0,0,.35)}
   .lst-scroll{overflow-x:auto}
+  .lst-best{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+  .lst-best section{background:var(--bg2);border-radius:6px;padding:12px 14px}
+  #lst-box .lst-best h4{margin:0 0 4px}
+  .lst-best b.rank{font-size:22px;font-weight:600;line-height:1.3}
+  .lst-best p{margin:0 0 2px}
+  .lst-best ol{list-style:none;margin:10px 0 0;padding:0}
+  .lst-best li{display:grid;grid-template-columns:26px 104px 1fr auto;gap:8px;align-items:center;padding:3px 6px;border-radius:4px;font-variant-numeric:tabular-nums}
+  .lst-best li.now{background:var(--bg3);font-weight:600}
+  .lst-best li.gap{margin-top:6px}
+  .lst-best li i{display:block;height:10px;min-width:2px;border-radius:0 4px 4px 0;background:var(--c1)}
   .lst-tbl{border-collapse:separate;border-spacing:0;font-size:13px;width:100%}
   .lst-tbl th,.lst-tbl td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
   .lst-tbl th{background:var(--bg2);font-weight:600}
@@ -825,7 +844,7 @@
     document.removeEventListener('keydown', onEsc, true);
   }
   function onEsc(e) { if (e.key === 'Escape' && !TAB) { e.stopPropagation(); closeUI(); } }
-  const TABS = [['over', 'Übersicht'], ['missions', 'Einsätze'], ['patients', 'Patienten'], ['credits', 'Credits'], ['vehicles', 'Fahrzeuge'], ['data', 'Daten & Einstellungen']];
+  const TABS = [['over', 'Übersicht'], ['missions', 'Einsätze'], ['patients', 'Patienten'], ['credits', 'Credits'], ['vehicles', 'Fahrzeuge'], ['best', 'Bestenliste'], ['data', 'Daten & Einstellungen']];
 
   function openUI() {
     closeUI();
@@ -875,7 +894,7 @@
       body.append(h('p', null, busy ? 'Die ersten Daten werden gerade geladen …' : 'Noch keine Daten. Mit „Jetzt aktualisieren“ holst du die letzten 7 Tage sofort.'));
       return;
     }
-    ({ over: renderOver, missions: renderMissions, patients: renderPatients, credits: renderCredits, vehicles: renderVehicles, data: renderData })[tab](body, v);
+    ({ over: renderOver, missions: renderMissions, patients: renderPatients, credits: renderCredits, vehicles: renderVehicles, best: renderBest, data: renderData })[tab](body, v);
     if (keep) body.scrollTop = top;
     if (keep && searchOn) { const i = body.querySelector('input[type=search]'); if (i) i.focus(); }
   }
@@ -884,18 +903,19 @@
     const bar = document.getElementById('lst-bar');
     bar.innerHTML = '';
     bar.style.display = tab === 'data' ? 'none' : '';
-    bar.append(select(PERIODS, S.period, (p) => {
+    if (tab === 'best') bar.append(select(BEST_PERIODS, S.best, (p) => setS('best', p), 'Zeitraum'));
+    else bar.append(select(PERIODS, S.period, (p) => {
       if (p === 'custom') { S.from = view.a; S.to = view.b; }
       setS('period', p);
     }, 'Zeitraum'));
-    if (S.period === 'custom') {
+    if (tab !== 'best' && S.period === 'custom') {
       const d = (k, l) => h('input', { type: 'date', value: S[k], max: todayKey(), 'aria-label': l, onchange: (e) => { if (isDay(e.target.value)) setS(k, e.target.value); } });
       bar.append(d('from', 'Von'), 'bis', d('to', 'Bis'));
     }
     bar.append(h('span', { class: 'muted' }, view.a === view.b ? fmtDay(view.a) : fmtDay(view.a) + ' bis ' + fmtDay(view.b)));
     const notes = [];
     if (view.first.days && view.first.days > view.a) notes.push('Aufzeichnung ab ' + fmtDay(view.first.days));
-    if (view.missing.length) notes.push(view.missing.length + (view.missing.length === 1 ? ' Tag' : ' Tage') + ' fehlen oder sind unvollständig');
+    if (view.missing.length) notes.push(view.missing.length + (view.missing.length === 1 ? ' Tag fehlt oder ist unvollständig' : ' Tage fehlen oder sind unvollständig'));
     if (notes.length && tab !== 'vehicles') bar.append(h('span', { class: 'lst-sp' }), h('span', { class: 'warn', title: view.missing.map(fmtDay).join(', ') }, notes.join(', ')));
   }
 
@@ -1269,6 +1289,60 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
           h('button', { class: 'lst-btn', onclick: () => file.click() }, 'Sicherung einlesen'), file,
           h('button', { class: 'lst-btn', onclick: run(async () => download('lss-statistik-' + stamp + '.csv', await exportCsv(), 'text/csv;charset=utf-8')) }, 'Credits als CSV (Excel)'),
           del, msg)));
+  }
+
+  /* ---------- Bestenliste: die besten Tage und der Platz von heute ---------- */
+  const catCount = (cats, i) => (r) => r.rows.reduce((a, row) => a + (cats.includes(catOf(row[0])) ? row[i] : 0), 0);
+  const BEST = [
+    ['Patienten', (r) => sumDay(r).patients, (n) => (n === 1 ? 'Patient' : 'Patienten')],
+    ['Einsätze gesamt', (r) => sumDay(r).missions, (n) => (n === 1 ? 'Einsatz' : 'Einsätze')],
+    ['Eigene Einsätze', catCount(['mission'], 2), (n) => (n === 1 ? 'Einsatz' : 'Einsätze')],
+    ['Verbandseinsätze', catCount(['alliance'], 2), (n) => (n === 1 ? 'Einsatz' : 'Einsätze')],
+    ['Einnahmen', (r) => sumDay(r).plus, () => 'Credits'],
+    ['Credits aus Einsätzen', (r) => sumDay(r).missionCr, () => 'Credits'],
+    ['Credits von Patienten', (r) => sumDay(r).patientCr, () => 'Credits'],
+  ];
+  const TOP = 10;
+  // Gleiche Werte teilen sich einen Platz: 1, 2, 2, 4
+  const rankOf = (list, x) => 1 + list.filter((e) => e.v > x).length;
+  function bestCard(name, days, unit, today, span, note) {
+    const list = days.filter((x) => x.v > 0).sort((a, b) => b.v - a.v || (a.d < b.d ? 1 : -1));
+    const now = list.find((x) => x.d === today), val = (n) => num(n) + ' ' + unit(n);
+    const head = [];
+    if (!now) head.push(h('p', { class: 'muted' }, 'Heute noch nichts gezählt.'));
+    else {
+      const rank = rankOf(list, now.v);
+      head.push(h('b', { class: 'rank' }, 'Platz ' + rank), h('p', null, 'Heute bisher ' + val(now.v) + ', ' + span));
+      if (rank > 1) {
+        // nächster Platz, außerhalb der Top 10 der letzte Platz darin
+        const goal = rank > TOP ? list[TOP - 1].v : Math.min(...list.filter((x) => x.v > now.v).map((x) => x.v));
+        head.push(h('p', { class: 'muted' }, 'Noch ' + val(goal - now.v) + (rank > TOP ? ' bis in die Top ' + TOP : ' bis Platz ' + rankOf(list, goal))));
+      } else head.push(h('p', { class: 'muted' }, list.length > 1 ? 'Heute ist schon der beste Tag.' : 'Noch kein anderer Tag zum Vergleichen.'));
+    }
+    const top = list.slice(0, TOP);
+    if (now && !top.includes(now)) top.push(now);
+    const li = (x, i) => h('li', { class: (x === now ? 'now' : '') + (i >= TOP ? ' gap' : ''), title: x.part ? 'Dieser Tag ist nicht vollständig erfasst.' : null },
+      h('span', null, rankOf(list, x.v) + '.'), h('span', null, x === now ? 'Heute' : fmtBest(x.d) + (x.part ? ' *' : '')),
+      h('i', { style: { width: (100 * x.v / list[0].v) + '%' } }), h('span', null, num(x.v)));
+    return h('section', null, h('h4', null, name), head, top.length ? h('ol', null, top.map(li)) : null,
+      top.some((x) => x.part) && h('p', { class: 'muted' }, '* nicht vollständig erfasst'), note && h('p', { class: 'muted' }, note));
+  }
+  const fmtBest = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC' });
+  function renderBest(body, v) {
+    // Reichen die Daten nicht so weit zurück wie gewählt, steht der tatsächliche Beginn da
+    const span = (first) => {
+      if (S.best !== 'all' && first && first <= v.a) return S.best === '1' ? 'verglichen mit dem letzten Monat' : 'verglichen mit den letzten ' + S.best + ' Monaten';
+      return 'verglichen mit allen Tagen seit ' + fmtDay(first && first > v.a ? first : v.a);
+    };
+    body.append(h('p', { class: 'muted' }, 'Der heutige Tag läuft noch, sein Platz kann also noch steigen.'
+      + (S.best !== 'all' && v.first.days > v.a ? ' Deine Aufzeichnung beginnt am ' + fmtDay(v.first.days) + '. Verglichen werden deshalb erst ' + (dayDiff(v.first.days, v.b) + 1) + ' Tage.' : '')));
+    const cards = BEST.map(([name, of, unit]) => bestCard(name, v.days.map((r) => ({ d: r.d, v: of(r), part: !r.final && r.d < v.today })), unit, v.today, span(v.first.days)));
+    const since = v.meta.alarmSince;
+    if (since) {
+      const al = v.veh.filter((r) => r.d >= since).map((r) => ({ d: r.d, v: Object.values(r.al || {}).reduce((a, n) => a + n, 0) }));
+      cards.push(bestCard('Alarmierungen', al, (n) => (n === 1 ? 'Alarmierung' : 'Alarmierungen'), v.today, span(since), 'Gezählt nur bei geöffnetem Spiel.'));
+    }
+    body.append(h('div', { class: 'lst-best' }, cards));
   }
 
   /* ---------- Eintrag im Profil-Menü ---------- */
