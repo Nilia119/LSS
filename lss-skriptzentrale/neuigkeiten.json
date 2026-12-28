@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-28", "modul": "alarm-assistent", "version": "1.12.1", "text": [
+    "Verständlichere Anzeige: statt „schnellstes statt LF“ steht jetzt „5× LF oder gleichwertig ← gemerkt, schnellstes aus 27 Typen“, bei Regeln z. B. „RW/HLF 20/HLF 10/GKW (schnellste)“."] },
   { "datum": "2026-12-28", "modul": "statistik", "version": "0.8.0", "text": [
     "Neuer Reiter „Bestenliste“: zeigt für Patienten, Einsätze, Credits und Alarmierungen, auf welchem Platz der heutige Tag liegt, wie viel bis zum nächsten Platz fehlt und welche 10 Tage die besten waren. Der Zeitraum ist wählbar, voreingestellt sind 3 Monate."] },
   { "datum": "2026-12-28", "modul": "alarm-assistent", "version": "1.12.0", "text": [

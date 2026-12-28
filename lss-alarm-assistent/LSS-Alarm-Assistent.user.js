@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.12.0
+// @version      1.12.1
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.12.0';
+  const VERSION = '1.12.1';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -907,8 +907,8 @@
         if (alt) {
           const cnt = n * Math.max(1, aao.per || 1);
           plan.steps.push({ kind: 'fastest', n: cnt, opts: alt.opts, clicks: cnt,
-            aao: { id: 'fast:learned:' + aao.id, caption: 'schnellstes statt ' + aao.caption },
-            label: 'gemerkt: ' + cnt + '× ' + aao.caption + ', schnellstes von ' + alt.opts.length + ' gleichwertigen Typen', how: 'gemerkt',
+            aao: { id: 'fast:learned:' + aao.id, caption: aao.caption + ' oder gleichwertig', base: aao.caption },
+            label: 'gemerkt, schnellstes aus ' + alt.opts.length + ' Typen', how: 'gemerkt',
             title: alt.opts.map((o) => LSS_TYPES[o.type]).join(', ') });
         } else plan.steps.push({ aao, clicks: n, label: 'gemerkt' });
       });
@@ -1037,7 +1037,7 @@
         if (haveR >= r.n) { plan.skipped.push(r.n + '× ' + r.label + ' (kommt schon mit einer anderen AAO mit)'); return; }
         r = Object.assign({}, r, { n: r.n - haveR });
         const opts = rule.map((o) => Object.assign({}, o, { aao: o.aaoName ? aaos.find((a) => nameKey(a.caption) === nameKey(o.aaoName)) || null : null }));
-        plan.steps.push({ kind: 'fastest', n: r.n, opts, clicks: r.n, aao: { id: 'fast:' + r.label, caption: 'schnellstes ' + opts.map((o) => LSS_TYPES[o.type]).join('/') }, label: r.n + '× ' + r.label, how: 'Regel' });
+        plan.steps.push({ kind: 'fastest', n: r.n, opts, clicks: r.n, aao: { id: 'fast:' + r.label, caption: opts.map((o) => LSS_TYPES[o.type]).join('/') + ' (schnellste)' }, label: r.n + '× ' + r.label, how: 'Regel' });
         return;
       }
       const m = pre;
@@ -1058,8 +1058,8 @@
         if (st.length > 1) {
           const nn = r.n - have;
           plan.steps.push({ kind: 'fastest', n: nn, clicks: nn, opts: st.map((type) => ({ type, aaoName: '', aao: null })),
-            aao: { id: 'fast:sub:' + r.label, caption: 'schnellstes statt ' + m.aao.caption },
-            label: nn + '× ' + r.label + (have ? ' (' + have + ' kommen schon mit)' : '') + ', schnellstes von ' + st.length + ' gleichwertigen Typen',
+            aao: { id: 'fast:sub:' + r.label, caption: m.aao.caption + ' oder gleichwertig', base: m.aao.caption },
+            label: nn + '× ' + r.label + (have ? ' (' + have + ' kommen schon mit)' : '') + ', schnellstes aus ' + st.length + ' Typen',
             title: st.map((t) => LSS_TYPES[t]).join(', '), how: 'Ersatzliste',
             // beim Klicken mitzählen, was schon angehakt ist (z. B. HLF Schiene aus „Schiene“ zählt als LF)
             subst: { n: r.n, types: (findReplace(parseReplace(S.replace), r.label) || st).map(String) } });
@@ -1425,7 +1425,7 @@
         reloaded = true;
       }
       const short = want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
-      const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => (s.how === 'gemerkt' ? s.aao.caption.replace(/^schnellstes /, '') : s.label.replace(/^\d+× /, '')) + ': ' + s.picked.join(', '));
+      const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => (s.aao.base || s.label.replace(/^\d+× /, '').replace(/,\s*schnellstes aus \d+ Typen$/, '')) + ': ' + s.picked.join(', '));
       if (gameMsgs.length) plan.gameMsgs = gameMsgs;
       const swapTxt = plan.steps.filter((s) => s.swapped).map((s) => Object.entries(s.swapped).map(([k, v]) => v + '× ' + k + ' statt ' + s.aao.caption + ' (schneller)').join(', '));
       const trimTxt = (swapTxt.length ? swapTxt.join('; ') + '. ' : '') + (plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '');
