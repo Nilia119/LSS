@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.8.2
+// @version      1.9.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.8.2';
+  const VERSION = '1.9.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -148,6 +148,7 @@
     onlyIfEmpty: true,       // nur wenn noch kein Fahrzeug angehakt ist
     useMissing: true,        // bei laufenden Einsätzen „Fehlende Fahrzeuge“ auswerten
     subtractDriving: true,   // eigene Fahrzeuge auf Anfahrt von den fehlenden abziehen
+    learnedFastest: true,    // gemerkte Einzel-AAO: schnellstes gleichwertiges Fahrzeug nehmen (auch anderer Organisationen)
     hotkey: 'Enter',         // Taste für „Vorauswählen“ im Einsatzfenster ('' = aus)
     suppressAlert: true,     // Spiel-Popups „Es fehlen: …“ im Einsatzfenster unterdrücken (stehen im Feld)
     chanceMin: 101,          // Wahrscheinliche Anforderungen ab X % mitnehmen (101 = nie)
@@ -564,6 +565,27 @@
     return { id, key, helpUrl: url.pathname + url.search, name };
   }
 
+  // Gemerkte Einzel-AAO (z. B. „GW-S“) -> alle Fahrzeugtypen, die das Spiel für dieselbe Anforderung gelten lässt
+  // (Liste „Ersatzfahrzeuge“, nach jxn_30 im LSS-Forum), z. B. für Schlauchwagen auch Anh SwPu des THW.
+  // Gibt es für die Anforderung eine Regel „schnellstes Fahrzeug“ (Rüstwagen -> GKW über G+Tz+N+OV), gilt die.
+  // Abrollbehälter bleiben außen vor (brauchen einen WLF); feste Typ-AAO (FuStW, DGL …) bleiben unverändert.
+  const PREMIUM_TYPES = new Set(['ELW 2', 'ELW 2 Drohne', 'TM 50', 'NEA200 (THW)', 'NEA200 (FW)', 'TLF 3000 W', 'TLF 5000 W', 'GTLF 10000 W',
+    'HLF Schiene', 'RW-Schiene', 'GW-Waldbrand', 'Anh Waldbrand', 'Polizeihubschrauber mit verbauter Winde', 'RTH Winde', 'GW-Höhenrettung (Bergrettung)', 'Mobilkran', 'FwK', 'GTLF', 'PTLF 4000', 'SLF', 'ULF mit Löscharm', 'Turbolöscher', 'FLF']);
+  function equivalentOpts(aao, fast, aaos) {
+    if (!aao || !aao.single || /^(t|c):/.test(aao.single)) return null;
+    const label = Object.keys(CLASS_MAP).find((l) => (CLASS_MAP[l] || []).includes(aao.single));
+    if (!label) return null;
+    const rule = findRule(fast, label);
+    if (rule && rule.length) {
+      const opts = rule.filter((o) => o.type != null).map((o) => Object.assign({}, o, { aao: o.aaoName ? aaos.find((a) => nameKey(a.caption) === nameKey(o.aaoName)) || null : null }));
+      return opts.length > 1 ? { label, opts } : null;
+    }
+    let types = (findReplace(parseReplace(S.replace), label) || []).map(String).filter((t) => !/^AB-/.test(LSS_TYPES[t] || ''));
+    // Höherwertige Sonderfahrzeuge (ELW 2 für ELW 1, TM 50 für DLK, Bahn-HLF für LF …) nicht als Ersatz verschwenden
+    const plain = types.filter((t) => !PREMIUM_TYPES.has(LSS_TYPES[t]));
+    if (plain.length) types = plain;
+    return types.length > 1 ? { label, opts: types.map((type) => ({ type, aaoName: '', aao: null })) } : null;
+  }
   // Gemerkte Zuordnung: genau diese Variante, sonst die Grund-Einsatzart, sonst eine andere Variante derselben Art
   function findLearned(info) {
     const L = S.learned || {};
@@ -789,10 +811,19 @@
     const learned = lf && lf.entry;
     if (learned && learned.picks && Object.keys(learned.picks).length) {
       plan.source = 'gemerkte Zuordnung' + (lf.variant ? ' (gemerkt für Variante ' + lf.key + ', bitte prüfen)' : '');
+      const fast = parseFastest(S.fastest, aaos);
+      plan.caps = {};
       Object.entries(learned.picks).forEach(([id, n]) => {
         const aao = byId(id);
-        if (S.noRd && aaoHasRd(aao)) plan.skipped.push(aao.caption + ' (enthält Rettungsdienst)');
-        else plan.steps.push({ aao, clicks: n, label: 'gemerkt' });
+        if (S.noRd && aaoHasRd(aao)) { plan.skipped.push(aao.caption + ' (enthält Rettungsdienst)'); return; }
+        const alt = S.learnedFastest !== false ? equivalentOpts(aao, fast, aaos) : null;
+        if (alt) {
+          const cnt = n * Math.max(1, aao.per || 1);
+          plan.steps.push({ kind: 'fastest', n: cnt, opts: alt.opts, clicks: cnt,
+            aao: { id: 'fast:learned:' + aao.id, caption: 'schnellstes statt ' + aao.caption },
+            label: 'gemerkt: ' + cnt + '× ' + aao.caption + ', schnellstes von ' + alt.opts.length + ' gleichwertigen Typen', how: 'gemerkt',
+            title: alt.opts.map((o) => LSS_TYPES[o.type]).join(', ') });
+        } else plan.steps.push({ aao, clicks: n, label: 'gemerkt' });
       });
       return plan;
     }
@@ -1209,7 +1240,7 @@
         reloaded = true;
       }
       const short = want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
-      const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => s.label.replace(/^\d+× /, '') + ': ' + s.picked.join(', '));
+      const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => (s.how === 'gemerkt' ? s.aao.caption.replace(/^schnellstes /, '') : s.label.replace(/^\d+× /, '')) + ': ' + s.picked.join(', '));
       if (gameMsgs.length) plan.gameMsgs = gameMsgs;
       const trimTxt = plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '';
       panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + (plan.capped ? plan.capped.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
@@ -1357,7 +1388,7 @@
     const showPlan = (pl) => {
       listEl.innerHTML = '';
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (pl.source || '–')));
-      if (pl.steps.length) listEl.append(h('ul', null, pl.steps.map((s) => h('li', null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
+      if (pl.steps.length) listEl.append(h('ul', null, pl.steps.map((s) => h('li', s.title ? { title: 'Gleichwertig: ' + s.title } : null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
       if (pl.unmapped.length) listEl.append(h('div', { class: 'warn' }, 'Ohne AAO-Zuordnung: ' + pl.unmapped.join(', ') + ' (⚙ → Zuordnung)'));
       if (pl.replaced && pl.replaced.length) listEl.append(h('div', { class: 'muted' }, 'Ersatzfahrzeuge angerechnet: ' + pl.replaced.join('; ')));
       if (pl.skipped.length) listEl.append(h('div', { class: 'muted' }, 'Nicht vorgewählt: ' + pl.skipped.join(', ')));
@@ -1382,7 +1413,7 @@
       const learned = findLearned(info);
       forgetBtn.style.display = learned ? '' : 'none';
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
-      if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
+      if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', s.title ? { title: 'Gleichwertig: ' + s.title } : null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
       if (plan.unmapped.length) listEl.append(h('div', { class: 'warn' }, 'Ohne AAO-Zuordnung: ' + plan.unmapped.join(', ') + ' (⚙ → Zuordnung)'));
       if (plan.replaced && plan.replaced.length) listEl.append(h('div', { class: 'muted' }, 'Ersatzfahrzeuge angerechnet: ' + plan.replaced.join('; ')));
       if (plan.skipped.length) listEl.append(h('div', { class: 'muted' }, 'Nicht vorgewählt: ' + plan.skipped.join(', ')));
@@ -1532,6 +1563,7 @@
         h('input', { type: 'text', readOnly: true, value: keyLabel(t.hotkey), style: { width: '110px' }, title: 'Hier klicken und die gewünschte Taste drücken',
           onkeydown: (e) => { e.preventDefault(); e.stopPropagation(); if (['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key)) return; t.hotkey = e.key === 'Escape' ? '' : e.key; e.target.value = keyLabel(t.hotkey); } }),
         h('span', { class: 'muted' }, ' Feld anklicken und Taste drücken, Esc = aus. Wirkt nicht in Textfeldern.'))),
+      field('Gemerkte Einsatzarten', chk('learnedFastest', 'statt einer gemerkten Einzel-AAO das schnellste gleichwertige Fahrzeug nehmen, auch von anderen Organisationen (z. B. THW-Anh SwPu statt GW-S)')),
       field('Popup „Es fehlen …“', chk('suppressAlert', 'nicht als Browser-Meldung zeigen, sondern im Feld des Assistenten')),
       field('', chk('subtractDriving', 'eigene Fahrzeuge auf Anfahrt davon abziehen (das Spiel zählt bei „fehlt“ nur Fahrzeuge vor Ort)')),
       field('Vorschläge', chk('onlyLearned', 'nur gemerkte Einsatzarten vorwählen (keine eigenen Vorschläge aus Einsatz-AAO oder Anforderungen)')),
@@ -1585,7 +1617,7 @@
           localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
         } }, 'Alles zurücksetzen'))));
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
-      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'];
+      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'learnedFastest', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'];
       saveSettings((f) => { keys.forEach((k) => { f[k] = t[k]; }); });
       const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
       setFoot(h('span', null, 'Gespeichert.'));

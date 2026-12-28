@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-28", "modul": "alarm-assistent", "version": "1.9.0", "text": [
+    "Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.",
+    "Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."] },
   { "datum": "2026-12-28", "modul": "ausbau-planer", "version": "0.11.0", "text": [
     "„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.",
     "Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."] },
