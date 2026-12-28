@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.1.0.202612280735
+// @version      1.1.0.202612280756
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-28T07:35:18.261Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-28T07:56:04.811Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.1.0.202612280735';
+  const VERSION = '1.1.0.202612280756';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -5482,11 +5482,11 @@ DLK 23/12 = DLK
   if (mB || mS) LOG('v' + VERSION + ' aktiv');
 })();
     } }),
-    /* ===== Modul: Personal-Übersicht 0.14.3 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
-    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.14.3","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
+    /* ===== Modul: Personal-Übersicht 0.15.0 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
+    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.15.0","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.14.3';
+  const VERSION = '0.15.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -5696,20 +5696,27 @@ DLK 23/12 = DLK
     let eCol = heads.findIndex((th) => /Ausbildung/i.test(th.textContent));
     let sCol = heads.findIndex((th) => /Status/i.test(th.textContent));
     if (eCol < 0) eCol = 1;
+    // Spalte „Gebunden an“ (Fahrzeug, dem die Person fest zugewiesen ist); sonst die Spalte nach den Ausbildungen
+    let bCol = heads.findIndex((th) => /Gebunden|Fahrzeug|zugewiesen/i.test(th.textContent));
+    if (bCol < 0 || bCol === eCol) bCol = eCol + 1;
     const rows = Array.from(table.querySelectorAll('tbody tr')).filter((tr) => tr.children.length > eCol);
     const e = {};
-    let u = 0;
+    let u = 0, f = 0;
+    const fs = {};   // freie Personen nach Ausbildungs-Kombination: { 'A|B': Anzahl, '': ohne Ausbildung }
     for (const tr of rows) {
       // Ausbildungen können mit Komma, Zeilenumbruch oder als eigene Elemente (Labels) im Feld stehen
       const cell = tr.children[eCol].cloneNode(true);
       cell.querySelectorAll('br').forEach((br) => br.replaceWith(','));
       cell.querySelectorAll('span,a,div,li,p,small,label').forEach((el) => el.append(','));
       const parts = (cell.textContent || '').split(/[,;\n]/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-      for (const p of new Set(parts.map(canon))) e[p] = (e[p] || 0) + 1;
+      const set = [...new Set(parts.map(canon))];
+      for (const p of set) e[p] = (e[p] || 0) + 1;
+      const bound = tr.children[bCol] && (tr.children[bCol].textContent || '').trim().length > 0;
+      if (!bound) { f++; const k = set.sort().join('|'); fs[k] = (fs[k] || 0) + 1; }
       const st = sCol >= 0 && tr.children[sCol] ? tr.children[sCol].textContent : tr.textContent;
       if (/Unterricht|in Ausbildung/i.test(st || '')) u++;
     }
-    return { n: rows.length, u, e };
+    return { n: rows.length, u, e, f, fs };
   }
 
   const queue = [];
@@ -6814,14 +6821,14 @@ DLK 23/12 = DLK
   }, 1000);
 
   // Für Tests ohne Spiel
-  window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
+  window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE, VREQ, canon, data: () => DATA };
 })();
     } }),
-    /* ===== Modul: Ausbau-Planer 0.9.1 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
-    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.9.1","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
+    /* ===== Modul: Ausbau-Planer 0.10.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.10.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.9.1';
+  const VERSION = '0.10.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -6903,6 +6910,8 @@ DLK 23/12 = DLK
   const VEH = {"0":["LF 20",5000,[0,18]],"1":["LF 10",5000,[0,18]],"2":["DLK 23",10000,[0,18]],"3":["ELW 1",10000,[0,18]],"4":["RW",12180,[0,18]],"5":["GW-A",11680,[0,18]],"6":["LF 8/6",5000,[0,18]],"7":["LF 20/16",5000,[0,18]],"8":["LF 10/6",5000,[0,18]],"9":["LF 16-TS",5000,[0,18]],"10":["GW-Öl",12000,[0,18]],"11":["GW-L2-Wasser",17300,[0,18]],"12":["GW-Messtechnik",18300,[0,18]],"13":["SW 1000",17300,[0,18]],"14":["SW 2000",17300,[0,18]],"15":["SW 2000-Tr",17300,[0,18]],"16":["SW-Kats",17300,[0,18]],"17":["TLF 2000",5000,[0,18]],"18":["TLF 3000",5000,[0,18]],"19":["TLF 8/8",5000,[0,18]],"20":["TLF 8/18",5000,[0,18]],"21":["TLF 16/24-Tr",5000,[0,18]],"22":["TLF 16/25",5000,[0,18]],"23":["TLF 16/45",5000,[0,18]],"24":["TLF 20/40",5000,[0,18]],"25":["TLF 20/40-SL",5000,[0,18]],"26":["TLF 16",5000,[0,18]],"27":["GW-Gefahrgut",19200,[0,18]],"28":["RTW",5000,[0,18,2,12,20,25]],"29":["NEF",20000,[0,18,2,20,25]],"30":["HLF 20",20000,[0,18]],"31":["RTH",300000,[5]],"32":["FuStW",5000,[6,19]],"33":["GW-Höhenrettung",19500,[0,18]],"34":["ELW 2",25500,[0,18]],"35":["leBefKw",10000,[11]],"36":["MTW",2500,[0,18]],"37":["TSF-W",5000,[0,18]],"38":["KTW",5000,[0,2,18,20,25]],"39":["GKW",13000,[9]],"40":["MTW-TZ",2500,[9]],"41":["MzGW (FGr N)",15000,[9]],"42":["LKW K 9",15000,[9]],"43":["BRmG R",15000,[9]],"44":["Anh DLE",10000,[9]],"45":["MLW 5",2500,[9]],"46":["WLF",5000,[0,18]],"47":["AB-Rüst",6000,[0,18]],"48":["AB-Atemschutz",6000,[0,18]],"49":["AB-Öl",6000,[0,18]],"50":["GruKw",10000,[11]],"51":["FüKW (Polizei)",17500,[11,17]],"52":["GefKw",13000,[6,11]],"53":["Dekon-P",23100,[0,18]],"54":["AB-Dekon-P",6000,[0,18]],"55":["KdoW-LNA",20000,[2,20]],"56":["KdoW-OrgL",20000,[2,20]],"57":["FwK",30000,[0,18]],"58":["KTW Typ B",5000,[12]],"59":["ELW 1 (SEG)",5000,[12]],"60":["GW-San",10000,[12]],"61":["Polizeihubschrauber",300000,[13]],"62":["AB-Schlauch",6000,[0,18]],"63":["GW-Taucher",10000,[0,12,15,18]],"64":["GW-Wasserrettung",10000,[0,12,15,18]],"65":["LKW 7 Lkr 19 tm",15000,[9]],"66":["Anh MzB",6000,[9]],"67":["Anh SchlB",6000,[9]],"68":["Anh MzAB",6000,[9]],"69":["Tauchkraftwagen",10000,[9]],"70":["MZB",6000,[0,12,15,18]],"71":["AB-MZB",6000,[0,18]],"72":["WaWe 10",32000,[11]],"73":["GRTW",25000,[0,2,18,20,25]],"74":["NAW",25000,[0,2,18,20,25]],"75":["FLF",80000,[0,18]],"76":["Rettungstreppe",20000,[0,18]],"77":["AB-Gefahrgut",6000,[0,18]],"78":["AB-Einsatzleitung",6000,[0,18]],"79":["SEK - ZF",10000,[11,17]],"80":["SEK - MTF",10000,[11,17]],"81":["MEK - ZF",10000,[11,17]],"82":["MEK - MTF",10000,[11,17]],"83":["GW-Werkfeuerwehr",15000,[0,18]],"84":["ULF mit Löscharm",20000,[0,18]],"85":["TM 50",20000,[0,18]],"86":["Turbolöscher",12500,[0,18]],"87":["TLF 4000",5000,[0,18]],"88":["KLF",5000,[0,18]],"89":["MLF",5000,[0,18]],"90":["HLF 10",20000,[0,18]],"91":["Rettungshundefahrzeug",25000,[12,21]],"92":["Anh Hund",6000,[9]],"93":["MTW-O",19000,[9]],"94":["DHuFüKW",15000,[6,11,17,19]],"95":["Polizeimotorrad",3000,[6,19]],"96":["Außenlastbehälter (allgemein)",50000,[13]],"97":["ITW",30000,[0,2,18,20,25]],"98":["Zivilstreifenwagen",5000,[6,19]],"100":["MLW 4",15000,[9]],"101":["Anh SwPu",15000,[9]],"102":["Anh 7",15000,[9]],"103":["FuStW (DGL)",25000,[6,19]],"104":["GW-L1",8000,[0,18]],"105":["GW-L2",12000,[0,18]],"106":["MTF-L",4000,[0,18]],"107":["LF-L",9000,[0,18]],"108":["AB-L",7000,[0,18]],"109":["MzGW SB",15000,[9]],"110":["NEA50",10000,[9]],"111":["NEA50",10000,[0,18]],"112":["NEA200",50000,[9]],"113":["NEA200",50000,[0]],"114":["GW-Lüfter",25000,[0,18]],"115":["Anh Lüfter",10000,[0,18]],"116":["AB-Lüfter",7000,[0,18]],"117":["AB-Tank",4000,[0,18]],"118":["Kleintankwagen",10000,[0,18]],"119":["AB-Lösch",8000,[0,18]],"120":["Tankwagen",15000,[0,18]],"121":["GTLF",10000,[0,18]],"122":["LKW 7 Lbw (FGr E)",15000,[9]],"123":["LKW 7 Lbw (FGr WP)",15000,[9]],"124":["MTW-OV",15000,[9]],"125":["MTW-Tr UL",10000,[9]],"126":["MTF Drohne",10000,[0,18]],"127":["GW-UAS",10000,[12]],"128":["ELW Drohne",20000,[0,18]],"129":["ELW 2 Drohne",35000,[0,18]],"130":["GW-Bt",35000,[12]],"131":["Bt-Kombi",25000,[12]],"132":["FKH",20000,[12]],"133":["Bt LKW",15000,[12]],"134":["Pferdetransporter klein",20000,[11,24]],"135":["Pferdetransporter groß",120000,[11,24]],"136":["Anh Pferdetransport",15000,[11,24]],"137":["Zugfahrzeug Pferdetransport",5000,[11,24]],"138":["GW-Verpflegung",20000,[0,18]],"139":["GW-Küche",35000,[0,18]],"140":["MTW-Verpflegung",15000,[0,18]],"141":["FKH",10000,[0,18]],"142":["AB-Küche",7000,[0,18]],"143":["Anh Schlauch",5000,[0,18]],"144":["FüKW (THW)",15000,[9]],"145":["FüKomKW",25000,[9]],"146":["Anh FüLa",10000,[9]],"147":["FmKW",20000,[9]],"148":["MTW-FGr K",20000,[9]],"149":["GW-Bergrettung (NEF)",25000,[25]],"150":["GW-Bergrettung",15000,[25]],"151":["ELW Bergrettung",25000,[25]],"152":["ATV",5000,[25]],"153":["Hundestaffel (Bergrettung)",25000,[25]],"154":["Schneefahrzeug",10000,[25]],"155":["Anh Höhenrettung (Bergrettung)",10000,[25]],"156":["Polizeihubschrauber mit verbauter Winde",400000,[13]],"157":["RTH Winde",400000,[5]],"158":["GW-Höhenrettung (Bergrettung)",25000,[25]],"159":["Seenotrettungskreuzer",75000,[26]],"160":["Seenotrettungsboot",50000,[26]],"161":["Hubschrauber (Seenotrettung)",400000,[28]],"162":["RW-Schiene",18500,[0,18]],"163":["HLF Schiene",30000,[0,18]],"164":["AB-Schiene",7000,[0,18]],"165":["LauKw",32000,[11]],"166":["PTLF 4000",10000,[0,18]],"167":["SLF",10000,[0,18]],"168":["Anh Sonderlöschmittel",5000,[0,18]],"169":["AB-Sonderlöschmittel",6000,[0,18]],"170":["AB-Wasser/Schaum",6000,[0,18]],"171":["GW-TeSi",35000,[12]],"172":["LKW Technik (Notstrom)",30000,[12]],"173":["MTW-TeSi",20000,[12]],"174":["Anh TeSi",10000,[12]],"175":["Anh NEA 50",10000,[12]],"176":["LKW 7 Lbw (FGr Log-V)",15000,[9]],"177":["MTW-FGr Log-V",2500,[9]],"178":["Anh 12 Lbw (FGr Log-V)",5000,[9]],"179":["AB-NEA50",5000,[0,18]],"180":["AB-NEA200",8000,[0]],"181":["MzGW (FGr BrB)",15000,[9]],"182":["Mobilkran",30000,[9]],"183":["Anh Plattform (FGr BrB)",6000,[9]],"184":["FuStW (AP)",12500,[6,19,29]],"185":["GW-Tierrettung",15000,[0,18]],"186":["Anh Tierrettung",6500,[0,18]],"187":["TLF 3000 W",5000,[0,18]],"188":["TLF 5000 W",5000,[0,18]],"189":["GTLF 10000 W",10000,[0,18]],"190":["GW-Waldbrand",20000,[0,18]],"191":["Anh Waldbrand",15000,[0,18]],"192":["AB-Waldbrand",6000,[0,18]],"193":["ITH",400000,[5]]};
   const BLD = {"0":["Feuerwache",1,19,[10000,50000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000],[["Rettungsdienst",100000,0,1],["Abrollbehälter-Stellplatz",100000,1,5],["Wasserrettung",400000,0,1],["Abrollbehälter-Stellplatz",100000,1,1],["Flughafenfeuerwehr",300000,0,1],["Großwache",1000000,10,1],["Abrollbehälter-Stellplatz",100000,1,3],["Werkfeuerwehr",100000,0,1],["Netzersatzanlage 50",100000,0,1],["Netzersatzanlage 200",200000,2,1],["Großlüfter",75000,0,1],["Abrollbehälter-Stellplatz",100000,1,1],["Drohneneinheit",150000,1,1],["Verpflegungsdienst",200000,2,1],["Anhänger-Stellplatz",75000,1,5],["Bahnrettung",150000,1,1],["Abrollbehälter-Stellplatz",150000,1,3],["Tierrettung",100000,1,1],["Wald- und Vegetationsbrandbekämpfung",200000,4,1]]],"1":["Feuerwehrschule",-1,0,[],[["Weiterer Klassenraum",400000,0,3]]],"2":["Rettungswache",1,14,[10000,50000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000],[["Großwache",1000000,10,1]]],"3":["Rettungsschule",-1,0,[],[["Weiterer Klassenraum",400000,0,3]]],"4":["Krankenhaus",-1,20,[19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000,19000],[["Allgemeine Innere",10000,0,1],["Allgemeine Chirurgie",10000,0,1],["Gynäkologie",70000,0,1],["Urologie",70000,0,1],["Unfallchirurgie",70000,0,1],["Neurologie",70000,0,1],["Neurochirurgie",70000,0,1],["Kardiologie",70000,0,1],["Kardiochirurgie",70000,0,1],["Großkrankenhaus",200000,0,1]]],"5":["Rettungshubschrauber-Station",1,-1,[1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000],[["Windenrettung",200000,0,1]]],"6":["Polizeiwache",1,14,[10000,50000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000],[["Zelle",25000,0,1],["Zelle",25000,0,9],["Diensthundestaffel",100000,1,1],["Kriminalpolizei",100000,0,1],["Dienstgruppenleitung",200000,1,1],["Motorradstaffel",75000,2,1],["Großwache",1000000,10,1],["Großgewahrsam",200000,1,1],["Autobahnpolizei",75000,2,1]]],"7":["Leitstelle",-1,0,[],[]],"8":["Polizeischule",-1,0,[],[["Weiterer Klassenraum",400000,0,3]]],"9":["THW",1,0,[],[["1. Technischer Zug: Fachgruppe Notversorgung/Notinstandsetzung",25000,2,1],["1. Technischer Zug: Zugtrupp",25000,1,1],["Fachgruppe Räumen",25000,4,1],["Fachgruppe Wassergefahren",500000,5,1],["2. Technischer Zug - Bergungsgruppe",25000,1,1],["2. Technischer Zug: Fachgruppe Notversorgung/Notinstandsetzung",25000,2,1],["2. Technischer Zug: Zugtrupp",25000,1,1],["Fachgruppe Ortung",450000,4,1],["Fachgruppe Wasserschaden/Pumpen",200000,4,1],["Fachgruppe Schwere Bergung",200000,1,1],["Fachgruppe Elektroversorgung",200000,2,1],["Ortsverbands-Mannschaftstransportwagen",50000,2,1],["Trupp Unbemannte Luftfahrtsysteme",50000,1,1],["Fachzug Führung und Kommunikation",300000,5,1],["Fachgruppe Logistik-Verpflegung",50000,3,1],["Fachgruppe Brückenbau",50000,3,1]]],"10":["THW Bundesschule",-1,0,[],[["Weiterer Klassenraum",400000,0,3]]],"11":["Bereitschaftspolizei",4,0,[],[["2. Zug der 1. Hundertschaft",25000,4,1],["3. Zug der 1. Hundertschaft",25000,5,1],["Sonderfahrzeug: Gefangenenkraftwagen",25000,1,1],["Technischer Zug: Wasserwerfer",25000,4,1],["SEK: 1. Zug",100000,5,1],["SEK: 2. Zug",100000,5,1],["MEK: 1. Zug",100000,5,1],["MEK: 2. Zug",100000,5,1],["Diensthundestaffel",100000,3,1],["Reiterstaffel",300000,6,1],["Sonderfahrzeug: Lautsprecherkraftwagen",100000,1,1]]],"12":["Schnelleinsatzgruppe (SEG)",1,0,[],[["Führung",25000,1,1],["Sanitätsdienst",25500,4,1],["Wasserrettung",500000,3,1],["Rettungshundestaffel",350000,2,1],["SEG Drohne",50000,1,1],["Betreuungs- und Verpflegungsdienst",200000,10,1],["Technik und Sicherheit",200000,6,1]]],"13":["Polizeihubschrauberstation",1,-1,[1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000,1000000],[["Außenlastbehälter",200000,1,1],["Windenrettung",200000,0,1]]],"14":["Bereitstellungsraum",-1,0,[],[]],"15":["Wasserrettung",1,5,[10000,50000,100000,100000,100000],[]],"16":["Verbandszellen",-1,0,[],[["Zelle",25000,0,1],["Zelle",25000,0,9],["Großgewahrsam",200000,0,1]]],"17":["Polizei-Sondereinheiten",0,0,[],[["SEK: 1. Zug",100000,5,1],["SEK: 2. Zug",100000,5,1],["MEK: 1. Zug",100000,5,1],["MEK: 2. Zug",100000,5,1],["Diensthundestaffel",100000,3,1]]],"18":["Feuerwache (Kleinwache)",1,5,[10000,50000,100000,100000,100000],[["Rettungsdienst",100000,0,1],["Abrollbehälter-Stellplatz",100000,1,2],["Wasserrettung",400000,0,1],["Flughafenfeuerwehr",300000,0,10],["Werkfeuerwehr",100000,0,1],["Netzersatzanlage 50",100000,0,1],["Großlüfter",75000,0,1],["Drohneneinheit",150000,1,1],["Verpflegungsdienst",200000,2,1],["Anhänger-Stellplatz",75000,1,2],["Bahnrettung",150000,1,1],["Tierrettung",100000,1,1],["Wald- und Vegetationsbrandbekämpfung",200000,4,1]]],"19":["Polizeiwache (Kleinwache)",1,5,[10000,50000,100000,100000,100000],[["Zelle",25000,0,1],["Zelle",25000,0,1],["Diensthundestaffel",100000,1,1],["Kriminalpolizei",100000,0,1],["Dienstgruppenleitung",200000,1,1],["Motorradstaffel",75000,2,1],["Autobahnpolizei",75000,2,1]]],"20":["Rettungswache (Kleinwache)",1,5,[10000,50000,100000,100000,100000],[]],"21":["Rettungshundestaffel",2,5,[10000,50000,100000,100000,100000],[]],"22":["Großer Komplex",0,5,[],[]],"23":["Kleiner Komplex",0,5,[],[]],"24":["Reiterstaffel",6,0,[],[["Reiterstaffel",300000,6,6]]],"25":["Bergrettungswache",1,14,[10000,50000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000,100000],[["Höhenrettung",50000,2,1],["Drohneneinheit",75000,0,1],["Rettungshundestaffel",350000,2,1],["Rettungsdienst",100000,0,1]]],"26":["Seenotrettungswache",1,4,[10000,50000,100000,100000],[]],"27":["Schule für Seefahrt und Seenotrettung",-1,0,[],[["Weiterer Klassenraum",400000,0,3]]],"28":["Hubschrauberstation (Seenotrettung)",1,0,[],[]],"29":["Autobahnpolizei",1,9,[10000,50000,100000,100000,100000,100000,100000,100000,100000],[["Zelle",25000,0,1],["Zelle",25000,0,9]]]};
 
+  // Besatzung (höchstens) je Fahrzeugtyp, Quelle wie oben
+  const CREW = {"0":9,"1":9,"2":3,"3":3,"4":3,"5":3,"6":9,"7":9,"8":9,"9":9,"10":3,"11":3,"12":3,"13":3,"14":6,"15":3,"16":3,"17":3,"18":3,"19":3,"20":3,"21":3,"22":6,"23":3,"24":3,"25":3,"26":3,"27":3,"28":2,"29":2,"30":9,"31":2,"32":2,"33":9,"34":6,"35":3,"36":9,"37":6,"38":2,"39":9,"40":4,"41":9,"42":3,"43":0,"44":0,"45":6,"46":3,"47":0,"48":0,"49":0,"50":9,"51":3,"52":2,"53":6,"54":0,"55":1,"56":1,"57":2,"58":2,"59":2,"60":6,"61":3,"62":0,"63":2,"64":6,"65":2,"66":0,"67":0,"68":0,"69":2,"70":0,"71":0,"72":5,"73":6,"74":3,"75":3,"76":2,"77":0,"78":0,"79":4,"80":9,"81":4,"82":9,"83":9,"84":3,"85":3,"86":3,"87":3,"88":6,"89":6,"90":9,"91":5,"92":0,"93":5,"94":2,"95":1,"96":0,"97":3,"98":2,"100":7,"101":0,"102":0,"103":2,"104":6,"105":6,"106":6,"107":9,"108":0,"109":9,"110":0,"111":0,"112":0,"113":0,"114":2,"115":0,"116":0,"117":0,"118":3,"119":0,"120":3,"121":3,"122":3,"123":3,"124":7,"125":4,"126":5,"127":4,"128":5,"129":6,"130":3,"131":9,"132":0,"133":3,"134":4,"135":2,"136":0,"137":6,"138":6,"139":3,"140":6,"141":0,"142":0,"143":0,"144":4,"145":7,"146":0,"147":7,"148":4,"149":6,"150":6,"151":3,"152":1,"153":5,"154":1,"155":0,"156":3,"157":2,"158":4,"159":9,"160":2,"161":4,"162":3,"163":9,"164":0,"165":5,"166":2,"167":2,"168":0,"169":0,"170":0,"171":5,"172":6,"173":7,"174":0,"175":0,"176":3,"177":5,"178":0,"179":0,"180":0,"181":9,"182":1,"183":0,"184":2,"185":6,"186":0,"187":3,"188":3,"189":3,"190":3,"191":0,"192":0,"193":4};
   const typeName = (t) => (BLD[t] ? BLD[t][0] : 'Gebäudetyp ' + t);
   const vehName = (id) => (VEH[id] ? VEH[id][0] : 'Typ ' + id);
   const vehPrice = (id) => (VEH[id] ? VEH[id][1] : 0);
@@ -7793,6 +7802,7 @@ DLK 23/12 = DLK
     return [
       p.missLevel != null ? h('span', { class: 'lap-chip ext', title: p.levelNote || ('Stellplätze nach Ausbau: ' + p.park + ', Fahrzeuge laut Soll: ' + p.parkNeed) }, 'Stufe ' + p.level + ' → ' + p.missLevel) : null,
       p.levelNote ? h('span', { class: 'lap-chip miss' }, p.levelNote) : null,
+      staffChip(p),
       Object.entries(p.missExt).map(([k, n]) => h('span', { class: 'lap-chip ext', title: p.autoExt[k] ? 'Nötig für die reservierten Stellplätze der Soll-Fahrzeuge' : null }, (n > 1 ? n + '× ' : '') + extName(k, bt) + (p.autoExt[k] ? ' (für Stellplätze)' : ''))),
       p.limNotes.map((t) => h('span', { class: 'lap-chip miss', title: 'Höchstzahl überschritten' }, '⚠ ' + t)),
       Object.entries(p.limOver).map(([t, n]) => h('span', { class: 'lap-chip miss', title: 'Mehr Fahrzeuge als passende reservierte Stellplätze (z. B. GKW beim THW)' }, '⚠ ' + n + '× ' + vehName(t) + ' ohne passenden Platz')),
@@ -7874,6 +7884,161 @@ DLK 23/12 = DLK
   }
 
   // Aufgeklappte Zeile: Soll/Ist im Detail und Ausnahmen
+  /* ------------------------------------------------------------------ *
+   * Personal: Wer ist frei, welcher Zug/welche Fachgruppe kann voll besetzt gekauft werden?
+   * Daten aus der Personal-Übersicht (gleicher Speicher) oder auf Knopfdruck für eine Wache geladen.
+   * ------------------------------------------------------------------ */
+  const PU_STORE = 'lssPersonalUebersicht.daten.v1';
+  const PERS = {};   // eigene Abrufe in dieser Sitzung: id -> Daten
+  const pu = () => window.__lssPersonalUebersicht || null;
+  function persOf(id) {
+    if (PERS[id]) return PERS[id];
+    const live = pu() && pu().data ? pu().data()[id] : null;
+    if (live) return live;
+    try { return (JSON.parse(localStorage.getItem(PU_STORE)) || {})[id] || null; } catch (e) { return null; }
+  }
+  function loadPers(id) {
+    if (!pu() || !pu().parsePersonals) return Promise.reject(new Error('Personal-Übersicht ist nicht aktiv'));
+    return fetch('/buildings/' + encodeURIComponent(id) + '/personals', { credentials: 'include' })
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then((html) => { const d = pu().parsePersonals(html); if (!d) throw new Error('Personal-Tabelle nicht gefunden'); d.t = Date.now(); PERS[id] = d; return d; });
+  }
+  // Sitze eines Fahrzeugtyps: [{ tr: Ausbildung | '', n }]. Anhänger ohne Besatzung geben ihre Ausbildung an das Zugfahrzeug der Gruppe.
+  function seatsOf(vid) {
+    const req = pu() && pu().VREQ ? pu().VREQ[vid] : null;
+    const max = req ? req[1] : (CREW[vid] || 0);
+    const out = [];
+    let left = max;
+    if (req) for (const [tr, n] of req[2]) { const k = n === 0 ? left : Math.min(n, left); if (k > 0) { out.push({ tr, n: k }); left -= k; } }
+    if (left > 0) out.push({ tr: '', n: left });
+    return { max, seats: out, trailer: max === 0 && req ? req[2] : null };
+  }
+  // Gruppe besetzen: { need, flow, short: { Ausbildung: fehlt }, free }
+  function staffCheck(vids, d) {
+    const seats = {};
+    const trailerReq = [];
+    vids.forEach((vid) => {
+      const s = seatsOf(vid);
+      if (s.trailer) s.trailer.forEach(([tr, n]) => trailerReq.push([tr, n]));
+      s.seats.forEach((x) => { seats[x.tr] = (seats[x.tr] || 0) + x.n; });
+    });
+    // Ausbildung der Anhänger: aus den Sitzen ohne eigene Ausbildung nehmen
+    trailerReq.forEach(([tr, n]) => {
+      const k = n === 0 ? (seats[''] || 0) : Math.min(n, seats[''] || 0);
+      if (k > 0) { seats[''] -= k; seats[tr] = Math.max(seats[tr] || 0, k); }
+    });
+    const need = Object.values(seats).reduce((a, b) => a + b, 0);
+    const groups = Object.entries(d.fs || {}).map(([k, n]) => ({ tr: k ? k.split('|') : [], n }));
+    // Max-Flow: Sitzart -> Personengruppe (jede freie Person zählt nur einmal)
+    const S0 = Object.entries(seats).filter(([, n]) => n > 0);
+    const cap = S0.map(([tr]) => groups.map((g) => (tr === '' || g.tr.includes(tr) ? Infinity : 0)));
+    const sLeft = S0.map(([, n]) => n), gLeft = groups.map((g) => g.n);
+    const flowE = S0.map(() => groups.map(() => 0));
+    let flow = 0;
+    for (;;) {
+      // BFS über Restgraph: Quelle -> Sitz i -> Gruppe j (-> Sitz i' rückwärts) -> Senke
+      const prevS = S0.map(() => null), prevG = groups.map(() => null);
+      const qS = [], seenS = S0.map(() => false), seenG = groups.map(() => false);
+      S0.forEach((x, i) => { if (sLeft[i] > 0) { seenS[i] = true; qS.push(i); } });
+      let end = -1;
+      while (qS.length && end < 0) {
+        const i = qS.shift();
+        for (let j = 0; j < groups.length && end < 0; j++) {
+          if (seenG[j] || !(cap[i][j] > flowE[i][j])) continue;
+          seenG[j] = true; prevG[j] = i;
+          if (gLeft[j] > 0) { end = j; break; }
+          for (let i2 = 0; i2 < S0.length; i2++) if (!seenS[i2] && flowE[i2][j] > 0) { seenS[i2] = true; prevS[i2] = j; qS.push(i2); }
+        }
+      }
+      if (end < 0) break;
+      let j = end;
+      gLeft[j]--;
+      for (;;) {
+        const i = prevG[j];
+        flowE[i][j]++;
+        if (prevS[i] == null) { sLeft[i]--; break; }
+        const j2 = prevS[i]; flowE[i][j2]--; j = j2;
+      }
+      flow++;
+    }
+    const short = {};
+    S0.forEach(([tr], i) => { if (tr && sLeft[i] > 0) short[tr] = sLeft[i]; });
+    return { need, flow, missing: need - flow, short, free: d.f || 0 };
+  }
+  // Kaufeinheiten einer Wache: fehlende Soll-Fahrzeuge nach Erweiterung (Zug/Fachgruppe) bzw. Regel gruppiert.
+  // Ohne Soll: Fahrzeuge der Erweiterungen mit eigenen Stellplätzen, die noch nicht auf der Wache stehen.
+  function buyGroups(p) {
+    const bt = p.b.building_type, ex = EXT[bt] || {};
+    const extOf = (vid) => Object.keys(ex).find((k) => ex[k].only.some((o, i) => o && ex[k].lots[i].some((l) => l.includes(vid))));
+    const groups = {};
+    const add = (name, vid, n) => { const g = (groups[name] = groups[name] || { name, v: {} }); g.v[vid] = (g.v[vid] || 0) + n; };
+    if (hasSoll(p.soll)) {
+      for (const [key, n] of Object.entries(p.missVeh)) {
+        const vid = keyIds(key)[0];
+        const k = extOf(vid);
+        const rule = !k && p.soll.rules.find((r) => parseItems(r.items, [bt]).veh[key]);
+        add(k ? ex[k].name : rule ? rule.name : 'Weitere Fahrzeuge', vid, n);
+      }
+    } else {
+      const have = {};
+      (VBY[p.b.id] || []).forEach((v) => { have[v.vehicle_type] = (have[v.vehicle_type] || 0) + 1; });
+      for (const [k, e] of Object.entries(ex)) {
+        const lots = e.lots.slice(0, 1).flat().filter((l) => l.length === 1).map((l) => l[0]);
+        if (!lots.length) continue;
+        const want = {};
+        lots.forEach((t) => { want[t] = (want[t] || 0) + 1; });
+        for (const [t, n] of Object.entries(want)) { const m = n - (have[t] || 0); if (m > 0) add(e.name, Number(t), m); }
+      }
+    }
+    return Object.values(groups).map((g) => {
+      const vids = Object.entries(g.v).flatMap(([vid, n]) => Array(n).fill(Number(vid)));
+      return Object.assign(g, { vids, cost: vids.reduce((a, v) => a + vehPrice(v), 0) });
+    });
+  }
+  function staffBox(p) {
+    const b = p.b, d = persOf(b.id);
+    const box = h('div', { style: { marginTop: '10px' } }, h('b', null, 'Personal und Kaufeinheiten'));
+    const btn = h('button', { class: 'lap-btn sm', style: { marginLeft: '8px' }, onclick: () => {
+      btn.disabled = true; btn.textContent = 'lädt …';
+      loadPers(b.id).then(() => render(true)).catch((e) => { btn.textContent = 'Fehler: ' + e.message; });
+    } }, d ? 'Personal neu laden' : 'Personal laden');
+    box.append(btn);
+    if (!pu()) { box.append(h('div', { class: 'lap-help muted' }, 'Dafür muss die Personal-Übersicht eingeschaltet sein (sie kennt die Ausbildungen je Fahrzeug).')); return box; }
+    if (!d) { box.append(h('div', { class: 'lap-help muted' }, 'Noch keine Personaldaten für diese Wache.')); return box; }
+    const age = d.t ? Math.round((Date.now() - d.t) / 3600000) : null;
+    if (d.fs == null) { box.append(h('div', { class: 'lap-help warn' }, 'Die gespeicherten Daten kennen „frei/gebunden“ noch nicht. Bitte Personal neu laden.')); return box; }
+    const groups = buyGroups(p);
+    // Ausbildungen, die für diese Kaufeinheiten zählen
+    const trs = [...new Set(groups.flatMap((g) => g.vids.flatMap((v) => seatsOf(v).seats.map((x) => x.tr).concat((seatsOf(v).trailer || []).map((x) => x[0])))).filter(Boolean))];
+    const freeWith = (tr) => Object.entries(d.fs).reduce((a, [k, n]) => a + (k.split('|').includes(tr) ? n : 0), 0);
+    box.append(h('div', { class: 'lap-help' }, 'Personal ' + d.n + ', davon frei (keinem Fahrzeug fest zugewiesen) ' + d.f + (d.u ? ', im Unterricht ' + d.u : ''),
+      age != null ? h('span', { class: 'muted' }, ' · Stand vor ' + (age < 1 ? 'unter 1' : age) + ' Std.') : null));
+    if (trs.length) box.append(h('table', { class: 'lap-mini', style: { maxWidth: '520px' } },
+      h('tr', null, h('th', null, 'Ausbildung'), h('th', { class: 'r' }, 'haben'), h('th', { class: 'r' }, 'davon frei')),
+      trs.map((tr) => h('tr', null, h('td', null, tr), h('td', { class: 'r' }, (d.e || {})[tr] || 0), h('td', { class: 'r' }, freeWith(tr))))));
+    if (!groups.length) { box.append(h('div', { class: 'lap-help muted' }, 'Keine fehlenden Fahrzeuge.')); return box; }
+    box.append(h('table', { class: 'lap-mini', style: { marginTop: '6px' } },
+      h('tr', null, h('th', null, 'Kaufeinheit'), h('th', null, 'Fahrzeuge'), h('th', { class: 'r' }, 'Besatzung'), h('th', null, 'Ergebnis'), h('th', { class: 'r' }, 'Kosten')),
+      groups.map((g) => {
+        const c = staffCheck(g.vids, d);
+        const by = {}; g.vids.forEach((v) => { by[v] = (by[v] || 0) + 1; });
+        return h('tr', null, h('td', null, g.name), h('td', null, Object.entries(by).map(([v, n]) => n + '× ' + vehName(v)).join(', ')),
+          h('td', { class: 'r' }, c.need),
+          h('td', { class: c.missing ? 'err' : 'ok' }, c.missing
+            ? (c.missing === 1 ? 'fehlt 1 Person' : 'fehlen ' + c.missing + ' Personen') + (Object.keys(c.short).length ? ' (' + Object.entries(c.short).map(([t, n]) => n + '× ' + t).join(', ') + ')' : '')
+            : '✓ kann voll besetzt gekauft werden'),
+          h('td', { class: 'r muted' }, fmtCr(g.cost)));
+      })));
+    box.append(h('div', { class: 'lap-help muted' }, 'Jede freie Person zählt je Kaufeinheit nur einmal, auch wenn sie mehrere Ausbildungen hat. Kaufeinheiten werden einzeln geprüft, nicht zusammen. Besatzung = höchste Besatzung der Fahrzeuge.'));
+    return box;
+  }
+  function staffChip(p) {
+    const d = persOf(p.b.id);
+    if (!d || d.fs == null || !pu()) return null;
+    const ok = buyGroups(p).filter((g) => !staffCheck(g.vids, d).missing);
+    return ok.length ? h('span', { class: 'lap-chip', style: { borderColor: 'var(--ok)', color: 'var(--ok)' }, title: 'Mit dem freien Personal voll besetzt kaufbar' }, '👥 ' + ok.map((g) => g.name).join(', ')) : null;
+  }
+
   function detail(p) {
     const b = p.b, bt = b.building_type;
     const vs = VBY[b.id] || [];
@@ -7917,6 +8082,7 @@ DLK 23/12 = DLK
           h('div', { style: { marginTop: '6px' } }, h('a', { href: '/buildings/' + b.id, target: '_blank', rel: 'noopener' }, '→ Wache öffnen (Ausbau und Erweiterungen)')))),
       h('div', { class: 'lap-help muted' }, 'Regeln: ', p.soll.mode === 'own' ? 'eigenes Soll dieser Wache' : p.soll.rules.length ? p.soll.rules.map((r) => h('span', { class: 'lap-chip rule' }, r.name)) : 'keine',
         ' · Nummer: ', numbers()[b.id] ?? 'keine'),
+      staffBox(p),
       exceptionEditor(b));
   }
 
@@ -12231,7 +12397,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 })();
     } })
   ];
-  const NEWS = [{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
+  const NEWS = [{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
 
   /* ---------- Automatische Sicherung ----------
    * Das Zusatzskript „LSS Sicherung“ (sicherung/) bewahrt eine Kopie im Speicher von Tampermonkey auf,

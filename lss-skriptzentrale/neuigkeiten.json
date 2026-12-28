@@ -1,4 +1,10 @@
 [
+  { "datum": "2026-12-28", "modul": "ausbau-planer", "version": "0.10.0", "text": [
+    "Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).",
+    "Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.",
+    "Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."] },
+  { "datum": "2026-12-28", "modul": "personal-uebersicht", "version": "0.15.0", "text": [
+    "Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."] },
   { "datum": "2026-12-28", "modul": "namensgenerator", "version": "1.10.1", "text": [
     "„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."] },
   { "datum": "2026-12-28", "modul": "skriptzentrale", "version": "1.1.0", "text": [

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Personal-Übersicht
 // @namespace    lss-personal-uebersicht
-// @version      0.14.3
+// @version      0.15.0
 // @description  Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.14.3';
+  const VERSION = '0.15.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -221,20 +221,27 @@
     let eCol = heads.findIndex((th) => /Ausbildung/i.test(th.textContent));
     let sCol = heads.findIndex((th) => /Status/i.test(th.textContent));
     if (eCol < 0) eCol = 1;
+    // Spalte „Gebunden an“ (Fahrzeug, dem die Person fest zugewiesen ist); sonst die Spalte nach den Ausbildungen
+    let bCol = heads.findIndex((th) => /Gebunden|Fahrzeug|zugewiesen/i.test(th.textContent));
+    if (bCol < 0 || bCol === eCol) bCol = eCol + 1;
     const rows = Array.from(table.querySelectorAll('tbody tr')).filter((tr) => tr.children.length > eCol);
     const e = {};
-    let u = 0;
+    let u = 0, f = 0;
+    const fs = {};   // freie Personen nach Ausbildungs-Kombination: { 'A|B': Anzahl, '': ohne Ausbildung }
     for (const tr of rows) {
       // Ausbildungen können mit Komma, Zeilenumbruch oder als eigene Elemente (Labels) im Feld stehen
       const cell = tr.children[eCol].cloneNode(true);
       cell.querySelectorAll('br').forEach((br) => br.replaceWith(','));
       cell.querySelectorAll('span,a,div,li,p,small,label').forEach((el) => el.append(','));
       const parts = (cell.textContent || '').split(/[,;\n]/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-      for (const p of new Set(parts.map(canon))) e[p] = (e[p] || 0) + 1;
+      const set = [...new Set(parts.map(canon))];
+      for (const p of set) e[p] = (e[p] || 0) + 1;
+      const bound = tr.children[bCol] && (tr.children[bCol].textContent || '').trim().length > 0;
+      if (!bound) { f++; const k = set.sort().join('|'); fs[k] = (fs[k] || 0) + 1; }
       const st = sCol >= 0 && tr.children[sCol] ? tr.children[sCol].textContent : tr.textContent;
       if (/Unterricht|in Ausbildung/i.test(st || '')) u++;
     }
-    return { n: rows.length, u, e };
+    return { n: rows.length, u, e, f, fs };
   }
 
   const queue = [];
@@ -1339,5 +1346,5 @@
   }, 1000);
 
   // Für Tests ohne Spiel
-  window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE };
+  window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE, VREQ, canon, data: () => DATA };
 })();
