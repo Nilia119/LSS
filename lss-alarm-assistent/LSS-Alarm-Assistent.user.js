@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.10.1
+// @version      1.11.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.10.1';
+  const VERSION = '1.11.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -148,7 +148,9 @@
     onlyIfEmpty: true,       // nur wenn noch kein Fahrzeug angehakt ist
     useMissing: true,        // bei laufenden Einsätzen „Fehlende Fahrzeuge“ auswerten
     subtractDriving: true,   // eigene Fahrzeuge auf Anfahrt von den fehlenden abziehen
-    learnedFastest: true,    // gemerkte Einzel-AAO: schnellstes gleichwertiges Fahrzeug nehmen (auch anderer Organisationen)
+    learnedFastest: true,
+    rdHeli: true,            // Hubschrauber (RTH, RTH Winde, ITH) trotz „Rettungsdienst nie vorwählen“ erlauben
+    aaoSwap: 'RTH: RTHI',    // AAO durch andere AAO ersetzen, wenn deren Fahrzeug schneller ist („AAO: Ersatz-AAO, …“)    // gemerkte Einzel-AAO: schnellstes gleichwertiges Fahrzeug nehmen (auch anderer Organisationen)
     hotkey: 'Enter',         // Taste für „Vorauswählen“ im Einsatzfenster ('' = aus)
     suppressAlert: true,     // Spiel-Popups „Es fehlen: …“ im Einsatzfenster unterdrücken (stehen im Feld)
     chanceMin: 101,          // Wahrscheinliche Anforderungen ab X % mitnehmen (101 = nie)
@@ -388,7 +390,15 @@
     if (k.startsWith('c:')) return /RTW|NEF|NAW|KTW|RTH|ITW/i.test(k);
     return /(^|_)(rtw|nef|naw|ktw|ktw_b|rth|rth_only|grtw|gw_san|seg_elw|kdow_lna|kdow_orgl|itw)(_|$)/.test(k);
   }
-  const aaoHasRd = (a) => Object.entries(a.entries || {}).some(([k, v]) => v > 0 && isRdKey(k));
+  // Hubschrauber des Rettungsdienstes: eigener Haken „Hubschrauber trotzdem vorwählen“
+  const HELI_TYPES = new Set(['31', '157', '193']);
+  function isHeliKey(k) {
+    if (k.startsWith('t:')) return k.slice(2).split(',').every((t) => HELI_TYPES.has(t));
+    if (k.startsWith('c:')) return /^c:(RTH|ITH)/i.test(k);
+    return /^(rth_only|rth|lift)$/.test(k);
+  }
+  const aaoHasRd = (a) => Object.entries(a.entries || {}).some(([k, v]) => v > 0 && isRdKey(k) && !(S.rdHeli && isHeliKey(k)));
+  const isRdLabel = (label) => RD_LABELS.test(label) && !(S.rdHeli && /^(RTH|Hubschrauber mit Winde)$/i.test(label));
 
   // Wie viele Fahrzeuge der gesuchten Art bringt eine Gruppen-AAO je Klick?
   function groupPer(aao, label) {
@@ -974,7 +984,7 @@
     mapped.sort((a, b) => (isGroup(b) - isGroup(a)) || (a.i - b.i));
     mapped.forEach(({ r: r0, m: pre }) => {
       let r = r0;
-      if (S.noRd && RD_LABELS.test(r.label)) { plan.skipped.push(r.n + '× ' + r.label + ' (Rettungsdienst)'); return; }
+      if (S.noRd && isRdLabel(r.label)) { plan.skipped.push(r.n + '× ' + r.label + ' (Rettungsdienst)'); return; }
       const rule = findRule(fast, r.label);
       if (rule) {
         // Bringt eine schon geplante AAO ein passendes Ersatzfahrzeug mit (z. B. GKW im THW-Zug), zählt es mit
@@ -1166,6 +1176,63 @@
     return extra.length + more;
   }
 
+  // Regeln „AAO ersetzen“: „RTH: RTHI“ = statt „RTH“ darf „RTHI“ geklickt werden, wenn dessen schnellstes freies
+  // Fahrzeug schneller ist. Nur in diese Richtung. Fahrzeugtypen einer AAO: feste Typen, sonst bekannte Klassen.
+  const CLASS_TYPES = { rth_only: ['31', '157'] };
+  function aaoTypes(aao) {
+    const out = new Set();
+    for (const [k, v] of Object.entries(aao.entries || {})) {
+      if (!(v > 0) || NON_VEHICLE_KEYS.test(k)) continue;
+      if (k.startsWith('t:')) { k.slice(2).split(',').forEach((t) => out.add(t)); continue; }
+      const ty = CLASS_TYPES[k];
+      if (!ty) return null; // Klasse unbekannt: nicht vergleichen
+      ty.forEach((t) => out.add(t));
+    }
+    return out.size ? [...out] : null;
+  }
+  function parseSwap(text) {
+    const out = {};
+    String(text || '').split(/\n/).forEach((line) => {
+      const m = line.replace(/#.*/, '').match(/^\s*(.+?)\s*:\s*(.+?)\s*$/);
+      if (m) out[nameKey(m[1])] = m[2].split(',').map((x) => x.trim()).filter(Boolean);
+    });
+    return out;
+  }
+  const freeTime = (types) => {
+    const set = new Set(types.map(String));
+    let best = Infinity;
+    Array.from(document.querySelectorAll('.vehicle_checkbox')).forEach((c, i) => {
+      if (c.checked || c.disabled || !set.has(String(c.getAttribute('vehicle_type_id')))) return;
+      const sv = Number((document.getElementById('vehicle_sort_' + c.value) || { getAttribute: () => null }).getAttribute('sortvalue'));
+      const t = Number.isFinite(sv) && sv > 0 ? sv : 1e9 + i;
+      if (t < best) best = t;
+    });
+    return best;
+  };
+  // Welche AAO für diesen Klick? Gibt die AAO zurück (Original oder schnellerer Ersatz)
+  function chooseAao(aao) {
+    if (!AAOS || !S.aaoSwap) return aao;
+    const alts = parseSwap(S.aaoSwap)[nameKey(aao.caption)];
+    if (!alts || !alts.length) return aao;
+    const own = aaoTypes(aao);
+    if (!own) return aao;
+    let best = aao; let bestT = freeTime(own);
+    alts.forEach((name) => {
+      const a = AAOS.find((x) => nameKey(x.caption) === nameKey(name));
+      if (!a || !document.getElementById('aao_' + a.id) || (S.noRd && aaoHasRd(a))) return;
+      const ty = aaoTypes(a);
+      if (!ty) return;
+      const t = freeTime(ty);
+      if (t < bestT) { best = a; bestT = t; }
+    });
+    return best;
+  }
+  async function clickChosen(step) {
+    const a = chooseAao(step.aao);
+    if (a !== step.aao) { step.swapped = step.swapped || {}; step.swapped[a.caption] = (step.swapped[a.caption] || 0) + 1; }
+    return clickAao(a.id);
+  }
+
   async function clickPlan(plan) {
     let want = 0;
     const planAaoIds = new Set(plan.steps.filter((s) => s.kind !== 'fastest').map((s) => s.aao.id));
@@ -1177,6 +1244,7 @@
     const spec = (st) => (st.req ? st.req.types.length : 0);
     const ordered = plan.steps.map((st, i) => [st, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || spec(a[0]) - spec(b[0]) || a[1] - b[1]).map((x) => x[0]);
     for (const step of ordered) {
+      step.swapped = null;
       if (step.req) {
         const per = Math.max(1, step.aao.per || 1);
         const start = selectedOfTypes(step.req.types);
@@ -1186,7 +1254,7 @@
         want = want == null ? null : want + need;
         let have = start;
         for (let i = 0; i < Math.ceil(need / per) + 1 && have < step.req.n; i++) {
-          if (!(await clickAao(step.aao.id))) { step.missing = true; break; }
+          if (!(await clickChosen(step))) { step.missing = true; break; }
           step.done++;
           const total = document.querySelectorAll('.vehicle_checkbox:checked').length;
           const now = selectedOfTypes(step.req.types);
@@ -1227,7 +1295,7 @@
       }
       const n = vehCount(step.aao);
       want = want == null || n == null ? null : want + n * step.clicks;
-      for (let i = 0; i < step.clicks; i++) if (!(await clickAao(step.aao.id))) { step.missing = true; break; }
+      for (let i = 0; i < step.clicks; i++) if (!(await clickChosen(step))) { step.missing = true; break; }
     }
     return want;
   }
@@ -1299,7 +1367,8 @@
       const short = want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
       const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => (s.how === 'gemerkt' ? s.aao.caption.replace(/^schnellstes /, '') : s.label.replace(/^\d+× /, '')) + ': ' + s.picked.join(', '));
       if (gameMsgs.length) plan.gameMsgs = gameMsgs;
-      const trimTxt = plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '';
+      const swapTxt = plan.steps.filter((s) => s.swapped).map((s) => Object.entries(s.swapped).map(([k, v]) => v + '× ' + k + ' statt ' + s.aao.caption + ' (schneller)').join(', '));
+      const trimTxt = (swapTxt.length ? swapTxt.join('; ') + '. ' : '') + (plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '');
       panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + (plan.capped ? plan.capped.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
         (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), (short || gameMsgs.length) ? 'warn' : 'muted');
     } finally { GAME_MSGS = null; applying = false; }
@@ -1622,12 +1691,13 @@
         h('input', { type: 'text', readOnly: true, value: keyLabel(t.hotkey), style: { width: '110px' }, title: 'Hier klicken und die gewünschte Taste drücken',
           onkeydown: (e) => { e.preventDefault(); e.stopPropagation(); if (['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(e.key)) return; t.hotkey = e.key === 'Escape' ? '' : e.key; e.target.value = keyLabel(t.hotkey); } }),
         h('span', { class: 'muted' }, ' Feld anklicken und Taste drücken, Esc = aus. Wirkt nicht in Textfeldern.'))),
+      field('', chk('rdHeli', 'Hubschrauber (RTH, RTH Winde, ITH) trotzdem vorwählen, RTW, NEF usw. bleiben ausgenommen')),
       field('Gemerkte Einsatzarten', chk('learnedFastest', 'statt einer gemerkten Einzel-AAO das schnellste gleichwertige Fahrzeug nehmen, auch von anderen Organisationen (z. B. THW-Anh SwPu statt GW-S)')),
       field('Popup „Es fehlen …“', chk('suppressAlert', 'nicht als Browser-Meldung zeigen, sondern im Feld des Assistenten')),
       field('', chk('subtractDriving', 'eigene Fahrzeuge auf Anfahrt davon abziehen (das Spiel zählt bei „fehlt“ nur Fahrzeuge vor Ort)')),
       field('Vorschläge', chk('onlyLearned', 'nur gemerkte Einsatzarten vorwählen (keine eigenen Vorschläge aus Einsatz-AAO oder Anforderungen)')),
       field('Einsatz-AAO', chk('useNameAao', 'AAO mit genau dem Einsatznamen hat Vorrang')),
-      field('Rettungsdienst', chk('noRd', 'nie automatisch vorwählen (RTW, NEF, KTW, NAW, RTH …), auch nicht über Einsatz-AAO')),
+      field('Rettungsdienst', chk('noRd', 'nie automatisch vorwählen (RTW, NEF, KTW, NAW …), auch nicht über Einsatz-AAO')),
       field('Fahrzeugliste', chk('loadAll', 'weitere Fahrzeuge nachladen, wenn die geladenen nicht reichen')),
       field('Wahrscheinliche Fahrzeuge', h('span', null, 'mitnehmen ab ', h('input', { type: 'number', min: 0, max: 101, style: { width: '70px' }, value: t.chanceMin, oninput: (e) => { t.chanceMin = Number(e.target.value); } }), ' %  ', h('span', { class: 'muted' }, '(101 = nie, 0 = immer)'))),
       field('Knopf „merken“', chk('learnHint', 'im Einsatzfenster anzeigen'))));
@@ -1657,6 +1727,9 @@
       h('textarea', { rows: 8, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace', whiteSpace: 'pre' }, value: t.replace, oninput: (e) => { t.replace = e.target.value; showRepCheck(); } }),
       repCheck,
       h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.replace = DEFAULT_REPLACE; e.target.closest('fieldset').querySelector('textarea').value = DEFAULT_REPLACE; showRepCheck(); } }, 'Vorgabe wiederherstellen'))));
+    body.append(h('fieldset', null, h('legend', null, 'AAO durch schnellere AAO ersetzen'),
+      h('p', { class: 'muted' }, 'Je Zeile „AAO: Ersatz-AAO, …“. Beispiel „RTH: RTHI“: Wo sonst „RTH“ geklickt wird, nimmt der Assistent „RTHI“, wenn dessen Fahrzeug schneller da ist. Nur in diese Richtung, auch bei gemerkten Einsatzarten. Geht nur für AAO mit festen Fahrzeugtypen oder der Klasse RTH. Eine Winde ist damit nicht garantiert.'),
+      h('textarea', { rows: 3, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace', whiteSpace: 'pre' }, value: t.aaoSwap || '', oninput: (e) => { t.aaoSwap = e.target.value; } })));
     body.append(h('fieldset', null, h('legend', null, 'Darstellung'),
       field('Farbschema', h('select', { onchange: (e) => { t.theme = e.target.value; } },
         [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: t.theme === v }, l))))));
@@ -1676,7 +1749,7 @@
           localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
         } }, 'Alles zurücksetzen'))));
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
-      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'learnedFastest', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace'];
+      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'learnedFastest', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace', 'rdHeli', 'aaoSwap'];
       saveSettings((f) => { keys.forEach((k) => { f[k] = t[k]; }); });
       const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
       setFoot(h('span', null, 'Gespeichert.'));
