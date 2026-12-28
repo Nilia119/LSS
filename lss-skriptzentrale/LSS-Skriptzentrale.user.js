@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.1.0.202612280809
+// @version      1.1.0.202612280846
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-28T08:09:04.243Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-28T08:46:26.441Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.1.0.202612280809';
+  const VERSION = '1.1.0.202612280846';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -6858,11 +6858,11 @@ DLK 23/12 = DLK
   window.__lssPersonalUebersicht = { open: openUI, parsePersonals, loadSettings, VERSION, menuVisible: LSZ_MENU_VISIBLE, VREQ, canon, data: () => DATA };
 })();
     } }),
-    /* ===== Modul: Ausbau-Planer 0.11.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
-    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.11.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
+    /* ===== Modul: Ausbau-Planer 0.12.0 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.12.0","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.11.0';
+  const VERSION = '0.12.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -8037,41 +8037,58 @@ DLK 23/12 = DLK
   }
   function staffBox(p, onUpdate) {
     const b = p.b, d = persOf(b.id);
-    const box = h('div', { style: { marginTop: '10px' } }, h('b', null, 'Personal und Kaufeinheiten'));
+    const ui = S.ui || (S.ui = {});
+    // Ein-/Ausklappen: Zustand bleibt gemerkt (S.ui), umgeschaltet wird ohne Neuberechnung
+    const fold = (key, label, summary, body, extra) => {
+      const sumEl = h('span', { class: 'muted', style: { marginLeft: '6px', fontWeight: 'normal' } }, summary || '');
+      const arrow = h('span', { style: { display: 'inline-block', width: '14px' } });
+      const set = () => { const min = !!ui[key]; arrow.textContent = min ? '▸' : '▾'; body.style.display = min ? 'none' : ''; sumEl.style.display = min ? '' : 'none'; };
+      const head = h('div', { style: { marginTop: '6px' } },
+        h('span', { class: 'lap-fold', style: { cursor: 'pointer', userSelect: 'none' }, title: 'Ein- oder ausklappen',
+          onclick: () => { ui[key] = !ui[key]; save(); set(); } }, arrow, h('b', null, label), sumEl), extra || null);
+      set();
+      return h('div', null, head, body);
+    };
+    const body = h('div');
     const btn = h('button', { class: 'lap-btn sm', style: { marginLeft: '8px' }, onclick: () => {
       btn.disabled = true; btn.textContent = 'lädt …';
       loadPers(b.id).then(() => (onUpdate ? onUpdate() : render(true))).catch((e) => { btn.textContent = 'Fehler: ' + e.message; });
     } }, d ? 'Personal neu laden' : 'Personal laden');
-    box.append(btn);
-    if (!pu()) { box.append(h('div', { class: 'lap-help muted' }, 'Dafür muss die Personal-Übersicht eingeschaltet sein (sie kennt die Ausbildungen je Fahrzeug).')); return box; }
-    if (!d) { box.append(h('div', { class: 'lap-help muted' }, 'Noch keine Personaldaten für diese Wache.')); return box; }
+    const wrap = (summary) => h('div', { style: { marginTop: '10px' } }, fold('staffMin', 'Personal und Kaufeinheiten', summary, body, btn));
+    if (!pu()) { body.append(h('div', { class: 'lap-help muted' }, 'Dafür muss die Personal-Übersicht eingeschaltet sein (sie kennt die Ausbildungen je Fahrzeug).')); return wrap(''); }
+    if (!d) { body.append(h('div', { class: 'lap-help muted' }, 'Noch keine Personaldaten für diese Wache.')); return wrap('keine Personaldaten'); }
     const age = d.t ? Math.round((Date.now() - d.t) / 3600000) : null;
-    if (d.fs == null) { box.append(h('div', { class: 'lap-help warn' }, 'Die gespeicherten Daten kennen „frei/gebunden“ noch nicht. Bitte Personal neu laden.')); return box; }
+    if (d.fs == null) { body.append(h('div', { class: 'lap-help warn' }, 'Die gespeicherten Daten kennen „frei/gebunden“ noch nicht. Bitte Personal neu laden.')); return wrap('bitte neu laden'); }
     const groups = buyGroups(p);
     // Ausbildungen, die für diese Kaufeinheiten zählen
     const trs = [...new Set(groups.flatMap((g) => g.vids.flatMap((v) => seatsOf(v).seats.map((x) => x.tr).concat((seatsOf(v).trailer || []).map((x) => x[0])))).filter(Boolean))]
       .filter((tr) => ((d.e || {})[tr] || 0) > 0);   // Ausbildungen, die niemand hat, stehen unten bei „fehlen“
     const freeWith = (tr) => Object.entries(d.fs).reduce((a, [k, n]) => a + (k.split('|').includes(tr) ? n : 0), 0);
-    box.append(h('div', { class: 'lap-help' }, 'Personal ' + d.n + ', davon frei (keinem Fahrzeug fest zugewiesen) ' + d.f + (d.u ? ', im Unterricht ' + d.u : ''),
+    body.append(h('div', { class: 'lap-help' }, 'Personal ' + d.n + ', davon frei (keinem Fahrzeug fest zugewiesen) ' + d.f + (d.u ? ', im Unterricht ' + d.u : ''),
       age != null ? h('span', { class: 'muted' }, ' · Stand vor ' + (age < 1 ? 'unter 1' : age) + ' Std.') : null));
-    if (trs.length) box.append(h('table', { class: 'lap-mini', style: { maxWidth: '520px' } },
-      h('tr', null, h('th', null, 'Ausbildung'), h('th', { class: 'r' }, 'haben'), h('th', { class: 'r' }, 'davon frei')),
-      trs.map((tr) => h('tr', null, h('td', null, tr), h('td', { class: 'r' }, (d.e || {})[tr] || 0), h('td', { class: 'r' }, freeWith(tr))))));
-    if (!groups.length) { box.append(h('div', { class: 'lap-help muted' }, 'Keine fehlenden Fahrzeuge.')); return box; }
-    box.append(h('table', { class: 'lap-mini', style: { marginTop: '6px' } },
-      h('tr', null, h('th', null, 'Kaufeinheit'), h('th', null, 'Fahrzeuge'), h('th', { class: 'r' }, 'Besatzung'), h('th', null, 'Ergebnis'), h('th', { class: 'r' }, 'Kosten')),
-      groups.map((g) => {
-        const c = staffCheck(g.vids, d);
-        const by = {}; g.vids.forEach((v) => { by[v] = (by[v] || 0) + 1; });
-        return h('tr', null, h('td', null, g.name), h('td', null, Object.entries(by).map(([v, n]) => n + '× ' + vehName(v)).join(', ')),
-          h('td', { class: 'r' }, c.need),
-          h('td', { class: c.missing ? 'err' : 'ok' }, c.missing
-            ? (c.missing === 1 ? 'fehlt 1 Person' : 'fehlen ' + c.missing + ' Personen') + (Object.keys(c.short).length ? ' (' + Object.entries(c.short).map(([t, n]) => n + '× ' + t).join(', ') + ')' : '')
-            : '✓ kann voll besetzt gekauft werden'),
-          h('td', { class: 'r muted' }, fmtCr(g.cost)));
-      })));
-    box.append(h('div', { class: 'lap-help muted' }, 'Jede freie Person zählt je Kaufeinheit nur einmal, auch wenn sie mehrere Ausbildungen hat. Kaufeinheiten werden einzeln geprüft, nicht zusammen. Besatzung = höchste Besatzung der Fahrzeuge.'));
-    return box;
+    if (trs.length) body.append(fold('staffTrMin', 'Ausbildungen', trs.length + (trs.length === 1 ? ' Ausbildung' : ' Ausbildungen'),
+      h('table', { class: 'lap-mini', style: { maxWidth: '520px' } },
+        h('tr', null, h('th', null, 'Ausbildung'), h('th', { class: 'r' }, 'haben'), h('th', { class: 'r' }, 'davon frei')),
+        trs.map((tr) => h('tr', null, h('td', null, tr), h('td', { class: 'r' }, (d.e || {})[tr] || 0), h('td', { class: 'r' }, freeWith(tr)))))));
+    if (!groups.length) { body.append(h('div', { class: 'lap-help muted' }, 'Keine fehlenden Fahrzeuge.')); return wrap('keine fehlenden Fahrzeuge'); }
+    const checks = groups.map((g) => staffCheck(g.vids, d));
+    const okN = checks.filter((c) => !c.missing).length;
+    const okSum = okN + ' von ' + groups.length + ' Kaufeinheiten voll besetzt kaufbar';
+    body.append(fold('staffKfMin', 'Kaufeinheiten', okSum,
+      h('table', { class: 'lap-mini' },
+        h('tr', null, h('th', null, 'Kaufeinheit'), h('th', null, 'Fahrzeuge'), h('th', { class: 'r' }, 'Besatzung'), h('th', null, 'Ergebnis'), h('th', { class: 'r' }, 'Kosten')),
+        groups.map((g, i) => {
+          const c = checks[i];
+          const by = {}; g.vids.forEach((v) => { by[v] = (by[v] || 0) + 1; });
+          return h('tr', null, h('td', null, g.name), h('td', null, Object.entries(by).map(([v, n]) => n + '× ' + vehName(v)).join(', ')),
+            h('td', { class: 'r' }, c.need),
+            h('td', { class: c.missing ? 'err' : 'ok' }, c.missing
+              ? (c.missing === 1 ? 'fehlt 1 Person' : 'fehlen ' + c.missing + ' Personen') + (Object.keys(c.short).length ? ' (' + Object.entries(c.short).map(([t, n]) => n + '× ' + t).join(', ') + ')' : '')
+              : '✓ kann voll besetzt gekauft werden'),
+            h('td', { class: 'r muted' }, fmtCr(g.cost)));
+        }))));
+    body.append(h('div', { class: 'lap-help muted' }, 'Jede freie Person zählt je Kaufeinheit nur einmal, auch wenn sie mehrere Ausbildungen hat. Kaufeinheiten werden einzeln geprüft, nicht zusammen. Besatzung = höchste Besatzung der Fahrzeuge.'));
+    return wrap(okSum);
   }
   function staffChip(p) {
     if (!pu() || !pu().data) return null;
@@ -12470,7 +12487,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 })();
     } })
   ];
-  const NEWS = [{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.9.0","text":["Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.","Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.11.0","text":["„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.","Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.1","text":["Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
+  const NEWS = [{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.0","text":["„Personal und Kaufeinheiten“ lässt sich ein- und ausklappen, als Ganzes und getrennt nach „Ausbildungen“ und „Kaufeinheiten“. Ein Klick auf die Überschrift genügt, der Zustand bleibt gemerkt.","Eingeklappt steht eine Kurzinfo daneben, z. B. „12 von 14 Kaufeinheiten voll besetzt kaufbar“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.9.0","text":["Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.","Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.11.0","text":["„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.","Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.1","text":["Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
 
   /* ---------- Automatische Sicherung ----------
    * Das Zusatzskript „LSS Sicherung“ (sicherung/) bewahrt eine Kopie im Speicher von Tampermonkey auf,

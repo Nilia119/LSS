@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.11.0
+// @version      0.12.0
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.11.0';
+  const VERSION = '0.12.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -1186,41 +1186,58 @@
   }
   function staffBox(p, onUpdate) {
     const b = p.b, d = persOf(b.id);
-    const box = h('div', { style: { marginTop: '10px' } }, h('b', null, 'Personal und Kaufeinheiten'));
+    const ui = S.ui || (S.ui = {});
+    // Ein-/Ausklappen: Zustand bleibt gemerkt (S.ui), umgeschaltet wird ohne Neuberechnung
+    const fold = (key, label, summary, body, extra) => {
+      const sumEl = h('span', { class: 'muted', style: { marginLeft: '6px', fontWeight: 'normal' } }, summary || '');
+      const arrow = h('span', { style: { display: 'inline-block', width: '14px' } });
+      const set = () => { const min = !!ui[key]; arrow.textContent = min ? '▸' : '▾'; body.style.display = min ? 'none' : ''; sumEl.style.display = min ? '' : 'none'; };
+      const head = h('div', { style: { marginTop: '6px' } },
+        h('span', { class: 'lap-fold', style: { cursor: 'pointer', userSelect: 'none' }, title: 'Ein- oder ausklappen',
+          onclick: () => { ui[key] = !ui[key]; save(); set(); } }, arrow, h('b', null, label), sumEl), extra || null);
+      set();
+      return h('div', null, head, body);
+    };
+    const body = h('div');
     const btn = h('button', { class: 'lap-btn sm', style: { marginLeft: '8px' }, onclick: () => {
       btn.disabled = true; btn.textContent = 'lädt …';
       loadPers(b.id).then(() => (onUpdate ? onUpdate() : render(true))).catch((e) => { btn.textContent = 'Fehler: ' + e.message; });
     } }, d ? 'Personal neu laden' : 'Personal laden');
-    box.append(btn);
-    if (!pu()) { box.append(h('div', { class: 'lap-help muted' }, 'Dafür muss die Personal-Übersicht eingeschaltet sein (sie kennt die Ausbildungen je Fahrzeug).')); return box; }
-    if (!d) { box.append(h('div', { class: 'lap-help muted' }, 'Noch keine Personaldaten für diese Wache.')); return box; }
+    const wrap = (summary) => h('div', { style: { marginTop: '10px' } }, fold('staffMin', 'Personal und Kaufeinheiten', summary, body, btn));
+    if (!pu()) { body.append(h('div', { class: 'lap-help muted' }, 'Dafür muss die Personal-Übersicht eingeschaltet sein (sie kennt die Ausbildungen je Fahrzeug).')); return wrap(''); }
+    if (!d) { body.append(h('div', { class: 'lap-help muted' }, 'Noch keine Personaldaten für diese Wache.')); return wrap('keine Personaldaten'); }
     const age = d.t ? Math.round((Date.now() - d.t) / 3600000) : null;
-    if (d.fs == null) { box.append(h('div', { class: 'lap-help warn' }, 'Die gespeicherten Daten kennen „frei/gebunden“ noch nicht. Bitte Personal neu laden.')); return box; }
+    if (d.fs == null) { body.append(h('div', { class: 'lap-help warn' }, 'Die gespeicherten Daten kennen „frei/gebunden“ noch nicht. Bitte Personal neu laden.')); return wrap('bitte neu laden'); }
     const groups = buyGroups(p);
     // Ausbildungen, die für diese Kaufeinheiten zählen
     const trs = [...new Set(groups.flatMap((g) => g.vids.flatMap((v) => seatsOf(v).seats.map((x) => x.tr).concat((seatsOf(v).trailer || []).map((x) => x[0])))).filter(Boolean))]
       .filter((tr) => ((d.e || {})[tr] || 0) > 0);   // Ausbildungen, die niemand hat, stehen unten bei „fehlen“
     const freeWith = (tr) => Object.entries(d.fs).reduce((a, [k, n]) => a + (k.split('|').includes(tr) ? n : 0), 0);
-    box.append(h('div', { class: 'lap-help' }, 'Personal ' + d.n + ', davon frei (keinem Fahrzeug fest zugewiesen) ' + d.f + (d.u ? ', im Unterricht ' + d.u : ''),
+    body.append(h('div', { class: 'lap-help' }, 'Personal ' + d.n + ', davon frei (keinem Fahrzeug fest zugewiesen) ' + d.f + (d.u ? ', im Unterricht ' + d.u : ''),
       age != null ? h('span', { class: 'muted' }, ' · Stand vor ' + (age < 1 ? 'unter 1' : age) + ' Std.') : null));
-    if (trs.length) box.append(h('table', { class: 'lap-mini', style: { maxWidth: '520px' } },
-      h('tr', null, h('th', null, 'Ausbildung'), h('th', { class: 'r' }, 'haben'), h('th', { class: 'r' }, 'davon frei')),
-      trs.map((tr) => h('tr', null, h('td', null, tr), h('td', { class: 'r' }, (d.e || {})[tr] || 0), h('td', { class: 'r' }, freeWith(tr))))));
-    if (!groups.length) { box.append(h('div', { class: 'lap-help muted' }, 'Keine fehlenden Fahrzeuge.')); return box; }
-    box.append(h('table', { class: 'lap-mini', style: { marginTop: '6px' } },
-      h('tr', null, h('th', null, 'Kaufeinheit'), h('th', null, 'Fahrzeuge'), h('th', { class: 'r' }, 'Besatzung'), h('th', null, 'Ergebnis'), h('th', { class: 'r' }, 'Kosten')),
-      groups.map((g) => {
-        const c = staffCheck(g.vids, d);
-        const by = {}; g.vids.forEach((v) => { by[v] = (by[v] || 0) + 1; });
-        return h('tr', null, h('td', null, g.name), h('td', null, Object.entries(by).map(([v, n]) => n + '× ' + vehName(v)).join(', ')),
-          h('td', { class: 'r' }, c.need),
-          h('td', { class: c.missing ? 'err' : 'ok' }, c.missing
-            ? (c.missing === 1 ? 'fehlt 1 Person' : 'fehlen ' + c.missing + ' Personen') + (Object.keys(c.short).length ? ' (' + Object.entries(c.short).map(([t, n]) => n + '× ' + t).join(', ') + ')' : '')
-            : '✓ kann voll besetzt gekauft werden'),
-          h('td', { class: 'r muted' }, fmtCr(g.cost)));
-      })));
-    box.append(h('div', { class: 'lap-help muted' }, 'Jede freie Person zählt je Kaufeinheit nur einmal, auch wenn sie mehrere Ausbildungen hat. Kaufeinheiten werden einzeln geprüft, nicht zusammen. Besatzung = höchste Besatzung der Fahrzeuge.'));
-    return box;
+    if (trs.length) body.append(fold('staffTrMin', 'Ausbildungen', trs.length + (trs.length === 1 ? ' Ausbildung' : ' Ausbildungen'),
+      h('table', { class: 'lap-mini', style: { maxWidth: '520px' } },
+        h('tr', null, h('th', null, 'Ausbildung'), h('th', { class: 'r' }, 'haben'), h('th', { class: 'r' }, 'davon frei')),
+        trs.map((tr) => h('tr', null, h('td', null, tr), h('td', { class: 'r' }, (d.e || {})[tr] || 0), h('td', { class: 'r' }, freeWith(tr)))))));
+    if (!groups.length) { body.append(h('div', { class: 'lap-help muted' }, 'Keine fehlenden Fahrzeuge.')); return wrap('keine fehlenden Fahrzeuge'); }
+    const checks = groups.map((g) => staffCheck(g.vids, d));
+    const okN = checks.filter((c) => !c.missing).length;
+    const okSum = okN + ' von ' + groups.length + ' Kaufeinheiten voll besetzt kaufbar';
+    body.append(fold('staffKfMin', 'Kaufeinheiten', okSum,
+      h('table', { class: 'lap-mini' },
+        h('tr', null, h('th', null, 'Kaufeinheit'), h('th', null, 'Fahrzeuge'), h('th', { class: 'r' }, 'Besatzung'), h('th', null, 'Ergebnis'), h('th', { class: 'r' }, 'Kosten')),
+        groups.map((g, i) => {
+          const c = checks[i];
+          const by = {}; g.vids.forEach((v) => { by[v] = (by[v] || 0) + 1; });
+          return h('tr', null, h('td', null, g.name), h('td', null, Object.entries(by).map(([v, n]) => n + '× ' + vehName(v)).join(', ')),
+            h('td', { class: 'r' }, c.need),
+            h('td', { class: c.missing ? 'err' : 'ok' }, c.missing
+              ? (c.missing === 1 ? 'fehlt 1 Person' : 'fehlen ' + c.missing + ' Personen') + (Object.keys(c.short).length ? ' (' + Object.entries(c.short).map(([t, n]) => n + '× ' + t).join(', ') + ')' : '')
+              : '✓ kann voll besetzt gekauft werden'),
+            h('td', { class: 'r muted' }, fmtCr(g.cost)));
+        }))));
+    body.append(h('div', { class: 'lap-help muted' }, 'Jede freie Person zählt je Kaufeinheit nur einmal, auch wenn sie mehrere Ausbildungen hat. Kaufeinheiten werden einzeln geprüft, nicht zusammen. Besatzung = höchste Besatzung der Fahrzeuge.'));
+    return wrap(okSum);
   }
   function staffChip(p) {
     if (!pu() || !pu().data) return null;
