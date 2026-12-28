@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.12.0
+// @version      0.12.1
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.12.0';
+  const VERSION = '0.12.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -1158,25 +1158,30 @@
   // Ohne Soll: Fahrzeuge der Erweiterungen mit eigenen Stellplätzen, die noch nicht auf der Wache stehen.
   function buyGroups(p) {
     const bt = p.b.building_type, ex = EXT[bt] || {};
-    const extOf = (vid) => Object.keys(ex).find((k) => ex[k].only.some((o, i) => o && ex[k].lots[i].some((l) => l.includes(vid))));
+    // nur Erweiterungen, die gebaut oder im Bau sind
+    const have = new Set((p.b.extensions || []).map((e) => norm(e.caption)));
+    const hasVid = (k, vid) => ex[k].only.some((o, i) => o && ex[k].lots[i].some((l) => l.includes(vid)));
+    const extOf = (vid) => Object.keys(ex).find((k) => have.has(k) && hasVid(k, vid)) || Object.keys(ex).find((k) => hasVid(k, vid));
     const groups = {};
     const add = (name, vid, n) => { const g = (groups[name] = groups[name] || { name, v: {} }); g.v[vid] = (g.v[vid] || 0) + n; };
     if (hasSoll(p.soll)) {
       for (const [key, n] of Object.entries(p.missVeh)) {
         const vid = keyIds(key)[0];
         const k = extOf(vid);
+        if (k && !have.has(k)) continue;   // Erweiterung fehlt noch: steht oben bei den fehlenden Erweiterungen
         const rule = !k && p.soll.rules.find((r) => parseItems(r.items, [bt]).veh[key]);
         add(k ? ex[k].name : rule ? rule.name : 'Weitere Fahrzeuge', vid, n);
       }
     } else {
-      const have = {};
-      (VBY[p.b.id] || []).forEach((v) => { have[v.vehicle_type] = (have[v.vehicle_type] || 0) + 1; });
+      const haveV = {};
+      (VBY[p.b.id] || []).forEach((v) => { haveV[v.vehicle_type] = (haveV[v.vehicle_type] || 0) + 1; });
       for (const [k, e] of Object.entries(ex)) {
+        if (!have.has(k)) continue;
         const lots = e.lots.slice(0, 1).flat().filter((l) => l.length === 1).map((l) => l[0]);
         if (!lots.length) continue;
         const want = {};
         lots.forEach((t) => { want[t] = (want[t] || 0) + 1; });
-        for (const [t, n] of Object.entries(want)) { const m = n - (have[t] || 0); if (m > 0) add(e.name, Number(t), m); }
+        for (const [t, n] of Object.entries(want)) { const m = n - (haveV[t] || 0); if (m > 0) add(e.name, Number(t), m); }
       }
     }
     return Object.values(groups).map((g) => {
@@ -1191,10 +1196,12 @@
     const fold = (key, label, summary, body, extra) => {
       const sumEl = h('span', { class: 'muted', style: { marginLeft: '6px', fontWeight: 'normal' } }, summary || '');
       const arrow = h('span', { style: { display: 'inline-block', width: '14px' } });
-      const set = () => { const min = !!ui[key]; arrow.textContent = min ? '▸' : '▾'; body.style.display = min ? 'none' : ''; sumEl.style.display = min ? '' : 'none'; };
+      let fb = null;
+      const set = () => { const min = !!ui[key]; if (fb) fb.textContent = min ? 'Ausklappen' : 'Einklappen'; arrow.textContent = min ? '▸' : '▾'; body.style.display = min ? 'none' : ''; sumEl.style.display = min ? '' : 'none'; };
+      const tgl = () => { ui[key] = !ui[key]; save(); set(); };
+      fb = h('button', { class: 'lap-btn sm', style: { marginLeft: '8px' }, onclick: tgl });
       const head = h('div', { style: { marginTop: '6px' } },
-        h('span', { class: 'lap-fold', style: { cursor: 'pointer', userSelect: 'none' }, title: 'Ein- oder ausklappen',
-          onclick: () => { ui[key] = !ui[key]; save(); set(); } }, arrow, h('b', null, label), sumEl), extra || null);
+        h('span', { class: 'lap-fold', style: { cursor: 'pointer', userSelect: 'none' }, title: 'Ein- oder ausklappen', onclick: tgl }, arrow, h('b', null, label), sumEl), fb, extra || null);
       set();
       return h('div', null, head, body);
     };
