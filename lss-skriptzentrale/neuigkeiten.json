@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-28", "modul": "alarm-assistent", "version": "1.10.0", "text": [
+    "Neue Fahrzeugtypen des Spiels werden jetzt automatisch erkannt. Der Assistent liest ihre Namen aus dem AAO-Formular des Spiels, also ohne Update des Scripts.",
+    "Behoben: Bei gemerkten Einsatzarten fehlte nach „Fahrzeuge nachladen“ manchmal ein Fahrzeug, das erst durch das Nachladen frei wurde."] },
   { "datum": "2026-12-28", "modul": "ausbau-planer", "version": "0.12.1", "text": [
     "„Personal und Kaufeinheiten“: Zum Ein- und Ausklappen gibt es jetzt einen sichtbaren Knopf neben jeder Überschrift.",
     "Als Kaufeinheiten erscheinen nur noch Züge und Fachgruppen, deren Erweiterung gebaut oder im Bau ist."] },
