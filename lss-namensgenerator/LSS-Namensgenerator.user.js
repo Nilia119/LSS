@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Namensgenerator
 // @namespace    lss-namensgenerator
-// @version      1.10.0
+// @version      1.10.1
 // @description  Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -663,24 +663,25 @@ DLK 23/12 = DLK
   /* ------------------------------------------------------------------ *
    * Daten aus LSS
    * ------------------------------------------------------------------ */
-  async function getJson(url) {
-    const res = await fetch(url, { credentials: 'same-origin' });
+  async function getJson(url, fresh) {
+    // fresh: am Browser-Zwischenspeicher vorbei (z. B. direkt nach dem Kauf eines Fahrzeugs)
+    const res = await fetch(fresh ? url + (url.includes('?') ? '&' : '?') + '_=' + Date.now() : url, { credentials: 'same-origin', cache: fresh ? 'no-store' : 'default' });
     if (!res.ok) throw new Error(url + ' -> HTTP ' + res.status);
     return res.json();
   }
   // Lädt genau eine Wache und ihre Fahrzeuge (nichts wird zwischengespeichert)
-  async function loadStation(bid) {
+  async function loadStation(bid, fresh) {
     bid = Number(bid);
     let b = null;
     let vehicles = null;
-    try { b = await getJson('/api/buildings/' + bid); } catch (e) { b = null; }
+    try { b = await getJson('/api/buildings/' + bid, fresh); } catch (e) { b = null; }
     try {
-      const j = await getJson('/api/buildings/' + bid + '/vehicles');
+      const j = await getJson('/api/buildings/' + bid + '/vehicles', fresh);
       vehicles = Array.isArray(j) ? j : (j && Array.isArray(j.result) ? j.result : null);
     } catch (e) { vehicles = null; }
     if (!b || !vehicles) {
       // Ersatz: Wachenseite selbst auslesen
-      const html = await (await fetch('/buildings/' + bid, { credentials: 'same-origin' })).text();
+      const html = await (await fetch('/buildings/' + bid, { credentials: 'same-origin', cache: fresh ? 'no-store' : 'default' })).text();
       const doc = new DOMParser().parseFromString(html, 'text/html');
       if (!b) {
         const h1 = doc.querySelector('h1');
@@ -703,14 +704,15 @@ DLK 23/12 = DLK
     return { building: b, vehicles };
   }
   // Wache eines Fahrzeugs herausfinden (Seite „Fahrzeug bearbeiten“)
-  async function buildingOfVehicle(vehicleId) {
+  // Liefert { buildingId, vehicle } – vehicle ist null, wenn die API es (noch) nicht kennt
+  async function vehicleInfo(vehicleId) {
     try {
-      const v = await getJson('/api/vehicles/' + vehicleId);
-      if (v && v.building_id) return v.building_id;
+      const v = await getJson('/api/vehicles/' + vehicleId, true);
+      if (v && v.building_id) return { buildingId: Number(v.building_id), vehicle: v };
     } catch (e) { /* Ersatz unten */ }
     const a = document.querySelector('a[href^="/buildings/"]');
     const m = a && a.getAttribute('href').match(/^\/buildings\/(\d+)/);
-    if (m) return Number(m[1]);
+    if (m) return { buildingId: Number(m[1]), vehicle: null };
     throw new Error('Wache des Fahrzeugs nicht gefunden');
   }
 
@@ -1503,8 +1505,14 @@ DLK 23/12 = DLK
       btn.disabled = true;
       info.textContent = 'Berechne Namen …';
       try {
-        const st = await loadStation(await buildingOfVehicle(vehicleId));
-        const res = computeNames(st.vehicles, [st.building]).find((x) => x.vehicle.id === vehicleId);
+        // Frisch laden: direkt nach dem Kauf fehlt das neue Fahrzeug sonst oft noch in der Liste der Wache
+        const vi = await vehicleInfo(vehicleId);
+        const st = await loadStation(vi.buildingId, true);
+        if (!st.vehicles.some((x) => Number(x.id) === vehicleId)) {
+          if (vi.vehicle) st.vehicles.push(Object.assign({}, vi.vehicle, { building_id: vi.buildingId }));
+          else throw new Error('Das Fahrzeug ist in der Liste der Wache noch nicht zu sehen. Bitte in ein paar Sekunden noch einmal versuchen.');
+        }
+        const res = computeNames(st.vehicles, [st.building]).find((x) => Number(x.vehicle.id) === vehicleId);
         if (res && !res.newName && res.prefix) {
           const old = input.value;
           input.value = res.prefix;
