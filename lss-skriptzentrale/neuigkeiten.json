@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-28", "modul": "alarm-assistent", "version": "1.10.1", "text": [
+    "Behoben: Fehlten z. B. 1 DGL und 2 FuStW, wurde die DGL doppelt angerechnet und der zweite FuStW nicht vorgewählt. Jetzt kommen 1 DGL und 1 FuStW.",
+    "Auch bei gemerkten Einsatzarten werden nur so viele DGL vorgewählt, wie der Einsatz verlangt. Bringt ein gemerkter Knopf (z. B. „3xFuStW+DGL“) eine DGL zu viel mit, wird sie abgewählt und durch den schnellsten freien FuStW ersetzt."] },
   { "datum": "2026-12-28", "modul": "alarm-assistent", "version": "1.10.0", "text": [
     "Neue Fahrzeugtypen des Spiels werden jetzt automatisch erkannt. Der Assistent liest ihre Namen aus dem AAO-Formular des Spiels, also ohne Update des Scripts.",
     "Behoben: Bei gemerkten Einsatzarten fehlte nach „Fahrzeuge nachladen“ manchmal ein Fahrzeug, das erst durch das Nachladen frei wurde."] },

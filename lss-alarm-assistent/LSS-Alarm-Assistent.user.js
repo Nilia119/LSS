@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.10.0
+// @version      1.10.1
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.10.0';
+  const VERSION = '1.10.1';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -538,7 +538,13 @@
       const set = new Set(x.types);
       let have = 0; const from = [];
       planned.forEach((p) => {
-        if ([...p.types].every((t) => set.has(t))) { have += p.n; from.push(p.n + '× ' + p.label); }
+        if ([...p.types].every((t) => set.has(t))) {
+          have += p.n; from.push(p.n + '× ' + p.label);
+          // schon angerechnet: diese Typen später nicht noch einmal als „kommt mit“ zählen
+          plan.credited = plan.credited || {};
+          const c = plan.credited[x.r.label] = plan.credited[x.r.label] || new Set();
+          p.types.forEach((t) => c.add(String(t)));
+        }
       });
       const n = Math.max(0, x.r.n - have);
       if (have > 0) {
@@ -850,7 +856,18 @@
     if (learned && learned.picks && Object.keys(learned.picks).length) {
       plan.source = 'gemerkte Zuordnung' + (lf.variant ? ' (gemerkt für Variante ' + lf.key + ', bitte prüfen)' : '');
       const fast = parseFastest(S.fastest, aaos);
-      plan.caps = {};
+      plan.caps = {}; plan.learnedPlan = true;
+      // Höchstzahl DGL auch hier: so viele, wie die Einsatzart bzw. die Fehl-Meldung verlangt
+      try {
+        const reqs = await loadRequirements(info);
+        const miss = vehiclesAlreadyAssigned() > 0 ? parseMissing(reqs.req.map((r) => r.label)) : null;
+        const list = miss && miss.list.length ? miss.list : reqs.req;
+        if (list && (list.length || reqs.req.length)) {
+          CAP_TYPES.forEach((t) => {
+            plan.caps[t] = list.filter((r) => { const ty = typesForLabel(r.label); return ty.length === 1 && ty[0] === t; }).reduce((m, r) => Math.max(m, r.n), 0);
+          });
+        }
+      } catch (e) { /* ohne Anforderungen keine Höchstzahl */ }
       Object.entries(learned.picks).forEach(([id, n]) => {
         const aao = byId(id);
         if (S.noRd && aaoHasRd(aao)) { plan.skipped.push(aao.caption + ' (enthält Rettungsdienst)'); return; }
@@ -943,8 +960,9 @@
         const single = aaos.find((a) => a.single && !/^t:/.test(a.single) && nameKey(a.caption) === norm(LSS_TYPES[type]));
         if (single) keys.add(single.single);
       };
-      (rule || []).forEach((o) => { if (o.type != null) addType(o.type); });
-      repTypes.forEach(addType);
+      const credited = (plan.credited || {})[label] || new Set();
+      (rule || []).forEach((o) => { if (o.type != null && !credited.has(String(o.type))) addType(o.type); });
+      repTypes.filter((t) => !credited.has(String(t))).forEach(addType);
       (CLASS_MAP[label] || []).forEach((k) => keys.delete(k));
       return [...keys];
     };
@@ -1096,7 +1114,7 @@
       if (!removed) continue;
       await sleep(100);
       // Zählten sie für eine breitere Anforderung (Funkstreifenwagen), dort durch FuStW ersetzen
-      const broad = (plan.steps || []).some((st) => (st.req && st.req.types.includes(t)) || st.kind === 'fastest');
+      const broad = plan.learnedPlan || (plan.steps || []).some((st) => (st.req && st.req.types.includes(t)) || st.kind === 'fastest');
       let refilled = 0;
       if (broad) {
         for (let i = 0; i < removed; i++) {
