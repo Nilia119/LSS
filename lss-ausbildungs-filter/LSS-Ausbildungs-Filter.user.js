@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbildungs-Filter
 // @namespace    lss-ausbildungs-filter
-// @version      0.4.0
+// @version      0.4.1
 // @description  Blendet beim Ausbilden alle Wachen aus, deren Personal die gewählte Ausbildung schon komplett hat (oder gerade macht), und zeigt bei den übrigen an, wie viele noch offen sind. Nutzt auf Wunsch den Bedarf aus der Personal-Übersicht.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.4.0';
+  const VERSION = '0.4.1';
 
   /*
    * Wichtig: Dieses Script filtert nur die Anzeige auf der Ausbildungsseite einer Schule.
@@ -54,12 +54,16 @@
     if (!NEED || !edu) return null;
     const courses = NEED.courses || {};
     const trs = Object.values(courses);
-    if (edu.name) {
-      const n = normName(edu.name);
+    for (const name of [edu.name, edu.full]) {
+      if (!name) continue;
+      const n = normName(name);
       if (courses[n]) return courses[n];
-      const stripped = normName(edu.name.replace(/\s*(Lehrgang|-?Ausbildung|Fortbildung|Schulung)\s*$/i, ''));
+      const stripped = normName(name.replace(/\s*(Lehrgang|-?Ausbildung|Fortbildung|Schulung)\s*$/i, ''));
       for (const tr of trs) if (normName(tr) === stripped) return tr;
-      // Name mit Zusätzen (z. B. Kosten, Dauer, „Verband“): längsten enthaltenen Lehrgangsnamen nehmen
+    }
+    // Name mit Zusätzen (z. B. Kosten, Dauer, „Verband“): längsten enthaltenen Lehrgangsnamen nehmen
+    const n = normName(edu.full || edu.name || '');
+    if (n) {
       let best = null, bestLen = 0;
       for (const [c, tr] of Object.entries(courses)) if (c.length > bestLen && n.includes(c)) { best = tr; bestLen = c.length; }
       if (best) return best;
@@ -103,7 +107,10 @@
       let name = '';
       if (f.tagName === 'SELECT') name = (f.selectedOptions[0] || {}).textContent || '';
       else name = ((f.closest('label') || f.parentElement || {}).textContent || '');
-      return { key: parts[0], id: /^\d+$/.test(id) ? id : null, name: name.replace(/\s+/g, ' ').replace(/\(.*\)\s*$/, '').trim(), raw: f.value };
+      // Nur die letzte Klammer (Dauer o. Ä.) abschneiden: „Hundeführer (Schutzhund) (7 Tage)“ -> „Hundeführer (Schutzhund)“.
+      // Die volle Beschriftung bleibt für den Abgleich erhalten, falls die Klammer zum Namen gehört (z. B. ohne Dauer).
+      const full = name.replace(/\s+/g, ' ').trim();
+      return { key: parts[0], id: /^\d+$/.test(id) ? id : null, name: full.replace(/\s*\([^()]*\)\s*$/, '').trim() || full, full, raw: f.value };
     }
     // Seite eines laufenden Lehrgangs (z. B. Verbands-Lehrgang beitreten): keine Auswahl, Lehrgang steht fest
     if (document.querySelector('[name="education_select"]')) return null;

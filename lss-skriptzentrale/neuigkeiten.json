@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-28", "modul": "ausbildungs-filter", "version": "0.4.1", "text": [
+    "Behoben: Bei Lehrgängen mit Klammer im Namen, z. B. „Hundeführer (Schutzhund)“, „Hundertschaftsführer (FüKw)“ oder „Zugführer (leBefKw)“, wurde der Lehrgang nicht erkannt. Der Filter wollte dann an fast jeder Wache das ganze Personal ausbilden. Jetzt gilt auch dort der Bedarf aus der Personal-Übersicht."] },
+  { "datum": "2026-12-28", "modul": "personal-uebersicht", "version": "0.15.2", "text": [
+    "Sollwerte: Die Liste zeigt jetzt alle Ausbildungen, die zum Wachentyp passen, auch wenn sie an deinen Wachen noch niemand hat, z. B. „Hundertschaftsführer (FüKw)“."] },
   { "datum": "2026-12-28", "modul": "alarm-assistent", "version": "1.12.1", "text": [
     "Verständlichere Anzeige: statt „schnellstes statt LF“ steht jetzt „5× LF oder gleichwertig ← gemerkt, schnellstes aus 27 Typen“, bei Regeln z. B. „RW/HLF 20/HLF 10/GKW (schnellste)“."] },
   { "datum": "2026-12-28", "modul": "statistik", "version": "0.8.0", "text": [
