@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-28", "modul": "namensgenerator", "version": "1.10.1", "text": [
+    "„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."] },
   { "datum": "2026-12-28", "modul": "skriptzentrale", "version": "1.1.0", "text": [
     "Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.",
     "Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."] },
