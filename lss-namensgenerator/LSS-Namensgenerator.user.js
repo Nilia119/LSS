@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Namensgenerator
 // @namespace    lss-namensgenerator
-// @version      1.10.1
+// @version      1.11.0
 // @description  Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -534,6 +534,8 @@ DLK 23/12 = DLK
     rowsVersion: '1.9',
     // Anfang der Kennung, den „Namen generieren“ vorgibt, wenn ein Hubschrauber noch keine hat
     kennungVorgabe: { RTH: 'Christoph ', POLH: 'D-HPN' },
+    // Schichten der THW-Boote (FGr Wassergefahren): I/II/III am Namensende -> Arbeitszeit am Fahrzeug
+    schichten: { aktiv: true, typen: [66, 67, 68], I: [2, 10], II: [10, 18], III: [18, 2] },
     stations: {}, // buildingId -> { org: 'FW'|'RD'|'POL'|'THW'|'OFF', nr: '43', ort: '' }
     exceptions: {}, // vehicleId -> { caption, grund, seit } – Ausnahmen, die nicht nach Schema benannt werden
   };
@@ -602,6 +604,7 @@ DLK 23/12 = DLK
       rows: Array.isArray(s.rows) ? (alt ? mergeNewRows(s.rows) : s.rows) : d.rows,
       rowsVersion: '1.9',
       kennungVorgabe: Object.assign(d.kennungVorgabe, s.kennungVorgabe || {}),
+      schichten: Object.assign(d.schichten, s.schichten || {}),
       stations: migrateLuftStations(s.stations || {}),
       exceptions: s.exceptions && typeof s.exceptions === 'object' ? s.exceptions : {},
       orte: typeof s.orte === 'string' && (!alt || s.orte.includes('[')) ? s.orte : d.orte,  // sehr alte Liste ohne Regionen ersetzen
@@ -909,6 +912,69 @@ DLK 23/12 = DLK
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
   /* ------------------------------------------------------------------ *
+   * Schichten der THW-Boote: I/II/III am Ende des Namens -> Arbeitszeit-Beginn/-Ende
+   * ------------------------------------------------------------------ */
+  function schichtAusName(name) {
+    const m = String(name || '').replace(/\u00A0/g, ' ').match(/\s(I{1,3})\s*$/);
+    return m ? m[1] : '';
+  }
+  function schichtFuer(vehicleType, name) {
+    const sc = S.schichten || {};
+    if (!sc.aktiv || !(sc.typen || []).map(Number).includes(Number(vehicleType))) return null;
+    const k = schichtAusName(name);
+    const z = k && sc[k];
+    return z ? { schicht: k, von: Number(z[0]), bis: Number(z[1]) } : null;
+  }
+  const uhr = (n) => String(n).padStart(2, '0') + ':00';
+  // Die beiden Auswahlfelder „Arbeitszeit-Beginn“ und „Arbeitszeit-Ende“ im Bearbeiten-Formular finden
+  function findHourSelects(root) {
+    const byLabel = (re) => {
+      const l = Array.from(root.querySelectorAll('label')).find((x) => re.test(x.textContent));
+      if (!l) return null;
+      const id = l.getAttribute('for');
+      const el = id ? root.querySelector('[id="' + id.replace(/"/g, '') + '"]') : null;
+      return (el && el.tagName === 'SELECT') ? el : (l.closest('.form-group') || l.parentElement || root).querySelector('select');
+    };
+    const byName = (re) => Array.from(root.querySelectorAll('select')).find((x) => re.test(x.name || ''));
+    return {
+      von: byLabel(/Arbeitszeit[\s-]*Beginn/i) || byName(/working_hour_start|work.*(start|begin)/i),
+      bis: byLabel(/Arbeitszeit[\s-]*Ende/i) || byName(/working_hour_end|work.*end/i),
+    };
+  }
+  function setHour(sel, hour) {
+    const opt = Array.from(sel.options).find((o) => o.value === String(hour)) ||
+      Array.from(sel.options).find((o) => new RegExp('^0?' + hour + ':00$').test(o.textContent.trim()));
+    if (!opt) return false;
+    sel.value = opt.value;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+  // Arbeitszeit eines Fahrzeugs über sein Bearbeiten-Formular setzen (alle anderen Werte bleiben wie sie sind)
+  async function setVehicleHours(id, von, bis) {
+    const html = await (await fetch('/vehicles/' + id + '/edit', { credentials: 'same-origin', cache: 'no-store' })).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const sel = findHourSelects(doc);
+    if (!sel.von || !sel.bis) throw new Error('Felder für die Arbeitszeit nicht gefunden');
+    const form = sel.von.closest('form');
+    if (!form) throw new Error('Formular nicht gefunden');
+    if (!setHour(sel.von, von) || !setHour(sel.bis, bis)) throw new Error('Uhrzeit nicht auswählbar');
+    const body = new URLSearchParams();
+    Array.from(form.elements).forEach((el) => {
+      if (!el.name || el.disabled) return;
+      if ((el.type === 'checkbox' || el.type === 'radio') && !el.checked) return;
+      if (el.type === 'submit' || el.type === 'button' || el.type === 'file') return;
+      if (el.tagName === 'SELECT' && el.multiple) { Array.from(el.selectedOptions).forEach((o) => body.append(el.name, o.value)); return; }
+      body.append(el.name, el.value);
+    });
+    if (!body.has('authenticity_token')) body.set('authenticity_token', csrfToken());
+    const res = await fetch(form.getAttribute('action') || ('/vehicles/' + id), {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }, body: body.toString(),
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+  }
+
+  /* ------------------------------------------------------------------ *
    * Oberfläche
    * ------------------------------------------------------------------ */
   const CSS = `
@@ -1082,9 +1148,39 @@ DLK 23/12 = DLK
     function updateFoot() {
       const n = STATE.results.filter((x) => x.checked && x.newName).length;
       const skipped = STATE.results.filter((x) => !x.newName).length;
+      const boote = bootsSchichten();
       setFoot(
         h('button', { class: 'lng-btn primary', disabled: !n || STATE.busy, onclick: doRename }, 'Ausgewählte umbenennen (' + n + ')'),
+        boote.length ? h('button', { class: 'lng-btn', disabled: STATE.busy, onclick: doSchichten,
+          title: boote.map((b) => b.vehicle.caption + ' → ' + uhr(b.z.von) + '–' + uhr(b.z.bis)).join('\n') }, 'Bootsschichten setzen (' + boote.length + ')') : null,
         h('span', { class: 'muted' }, STATE.results.length + ' Fahrzeuge geprüft' + (skipped ? ', ' + skipped + ' ohne Namensvorschlag' : '')));
+    }
+
+    // Boote, deren aktueller Name mit I, II oder III endet
+    function bootsSchichten() {
+      return STATE.results.map((x) => ({ x, vehicle: x.vehicle, z: schichtFuer(x.vehicle.vehicle_type, x.vehicle.caption) })).filter((b) => b.z);
+    }
+    async function doSchichten() {
+      const boote = bootsSchichten();
+      if (!boote.length) return;
+      const liste = boote.map((b) => '• ' + b.vehicle.caption + ': ' + uhr(b.z.von) + ' bis ' + uhr(b.z.bis)).join('\n');
+      if (!window.confirm('Arbeitszeit für ' + boote.length + ' Boot(e) nach der Schicht im Namen setzen?\n\n' + liste)) return;
+      STATE.busy = true;
+      let ok = 0, err = 0;
+      for (let i = 0; i < boote.length; i++) {
+        const b = boote[i];
+        setFoot(h('span', null, 'Setze Arbeitszeit … ' + (i + 1) + ' / ' + boote.length));
+        try {
+          await setVehicleHours(b.vehicle.id, b.z.von, b.z.bis);
+          b.x.status = 'ok'; b.x.statusText = 'Schicht ' + b.z.schicht + ': ' + uhr(b.z.von) + '–' + uhr(b.z.bis) + ' gesetzt'; ok++;
+        } catch (e) {
+          b.x.status = 'err'; b.x.statusText = 'Arbeitszeit: ' + e.message; err++;
+        }
+        if (i < boote.length - 1) await sleep(Math.max(100, Number(S.delayMs) || 400));
+      }
+      STATE.busy = false;
+      drawTable();
+      setFoot(h('span', null, ok + ' Boot(e) gesetzt' + (err ? ', ' + err + ' Fehler' : '') + '.'), h('button', { class: 'lng-btn', onclick: drawTable }, 'OK'));
     }
 
     async function doRename() {
@@ -1423,6 +1519,17 @@ DLK 23/12 = DLK
       h('p', { class: 'muted' }, '„Namen generieren“ auf „Fahrzeug bearbeiten“ trägt bei Hubschraubern ohne Kennung diesen Anfang ein, z. B. „RTH-W | Christoph “. Den Rest ergänzt du selbst.'),
       field(ORGS.RTH, txt(t.kennungVorgabe, 'RTH')), field(ORGS.POLH, txt(t.kennungVorgabe, 'POLH'))));
 
+    t.schichten = clone(t.schichten || DEFAULT_SETTINGS.schichten);
+    const hourSel = (k, i) => h('select', { onchange: (e) => { t.schichten[k][i] = Number(e.target.value); } },
+      Array.from({ length: 24 }, (_, n) => h('option', { value: String(n), selected: Number(t.schichten[k][i]) === n }, uhr(n))));
+    body.append(h('fieldset', null, h('legend', null, 'Schichten der THW-Boote'),
+      h('p', { class: 'muted' }, 'Endet der Name eines Bootes auf I, II oder III, setzt „Bootsschichten setzen“ auf der Wache (bzw. „Namen generieren“ beim Fahrzeug) die passende Arbeitszeit. Maßgeblich ist die Nummer im Namen, nicht der Bootstyp.'),
+      field('Aktiv', h('label', null, h('input', { type: 'checkbox', checked: t.schichten.aktiv, onchange: (e) => { t.schichten.aktiv = e.target.checked; } }), ' Arbeitszeit nach Schicht setzen')),
+      ['I', 'II', 'III'].map((k) => field('Schicht ' + k, h('span', null, hourSel(k, 0), ' bis ', hourSel(k, 1)))),
+      field('Fahrzeugtypen (IDs)', h('input', { type: 'text', size: 20, value: (t.schichten.typen || []).join(', '),
+        oninput: (e) => { t.schichten.typen = e.target.value.split(/[,;\s]+/).map(Number).filter((n) => !isNaN(n) && String(n) !== ''); } }),
+        h('span', { class: 'muted' }, ' Standard: 66, 67, 68 (Anh MzB, Anh SchlB, Anh MzAB)'))));
+
     const tf = h('fieldset', null, h('legend', null, 'Namensvorlagen'),
       h('p', { class: 'muted' }, 'Platzhalter: {kuerzel} {rufname} {ort} {wache} {wache2} {nr} {nr2} {lfd} {lfd2} {fgr} {text} {schicht} {lsstyp} {wachenname} und {_} für ein Leerzeichen. Die „2“ bedeutet zweistellig mit führender Null.'));
     Object.entries(ORGS).forEach(([k, l]) => tf.append(field(l, h('input', { type: 'text', class: 'w-full', style: { flex: '1' }, value: t.templates[k], oninput: (e) => { t.templates[k] = e.target.value; } }))));
@@ -1449,7 +1556,7 @@ DLK 23/12 = DLK
         } }, 'Alles zurücksetzen'))));
 
     setFoot(h('button', { class: 'lng-btn primary', onclick: () => {
-      S.defaultOrt = t.defaultOrt; S.orte = t.orte; S.vorschlag = t.vorschlag; S.theme = t.theme; S.nbsp = t.nbsp; S.delayMs = t.delayMs; S.rufname = t.rufname; S.kennungVorgabe = t.kennungVorgabe; S.templates = t.templates;
+      S.defaultOrt = t.defaultOrt; S.orte = t.orte; S.vorschlag = t.vorschlag; S.theme = t.theme; S.nbsp = t.nbsp; S.delayMs = t.delayMs; S.rufname = t.rufname; S.kennungVorgabe = t.kennungVorgabe; S.schichten = t.schichten; S.templates = t.templates;
       saveSettings(); applyTheme(); setFoot(h('span', null, 'Gespeichert.'));
     } }, 'Speichern'));
   }
@@ -1534,6 +1641,17 @@ DLK 23/12 = DLK
           input.dispatchEvent(new Event('change', { bubbles: true }));
           info.textContent = 'Eingetragen. Zum Übernehmen unten auf „Speichern“ klicken. Vorher: ' + old + (res.note ? ' (Hinweis: ' + res.note + ')' : '');
         }
+        // THW-Boote: Arbeitszeit nach I/II/III im (neuen) Namen eintragen
+        const typ = vi.vehicle ? vi.vehicle.vehicle_type : (res && res.vehicle.vehicle_type);
+        const z = schichtFuer(typ, input.value);
+        if (z) {
+          const sel = findHourSelects(document);
+          if (sel.von && sel.bis && setHour(sel.von, z.von) && setHour(sel.bis, z.bis)) {
+            info.textContent += ' Arbeitszeit für Schicht ' + z.schicht + ' eingetragen: ' + uhr(z.von) + ' bis ' + uhr(z.bis) + '.';
+          } else {
+            info.textContent += ' Arbeitszeit für Schicht ' + z.schicht + ' konnte nicht eingetragen werden (Felder nicht gefunden).';
+          }
+        }
       } catch (e) {
         info.textContent = 'Fehler: ' + e.message;
       }
@@ -1572,7 +1690,7 @@ DLK 23/12 = DLK
 
   addLaunchers();
   // Für Tests ohne Spiel
-  window.__lssNamensgenerator = { computeVorschlag, computeNames, parseOrte, parseCaption, getSettings: () => S, loadSettings, DEFAULT_ROWS, LSS_TYPES, setSettings: (s) => { S = s; ORTE_MAP = null; },
+  window.__lssNamensgenerator = { schichtFuer, findHourSelects, setVehicleHours, computeVorschlag, computeNames, parseOrte, parseCaption, getSettings: () => S, loadSettings, DEFAULT_ROWS, LSS_TYPES, setSettings: (s) => { S = s; ORTE_MAP = null; },
     // für die Einrichtung in der Skriptzentrale
     schemes: Object.entries(SCHEMES).map(([id, x]) => ({ id, label: x.label })), isConfigured, adoptNi, applyScheme, previewScheme };
 })();

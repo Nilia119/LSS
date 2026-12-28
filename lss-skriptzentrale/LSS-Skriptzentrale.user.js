@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.1.0.202612280846
+// @version      1.1.0.202612280850
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-28T08:46:26.441Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-28T08:50:34.185Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.1.0.202612280846';
+  const VERSION = '1.1.0.202612280850';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -26,8 +26,8 @@
    */
 
   const MODULES = [
-    /* ===== Modul: Namensgenerator 1.10.1 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.10.1","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
+    /* ===== Modul: Namensgenerator 1.11.0 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.11.0","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -553,6 +553,8 @@ DLK 23/12 = DLK
     rowsVersion: '1.9',
     // Anfang der Kennung, den „Namen generieren“ vorgibt, wenn ein Hubschrauber noch keine hat
     kennungVorgabe: { RTH: 'Christoph ', POLH: 'D-HPN' },
+    // Schichten der THW-Boote (FGr Wassergefahren): I/II/III am Namensende -> Arbeitszeit am Fahrzeug
+    schichten: { aktiv: true, typen: [66, 67, 68], I: [2, 10], II: [10, 18], III: [18, 2] },
     stations: {}, // buildingId -> { org: 'FW'|'RD'|'POL'|'THW'|'OFF', nr: '43', ort: '' }
     exceptions: {}, // vehicleId -> { caption, grund, seit } – Ausnahmen, die nicht nach Schema benannt werden
   };
@@ -621,6 +623,7 @@ DLK 23/12 = DLK
       rows: Array.isArray(s.rows) ? (alt ? mergeNewRows(s.rows) : s.rows) : d.rows,
       rowsVersion: '1.9',
       kennungVorgabe: Object.assign(d.kennungVorgabe, s.kennungVorgabe || {}),
+      schichten: Object.assign(d.schichten, s.schichten || {}),
       stations: migrateLuftStations(s.stations || {}),
       exceptions: s.exceptions && typeof s.exceptions === 'object' ? s.exceptions : {},
       orte: typeof s.orte === 'string' && (!alt || s.orte.includes('[')) ? s.orte : d.orte,  // sehr alte Liste ohne Regionen ersetzen
@@ -928,6 +931,69 @@ DLK 23/12 = DLK
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
   /* ------------------------------------------------------------------ *
+   * Schichten der THW-Boote: I/II/III am Ende des Namens -> Arbeitszeit-Beginn/-Ende
+   * ------------------------------------------------------------------ */
+  function schichtAusName(name) {
+    const m = String(name || '').replace(/\u00A0/g, ' ').match(/\s(I{1,3})\s*$/);
+    return m ? m[1] : '';
+  }
+  function schichtFuer(vehicleType, name) {
+    const sc = S.schichten || {};
+    if (!sc.aktiv || !(sc.typen || []).map(Number).includes(Number(vehicleType))) return null;
+    const k = schichtAusName(name);
+    const z = k && sc[k];
+    return z ? { schicht: k, von: Number(z[0]), bis: Number(z[1]) } : null;
+  }
+  const uhr = (n) => String(n).padStart(2, '0') + ':00';
+  // Die beiden Auswahlfelder „Arbeitszeit-Beginn“ und „Arbeitszeit-Ende“ im Bearbeiten-Formular finden
+  function findHourSelects(root) {
+    const byLabel = (re) => {
+      const l = Array.from(root.querySelectorAll('label')).find((x) => re.test(x.textContent));
+      if (!l) return null;
+      const id = l.getAttribute('for');
+      const el = id ? root.querySelector('[id="' + id.replace(/"/g, '') + '"]') : null;
+      return (el && el.tagName === 'SELECT') ? el : (l.closest('.form-group') || l.parentElement || root).querySelector('select');
+    };
+    const byName = (re) => Array.from(root.querySelectorAll('select')).find((x) => re.test(x.name || ''));
+    return {
+      von: byLabel(/Arbeitszeit[\s-]*Beginn/i) || byName(/working_hour_start|work.*(start|begin)/i),
+      bis: byLabel(/Arbeitszeit[\s-]*Ende/i) || byName(/working_hour_end|work.*end/i),
+    };
+  }
+  function setHour(sel, hour) {
+    const opt = Array.from(sel.options).find((o) => o.value === String(hour)) ||
+      Array.from(sel.options).find((o) => new RegExp('^0?' + hour + ':00$').test(o.textContent.trim()));
+    if (!opt) return false;
+    sel.value = opt.value;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+  // Arbeitszeit eines Fahrzeugs über sein Bearbeiten-Formular setzen (alle anderen Werte bleiben wie sie sind)
+  async function setVehicleHours(id, von, bis) {
+    const html = await (await fetch('/vehicles/' + id + '/edit', { credentials: 'same-origin', cache: 'no-store' })).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const sel = findHourSelects(doc);
+    if (!sel.von || !sel.bis) throw new Error('Felder für die Arbeitszeit nicht gefunden');
+    const form = sel.von.closest('form');
+    if (!form) throw new Error('Formular nicht gefunden');
+    if (!setHour(sel.von, von) || !setHour(sel.bis, bis)) throw new Error('Uhrzeit nicht auswählbar');
+    const body = new URLSearchParams();
+    Array.from(form.elements).forEach((el) => {
+      if (!el.name || el.disabled) return;
+      if ((el.type === 'checkbox' || el.type === 'radio') && !el.checked) return;
+      if (el.type === 'submit' || el.type === 'button' || el.type === 'file') return;
+      if (el.tagName === 'SELECT' && el.multiple) { Array.from(el.selectedOptions).forEach((o) => body.append(el.name, o.value)); return; }
+      body.append(el.name, el.value);
+    });
+    if (!body.has('authenticity_token')) body.set('authenticity_token', csrfToken());
+    const res = await fetch(form.getAttribute('action') || ('/vehicles/' + id), {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }, body: body.toString(),
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+  }
+
+  /* ------------------------------------------------------------------ *
    * Oberfläche
    * ------------------------------------------------------------------ */
   const CSS = `
@@ -1101,9 +1167,39 @@ DLK 23/12 = DLK
     function updateFoot() {
       const n = STATE.results.filter((x) => x.checked && x.newName).length;
       const skipped = STATE.results.filter((x) => !x.newName).length;
+      const boote = bootsSchichten();
       setFoot(
         h('button', { class: 'lng-btn primary', disabled: !n || STATE.busy, onclick: doRename }, 'Ausgewählte umbenennen (' + n + ')'),
+        boote.length ? h('button', { class: 'lng-btn', disabled: STATE.busy, onclick: doSchichten,
+          title: boote.map((b) => b.vehicle.caption + ' → ' + uhr(b.z.von) + '–' + uhr(b.z.bis)).join('\n') }, 'Bootsschichten setzen (' + boote.length + ')') : null,
         h('span', { class: 'muted' }, STATE.results.length + ' Fahrzeuge geprüft' + (skipped ? ', ' + skipped + ' ohne Namensvorschlag' : '')));
+    }
+
+    // Boote, deren aktueller Name mit I, II oder III endet
+    function bootsSchichten() {
+      return STATE.results.map((x) => ({ x, vehicle: x.vehicle, z: schichtFuer(x.vehicle.vehicle_type, x.vehicle.caption) })).filter((b) => b.z);
+    }
+    async function doSchichten() {
+      const boote = bootsSchichten();
+      if (!boote.length) return;
+      const liste = boote.map((b) => '• ' + b.vehicle.caption + ': ' + uhr(b.z.von) + ' bis ' + uhr(b.z.bis)).join('\n');
+      if (!window.confirm('Arbeitszeit für ' + boote.length + ' Boot(e) nach der Schicht im Namen setzen?\n\n' + liste)) return;
+      STATE.busy = true;
+      let ok = 0, err = 0;
+      for (let i = 0; i < boote.length; i++) {
+        const b = boote[i];
+        setFoot(h('span', null, 'Setze Arbeitszeit … ' + (i + 1) + ' / ' + boote.length));
+        try {
+          await setVehicleHours(b.vehicle.id, b.z.von, b.z.bis);
+          b.x.status = 'ok'; b.x.statusText = 'Schicht ' + b.z.schicht + ': ' + uhr(b.z.von) + '–' + uhr(b.z.bis) + ' gesetzt'; ok++;
+        } catch (e) {
+          b.x.status = 'err'; b.x.statusText = 'Arbeitszeit: ' + e.message; err++;
+        }
+        if (i < boote.length - 1) await sleep(Math.max(100, Number(S.delayMs) || 400));
+      }
+      STATE.busy = false;
+      drawTable();
+      setFoot(h('span', null, ok + ' Boot(e) gesetzt' + (err ? ', ' + err + ' Fehler' : '') + '.'), h('button', { class: 'lng-btn', onclick: drawTable }, 'OK'));
     }
 
     async function doRename() {
@@ -1442,6 +1538,17 @@ DLK 23/12 = DLK
       h('p', { class: 'muted' }, '„Namen generieren“ auf „Fahrzeug bearbeiten“ trägt bei Hubschraubern ohne Kennung diesen Anfang ein, z. B. „RTH-W | Christoph “. Den Rest ergänzt du selbst.'),
       field(ORGS.RTH, txt(t.kennungVorgabe, 'RTH')), field(ORGS.POLH, txt(t.kennungVorgabe, 'POLH'))));
 
+    t.schichten = clone(t.schichten || DEFAULT_SETTINGS.schichten);
+    const hourSel = (k, i) => h('select', { onchange: (e) => { t.schichten[k][i] = Number(e.target.value); } },
+      Array.from({ length: 24 }, (_, n) => h('option', { value: String(n), selected: Number(t.schichten[k][i]) === n }, uhr(n))));
+    body.append(h('fieldset', null, h('legend', null, 'Schichten der THW-Boote'),
+      h('p', { class: 'muted' }, 'Endet der Name eines Bootes auf I, II oder III, setzt „Bootsschichten setzen“ auf der Wache (bzw. „Namen generieren“ beim Fahrzeug) die passende Arbeitszeit. Maßgeblich ist die Nummer im Namen, nicht der Bootstyp.'),
+      field('Aktiv', h('label', null, h('input', { type: 'checkbox', checked: t.schichten.aktiv, onchange: (e) => { t.schichten.aktiv = e.target.checked; } }), ' Arbeitszeit nach Schicht setzen')),
+      ['I', 'II', 'III'].map((k) => field('Schicht ' + k, h('span', null, hourSel(k, 0), ' bis ', hourSel(k, 1)))),
+      field('Fahrzeugtypen (IDs)', h('input', { type: 'text', size: 20, value: (t.schichten.typen || []).join(', '),
+        oninput: (e) => { t.schichten.typen = e.target.value.split(/[,;\s]+/).map(Number).filter((n) => !isNaN(n) && String(n) !== ''); } }),
+        h('span', { class: 'muted' }, ' Standard: 66, 67, 68 (Anh MzB, Anh SchlB, Anh MzAB)'))));
+
     const tf = h('fieldset', null, h('legend', null, 'Namensvorlagen'),
       h('p', { class: 'muted' }, 'Platzhalter: {kuerzel} {rufname} {ort} {wache} {wache2} {nr} {nr2} {lfd} {lfd2} {fgr} {text} {schicht} {lsstyp} {wachenname} und {_} für ein Leerzeichen. Die „2“ bedeutet zweistellig mit führender Null.'));
     Object.entries(ORGS).forEach(([k, l]) => tf.append(field(l, h('input', { type: 'text', class: 'w-full', style: { flex: '1' }, value: t.templates[k], oninput: (e) => { t.templates[k] = e.target.value; } }))));
@@ -1468,7 +1575,7 @@ DLK 23/12 = DLK
         } }, 'Alles zurücksetzen'))));
 
     setFoot(h('button', { class: 'lng-btn primary', onclick: () => {
-      S.defaultOrt = t.defaultOrt; S.orte = t.orte; S.vorschlag = t.vorschlag; S.theme = t.theme; S.nbsp = t.nbsp; S.delayMs = t.delayMs; S.rufname = t.rufname; S.kennungVorgabe = t.kennungVorgabe; S.templates = t.templates;
+      S.defaultOrt = t.defaultOrt; S.orte = t.orte; S.vorschlag = t.vorschlag; S.theme = t.theme; S.nbsp = t.nbsp; S.delayMs = t.delayMs; S.rufname = t.rufname; S.kennungVorgabe = t.kennungVorgabe; S.schichten = t.schichten; S.templates = t.templates;
       saveSettings(); applyTheme(); setFoot(h('span', null, 'Gespeichert.'));
     } }, 'Speichern'));
   }
@@ -1553,6 +1660,17 @@ DLK 23/12 = DLK
           input.dispatchEvent(new Event('change', { bubbles: true }));
           info.textContent = 'Eingetragen. Zum Übernehmen unten auf „Speichern“ klicken. Vorher: ' + old + (res.note ? ' (Hinweis: ' + res.note + ')' : '');
         }
+        // THW-Boote: Arbeitszeit nach I/II/III im (neuen) Namen eintragen
+        const typ = vi.vehicle ? vi.vehicle.vehicle_type : (res && res.vehicle.vehicle_type);
+        const z = schichtFuer(typ, input.value);
+        if (z) {
+          const sel = findHourSelects(document);
+          if (sel.von && sel.bis && setHour(sel.von, z.von) && setHour(sel.bis, z.bis)) {
+            info.textContent += ' Arbeitszeit für Schicht ' + z.schicht + ' eingetragen: ' + uhr(z.von) + ' bis ' + uhr(z.bis) + '.';
+          } else {
+            info.textContent += ' Arbeitszeit für Schicht ' + z.schicht + ' konnte nicht eingetragen werden (Felder nicht gefunden).';
+          }
+        }
       } catch (e) {
         info.textContent = 'Fehler: ' + e.message;
       }
@@ -1591,7 +1709,7 @@ DLK 23/12 = DLK
 
   addLaunchers();
   // Für Tests ohne Spiel
-  window.__lssNamensgenerator = { computeVorschlag, computeNames, parseOrte, parseCaption, getSettings: () => S, loadSettings, DEFAULT_ROWS, LSS_TYPES, setSettings: (s) => { S = s; ORTE_MAP = null; },
+  window.__lssNamensgenerator = { schichtFuer, findHourSelects, setVehicleHours, computeVorschlag, computeNames, parseOrte, parseCaption, getSettings: () => S, loadSettings, DEFAULT_ROWS, LSS_TYPES, setSettings: (s) => { S = s; ORTE_MAP = null; },
     // für die Einrichtung in der Skriptzentrale
     schemes: Object.entries(SCHEMES).map(([id, x]) => ({ id, label: x.label })), isConfigured, adoptNi, applyScheme, previewScheme };
 })();
@@ -12487,7 +12605,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 })();
     } })
   ];
-  const NEWS = [{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.0","text":["„Personal und Kaufeinheiten“ lässt sich ein- und ausklappen, als Ganzes und getrennt nach „Ausbildungen“ und „Kaufeinheiten“. Ein Klick auf die Überschrift genügt, der Zustand bleibt gemerkt.","Eingeklappt steht eine Kurzinfo daneben, z. B. „12 von 14 Kaufeinheiten voll besetzt kaufbar“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.9.0","text":["Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.","Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.11.0","text":["„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.","Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.1","text":["Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
+  const NEWS = [{"datum":"2026-12-28","modul":"namensgenerator","version":"1.11.0","text":["THW-Boote: Endet der Name auf I, II oder III, trägt der Namensgenerator die passende Arbeitszeit ein. Auf der Wache gibt es dafür den Knopf „Bootsschichten setzen“, beim Fahrzeug passiert es mit „Namen generieren“.","Vorgabe wie in deiner Tabelle: I 02–10 Uhr, II 10–18 Uhr, III 18–02 Uhr. Änderbar unter Einstellungen → Schichten der THW-Boote."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.0","text":["„Personal und Kaufeinheiten“ lässt sich ein- und ausklappen, als Ganzes und getrennt nach „Ausbildungen“ und „Kaufeinheiten“. Ein Klick auf die Überschrift genügt, der Zustand bleibt gemerkt.","Eingeklappt steht eine Kurzinfo daneben, z. B. „12 von 14 Kaufeinheiten voll besetzt kaufbar“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.9.0","text":["Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.","Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.11.0","text":["„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.","Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.1","text":["Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
 
   /* ---------- Automatische Sicherung ----------
    * Das Zusatzskript „LSS Sicherung“ (sicherung/) bewahrt eine Kopie im Speicher von Tampermonkey auf,
