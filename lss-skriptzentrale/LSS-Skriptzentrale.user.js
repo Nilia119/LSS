@@ -12,7 +12,7 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-28T13:51:21.705Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-28T13:51:27.393Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
