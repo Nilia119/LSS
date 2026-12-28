@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.1.0.202612281106
+// @version      1.1.0.202612281351
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-28T11:06:39.799Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-28T13:51:21.705Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.1.0.202612281106';
+  const VERSION = '1.1.0.202612281351';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -9565,11 +9565,11 @@ DLK 23/12 = DLK
   window.__lssKrankenhaus = { open: openUI, VERSION, load: loadData, hospitals: () => HOSP, recommend: () => (HOSP ? recommend() : []) };
 })();
     } }),
-    /* ===== Modul: Statistik 0.7.1 (lss-statistik/LSS-Statistik.user.js) ===== */
-    Object.assign({"id":"statistik","name":"Statistik","version":"0.7.1","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
+    /* ===== Modul: Statistik 0.8.0 (lss-statistik/LSS-Statistik.user.js) ===== */
+    Object.assign({"id":"statistik","name":"Statistik","version":"0.8.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
 (function () {
   'use strict';
-  const VERSION = '0.7.1';
+  const VERSION = '0.8.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -9595,13 +9595,16 @@ DLK 23/12 = DLK
     measure: 'plus',    // Diagramm in der Übersicht
     topN: 10,           // Fahrzeuge je Typ in der aufgeklappten Liste
     group: 'auto',      // Tag / Woche / Monat
+    best: '3',          // Bestenliste: letzte X Monate oder 'all'
   };
+  const BEST_PERIODS = [['1', 'Letzter Monat bis heute'], ['3', 'Letzte 3 Monate'], ['6', 'Letzte 6 Monate'], ['12', 'Letzte 12 Monate'], ['all', 'Alles']];
   function loadSettings() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
     s = Object.assign({}, DEFAULTS, s && typeof s === 'object' ? s : {});
     s.everyMin = clampMin(s.everyMin);
     s.topN = [5, 10, 25, 50].includes(+s.topN) ? +s.topN : DEFAULTS.topN;
+    s.best = BEST_PERIODS.some((x) => x[0] === s.best) ? s.best : DEFAULTS.best;
     return s;
   }
   function clampMin(v) { return Math.min(240, Math.max(5, Math.round(+v) || DEFAULTS.everyMin)); }
@@ -10057,6 +10060,12 @@ DLK 23/12 = DLK
   /* ---------- Auswertung ---------- */
   function period() {
     const t = todayKey(), y = +t.slice(0, 4), m = +t.slice(5, 7);
+    if (tab === 'best') {
+      if (S.best === 'all') return [null, t];
+      const last = new Date(Date.UTC(y, m - +S.best, 0)).toISOString().slice(0, 10);   // letzter Tag des Monats vor X Monaten
+      const same = last.slice(0, 8) + t.slice(8);
+      return [addDays(same < last ? same : last, 1), t];
+    }
     const p = S.period;
     const dow = (new Date(t + 'T12:00:00Z').getUTCDay() + 6) % 7;   // 0 = Montag
     if (p === 'today') return [t, t];
@@ -10226,6 +10235,16 @@ DLK 23/12 = DLK
   .lst-chart .hit:hover,.lst-chart .hit.on{fill:var(--fg);fill-opacity:.07}
   .lst-tip{position:absolute;pointer-events:none;background:var(--bg3);border:1px solid var(--line);border-radius:5px;padding:5px 9px;white-space:nowrap;font-size:12px;z-index:3;box-shadow:0 4px 14px rgba(0,0,0,.35)}
   .lst-scroll{overflow-x:auto}
+  .lst-best{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+  .lst-best section{background:var(--bg2);border-radius:6px;padding:12px 14px}
+  #lst-box .lst-best h4{margin:0 0 4px}
+  .lst-best b.rank{font-size:22px;font-weight:600;line-height:1.3}
+  .lst-best p{margin:0 0 2px}
+  .lst-best ol{list-style:none;margin:10px 0 0;padding:0}
+  .lst-best li{display:grid;grid-template-columns:26px 104px 1fr auto;gap:8px;align-items:center;padding:3px 6px;border-radius:4px;font-variant-numeric:tabular-nums}
+  .lst-best li.now{background:var(--bg3);font-weight:600}
+  .lst-best li.gap{margin-top:6px}
+  .lst-best li i{display:block;height:10px;min-width:2px;border-radius:0 4px 4px 0;background:var(--c1)}
   .lst-tbl{border-collapse:separate;border-spacing:0;font-size:13px;width:100%}
   .lst-tbl th,.lst-tbl td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
   .lst-tbl th{background:var(--bg2);font-weight:600}
@@ -10383,7 +10402,7 @@ DLK 23/12 = DLK
     document.removeEventListener('keydown', onEsc, true);
   }
   function onEsc(e) { if (e.key === 'Escape' && !TAB) { e.stopPropagation(); closeUI(); } }
-  const TABS = [['over', 'Übersicht'], ['missions', 'Einsätze'], ['patients', 'Patienten'], ['credits', 'Credits'], ['vehicles', 'Fahrzeuge'], ['data', 'Daten & Einstellungen']];
+  const TABS = [['over', 'Übersicht'], ['missions', 'Einsätze'], ['patients', 'Patienten'], ['credits', 'Credits'], ['vehicles', 'Fahrzeuge'], ['best', 'Bestenliste'], ['data', 'Daten & Einstellungen']];
 
   function openUI() {
     closeUI();
@@ -10433,7 +10452,7 @@ DLK 23/12 = DLK
       body.append(h('p', null, busy ? 'Die ersten Daten werden gerade geladen …' : 'Noch keine Daten. Mit „Jetzt aktualisieren“ holst du die letzten 7 Tage sofort.'));
       return;
     }
-    ({ over: renderOver, missions: renderMissions, patients: renderPatients, credits: renderCredits, vehicles: renderVehicles, data: renderData })[tab](body, v);
+    ({ over: renderOver, missions: renderMissions, patients: renderPatients, credits: renderCredits, vehicles: renderVehicles, best: renderBest, data: renderData })[tab](body, v);
     if (keep) body.scrollTop = top;
     if (keep && searchOn) { const i = body.querySelector('input[type=search]'); if (i) i.focus(); }
   }
@@ -10442,18 +10461,19 @@ DLK 23/12 = DLK
     const bar = document.getElementById('lst-bar');
     bar.innerHTML = '';
     bar.style.display = tab === 'data' ? 'none' : '';
-    bar.append(select(PERIODS, S.period, (p) => {
+    if (tab === 'best') bar.append(select(BEST_PERIODS, S.best, (p) => setS('best', p), 'Zeitraum'));
+    else bar.append(select(PERIODS, S.period, (p) => {
       if (p === 'custom') { S.from = view.a; S.to = view.b; }
       setS('period', p);
     }, 'Zeitraum'));
-    if (S.period === 'custom') {
+    if (tab !== 'best' && S.period === 'custom') {
       const d = (k, l) => h('input', { type: 'date', value: S[k], max: todayKey(), 'aria-label': l, onchange: (e) => { if (isDay(e.target.value)) setS(k, e.target.value); } });
       bar.append(d('from', 'Von'), 'bis', d('to', 'Bis'));
     }
     bar.append(h('span', { class: 'muted' }, view.a === view.b ? fmtDay(view.a) : fmtDay(view.a) + ' bis ' + fmtDay(view.b)));
     const notes = [];
     if (view.first.days && view.first.days > view.a) notes.push('Aufzeichnung ab ' + fmtDay(view.first.days));
-    if (view.missing.length) notes.push(view.missing.length + (view.missing.length === 1 ? ' Tag' : ' Tage') + ' fehlen oder sind unvollständig');
+    if (view.missing.length) notes.push(view.missing.length + (view.missing.length === 1 ? ' Tag fehlt oder ist unvollständig' : ' Tage fehlen oder sind unvollständig'));
     if (notes.length && tab !== 'vehicles') bar.append(h('span', { class: 'lst-sp' }), h('span', { class: 'warn', title: view.missing.map(fmtDay).join(', ') }, notes.join(', ')));
   }
 
@@ -10827,6 +10847,60 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
           h('button', { class: 'lst-btn', onclick: () => file.click() }, 'Sicherung einlesen'), file,
           h('button', { class: 'lst-btn', onclick: run(async () => download('lss-statistik-' + stamp + '.csv', await exportCsv(), 'text/csv;charset=utf-8')) }, 'Credits als CSV (Excel)'),
           del, msg)));
+  }
+
+  /* ---------- Bestenliste: die besten Tage und der Platz von heute ---------- */
+  const catCount = (cats, i) => (r) => r.rows.reduce((a, row) => a + (cats.includes(catOf(row[0])) ? row[i] : 0), 0);
+  const BEST = [
+    ['Patienten', (r) => sumDay(r).patients, (n) => (n === 1 ? 'Patient' : 'Patienten')],
+    ['Einsätze gesamt', (r) => sumDay(r).missions, (n) => (n === 1 ? 'Einsatz' : 'Einsätze')],
+    ['Eigene Einsätze', catCount(['mission'], 2), (n) => (n === 1 ? 'Einsatz' : 'Einsätze')],
+    ['Verbandseinsätze', catCount(['alliance'], 2), (n) => (n === 1 ? 'Einsatz' : 'Einsätze')],
+    ['Einnahmen', (r) => sumDay(r).plus, () => 'Credits'],
+    ['Credits aus Einsätzen', (r) => sumDay(r).missionCr, () => 'Credits'],
+    ['Credits von Patienten', (r) => sumDay(r).patientCr, () => 'Credits'],
+  ];
+  const TOP = 10;
+  // Gleiche Werte teilen sich einen Platz: 1, 2, 2, 4
+  const rankOf = (list, x) => 1 + list.filter((e) => e.v > x).length;
+  function bestCard(name, days, unit, today, span, note) {
+    const list = days.filter((x) => x.v > 0).sort((a, b) => b.v - a.v || (a.d < b.d ? 1 : -1));
+    const now = list.find((x) => x.d === today), val = (n) => num(n) + ' ' + unit(n);
+    const head = [];
+    if (!now) head.push(h('p', { class: 'muted' }, 'Heute noch nichts gezählt.'));
+    else {
+      const rank = rankOf(list, now.v);
+      head.push(h('b', { class: 'rank' }, 'Platz ' + rank), h('p', null, 'Heute bisher ' + val(now.v) + ', ' + span));
+      if (rank > 1) {
+        // nächster Platz, außerhalb der Top 10 der letzte Platz darin
+        const goal = rank > TOP ? list[TOP - 1].v : Math.min(...list.filter((x) => x.v > now.v).map((x) => x.v));
+        head.push(h('p', { class: 'muted' }, 'Noch ' + val(goal - now.v) + (rank > TOP ? ' bis in die Top ' + TOP : ' bis Platz ' + rankOf(list, goal))));
+      } else head.push(h('p', { class: 'muted' }, list.length > 1 ? 'Heute ist schon der beste Tag.' : 'Noch kein anderer Tag zum Vergleichen.'));
+    }
+    const top = list.slice(0, TOP);
+    if (now && !top.includes(now)) top.push(now);
+    const li = (x, i) => h('li', { class: (x === now ? 'now' : '') + (i >= TOP ? ' gap' : ''), title: x.part ? 'Dieser Tag ist nicht vollständig erfasst.' : null },
+      h('span', null, rankOf(list, x.v) + '.'), h('span', null, x === now ? 'Heute' : fmtBest(x.d) + (x.part ? ' *' : '')),
+      h('i', { style: { width: (100 * x.v / list[0].v) + '%' } }), h('span', null, num(x.v)));
+    return h('section', null, h('h4', null, name), head, top.length ? h('ol', null, top.map(li)) : null,
+      top.some((x) => x.part) && h('p', { class: 'muted' }, '* nicht vollständig erfasst'), note && h('p', { class: 'muted' }, note));
+  }
+  const fmtBest = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC' });
+  function renderBest(body, v) {
+    // Reichen die Daten nicht so weit zurück wie gewählt, steht der tatsächliche Beginn da
+    const span = (first) => {
+      if (S.best !== 'all' && first && first <= v.a) return S.best === '1' ? 'verglichen mit dem letzten Monat' : 'verglichen mit den letzten ' + S.best + ' Monaten';
+      return 'verglichen mit allen Tagen seit ' + fmtDay(first && first > v.a ? first : v.a);
+    };
+    body.append(h('p', { class: 'muted' }, 'Der heutige Tag läuft noch, sein Platz kann also noch steigen.'
+      + (S.best !== 'all' && v.first.days > v.a ? ' Deine Aufzeichnung beginnt am ' + fmtDay(v.first.days) + '. Verglichen werden deshalb erst ' + (dayDiff(v.first.days, v.b) + 1) + ' Tage.' : '')));
+    const cards = BEST.map(([name, of, unit]) => bestCard(name, v.days.map((r) => ({ d: r.d, v: of(r), part: !r.final && r.d < v.today })), unit, v.today, span(v.first.days)));
+    const since = v.meta.alarmSince;
+    if (since) {
+      const al = v.veh.filter((r) => r.d >= since).map((r) => ({ d: r.d, v: Object.values(r.al || {}).reduce((a, n) => a + n, 0) }));
+      cards.push(bestCard('Alarmierungen', al, (n) => (n === 1 ? 'Alarmierung' : 'Alarmierungen'), v.today, span(since), 'Gezählt nur bei geöffnetem Spiel.'));
+    }
+    body.append(h('div', { class: 'lst-best' }, cards));
   }
 
   /* ---------- Eintrag im Profil-Menü ---------- */
@@ -12807,7 +12881,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 })();
     } })
   ];
-  const NEWS = [{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.12.0","text":["Die Liste „Ersatzfahrzeuge“ wirkt jetzt auch bei Vorschlägen aus den Anforderungen: Statt z. B. den Knopf „DLK“ zu klicken, nimmt der Assistent das schnellste Fahrzeug aus der Liste, also auch den TM 50, wenn er näher ist.","Neu unter ⚙ → Ersatzfahrzeuge: das Feld „Nicht als Ersatz verwenden“. Bisher war diese Liste fest eingebaut und nicht zu sehen. TM 50 steht nicht mehr darin. Deine eigene Ersatzliste bleibt unverändert."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.1","text":["Varianten: Ist nur eine andere Variante der Einsatzart gemerkt (z. B. 689+ac statt 689+acd), ergänzt der Assistent, was genau diese Variante zusätzlich braucht (z. B. das LauKw). Was sie weniger braucht, steht als Hinweis im Feld.","Behoben: Fahrzeuge auf Anfahrt wurden beim Nachalarmieren nicht abgezogen, wenn es für sie keine Ersatzregel gab (z. B. LauKw). Dann kam ein zweites. Außerdem hat die Tabelle „Noch benötigt“ jetzt Vorrang vor der Meldung des Spiels.","Die Reihenfolge der Zusatz-Buchstaben spielt beim Merken keine Rolle mehr („+cad“ = „+acd“)."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.0","text":["Neu: „AAO durch schnellere AAO ersetzen“ (⚙ → Einstellungen). Mit „RTH: RTHI“ nimmt der Assistent statt „RTH“ den Knopf „RTHI“, wenn dessen Hubschrauber schneller da ist. Das gilt nur in diese Richtung und auch für gemerkte Einsatzarten.","Hubschrauber (RTH, RTH Winde, ITH) dürfen jetzt trotz „Rettungsdienst nie vorwählen“ vorgewählt werden. RTW, NEF usw. bleiben ausgenommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.1","text":["Behoben: Fehlten z. B. 1 DGL und 2 FuStW, wurde die DGL doppelt angerechnet und der zweite FuStW nicht vorgewählt. Jetzt kommen 1 DGL und 1 FuStW.","Auch bei gemerkten Einsatzarten werden nur so viele DGL vorgewählt, wie der Einsatz verlangt. Bringt ein gemerkter Knopf (z. B. „3xFuStW+DGL“) eine DGL zu viel mit, wird sie abgewählt und durch den schnellsten freien FuStW ersetzt."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.0","text":["Neue Fahrzeugtypen des Spiels werden jetzt automatisch erkannt. Der Assistent liest ihre Namen aus dem AAO-Formular des Spiels, also ohne Update des Scripts.","Behoben: Bei gemerkten Einsatzarten fehlte nach „Fahrzeuge nachladen“ manchmal ein Fahrzeug, das erst durch das Nachladen frei wurde."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.1","text":["„Personal und Kaufeinheiten“: Zum Ein- und Ausklappen gibt es jetzt einen sichtbaren Knopf neben jeder Überschrift.","Als Kaufeinheiten erscheinen nur noch Züge und Fachgruppen, deren Erweiterung gebaut oder im Bau ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.11.0","text":["THW-Boote: Endet der Name auf I, II oder III, trägt der Namensgenerator die passende Arbeitszeit ein. Auf der Wache gibt es dafür den Knopf „Bootsschichten setzen“, beim Fahrzeug passiert es mit „Namen generieren“.","Vorgabe wie in deiner Tabelle: I 02–10 Uhr, II 10–18 Uhr, III 18–02 Uhr. Änderbar unter Einstellungen → Schichten der THW-Boote."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.0","text":["„Personal und Kaufeinheiten“ lässt sich ein- und ausklappen, als Ganzes und getrennt nach „Ausbildungen“ und „Kaufeinheiten“. Ein Klick auf die Überschrift genügt, der Zustand bleibt gemerkt.","Eingeklappt steht eine Kurzinfo daneben, z. B. „12 von 14 Kaufeinheiten voll besetzt kaufbar“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.9.0","text":["Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.","Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.11.0","text":["„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.","Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.1","text":["Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
+  const NEWS = [{"datum":"2026-12-28","modul":"statistik","version":"0.8.0","text":["Neuer Reiter „Bestenliste“: zeigt für Patienten, Einsätze, Credits und Alarmierungen, auf welchem Platz der heutige Tag liegt, wie viel bis zum nächsten Platz fehlt und welche 10 Tage die besten waren. Der Zeitraum ist wählbar, voreingestellt sind 3 Monate."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.12.0","text":["Die Liste „Ersatzfahrzeuge“ wirkt jetzt auch bei Vorschlägen aus den Anforderungen: Statt z. B. den Knopf „DLK“ zu klicken, nimmt der Assistent das schnellste Fahrzeug aus der Liste, also auch den TM 50, wenn er näher ist.","Neu unter ⚙ → Ersatzfahrzeuge: das Feld „Nicht als Ersatz verwenden“. Bisher war diese Liste fest eingebaut und nicht zu sehen. TM 50 steht nicht mehr darin. Deine eigene Ersatzliste bleibt unverändert."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.1","text":["Varianten: Ist nur eine andere Variante der Einsatzart gemerkt (z. B. 689+ac statt 689+acd), ergänzt der Assistent, was genau diese Variante zusätzlich braucht (z. B. das LauKw). Was sie weniger braucht, steht als Hinweis im Feld.","Behoben: Fahrzeuge auf Anfahrt wurden beim Nachalarmieren nicht abgezogen, wenn es für sie keine Ersatzregel gab (z. B. LauKw). Dann kam ein zweites. Außerdem hat die Tabelle „Noch benötigt“ jetzt Vorrang vor der Meldung des Spiels.","Die Reihenfolge der Zusatz-Buchstaben spielt beim Merken keine Rolle mehr („+cad“ = „+acd“)."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.0","text":["Neu: „AAO durch schnellere AAO ersetzen“ (⚙ → Einstellungen). Mit „RTH: RTHI“ nimmt der Assistent statt „RTH“ den Knopf „RTHI“, wenn dessen Hubschrauber schneller da ist. Das gilt nur in diese Richtung und auch für gemerkte Einsatzarten.","Hubschrauber (RTH, RTH Winde, ITH) dürfen jetzt trotz „Rettungsdienst nie vorwählen“ vorgewählt werden. RTW, NEF usw. bleiben ausgenommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.1","text":["Behoben: Fehlten z. B. 1 DGL und 2 FuStW, wurde die DGL doppelt angerechnet und der zweite FuStW nicht vorgewählt. Jetzt kommen 1 DGL und 1 FuStW.","Auch bei gemerkten Einsatzarten werden nur so viele DGL vorgewählt, wie der Einsatz verlangt. Bringt ein gemerkter Knopf (z. B. „3xFuStW+DGL“) eine DGL zu viel mit, wird sie abgewählt und durch den schnellsten freien FuStW ersetzt."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.0","text":["Neue Fahrzeugtypen des Spiels werden jetzt automatisch erkannt. Der Assistent liest ihre Namen aus dem AAO-Formular des Spiels, also ohne Update des Scripts.","Behoben: Bei gemerkten Einsatzarten fehlte nach „Fahrzeuge nachladen“ manchmal ein Fahrzeug, das erst durch das Nachladen frei wurde."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.1","text":["„Personal und Kaufeinheiten“: Zum Ein- und Ausklappen gibt es jetzt einen sichtbaren Knopf neben jeder Überschrift.","Als Kaufeinheiten erscheinen nur noch Züge und Fachgruppen, deren Erweiterung gebaut oder im Bau ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.11.0","text":["THW-Boote: Endet der Name auf I, II oder III, trägt der Namensgenerator die passende Arbeitszeit ein. Auf der Wache gibt es dafür den Knopf „Bootsschichten setzen“, beim Fahrzeug passiert es mit „Namen generieren“.","Vorgabe wie in deiner Tabelle: I 02–10 Uhr, II 10–18 Uhr, III 18–02 Uhr. Änderbar unter Einstellungen → Schichten der THW-Boote."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.0","text":["„Personal und Kaufeinheiten“ lässt sich ein- und ausklappen, als Ganzes und getrennt nach „Ausbildungen“ und „Kaufeinheiten“. Ein Klick auf die Überschrift genügt, der Zustand bleibt gemerkt.","Eingeklappt steht eine Kurzinfo daneben, z. B. „12 von 14 Kaufeinheiten voll besetzt kaufbar“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.9.0","text":["Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.","Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.11.0","text":["„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.","Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.1","text":["Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
 
   /* ---------- Automatische Sicherung ----------
    * Das Zusatzskript „LSS Sicherung“ (sicherung/) bewahrt eine Kopie im Speicher von Tampermonkey auf,
