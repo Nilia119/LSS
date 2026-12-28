@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.0.0.202612271539
+// @version      1.0.0.202612280625
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-27T15:39:59.025Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-28T06:25:57.972Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.0.0.202612271539';
+  const VERSION = '1.0.0.202612280625';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -26,8 +26,8 @@
    */
 
   const MODULES = [
-    /* ===== Modul: Namensgenerator 1.9.0 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.9.0","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
+    /* ===== Modul: Namensgenerator 1.10.0 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.10.0","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -63,7 +63,7 @@
   };
 
   /* ------------------------------------------------------------------ *
-   * Voreinstellungen = Inhalt deiner Excel-Tabelle
+   * Voreinstellungen (Kennzahlen nach dem Schema aus Niedersachsen)
    * Felder: org, type (LSS-Typ-ID), kuerzel, nr, fgr (THW), text,
    *         count ('' | 'gerade' | 'ungerade'), shift ('' | '0' | '+1' | '-1')
    * ------------------------------------------------------------------ */
@@ -204,9 +204,7 @@
 
 
 
-  const ORT_VORSCHLAEGE = ['Hannover', 'Hannover-Land', 'Diepholz', 'Hameln', 'Hildesheim', 'Holzminden', 'Schaumburg'];
-
-  // Region + Wachen-Kürzel -> Ort (aus deinem Blatt „Wachen“)
+  // Region + Wachen-Kürzel -> Ort (Vorlage „Niedersachsen“)
   const DEFAULT_ORTE = `# Format: [REGION] als Überschrift, darunter KÜRZEL=Ort. Alles hinter # ist Kommentar.
 # *=Ort legt den Standard-Ort einer Region fest (wenn das Kürzel fehlt oder unbekannt ist).
 # Zeilen vor der ersten Überschrift gelten für alle Regionen.
@@ -529,7 +527,10 @@ DLK 23/12 = DLK
     return box;
   }
 
+  // Vorlage „Niedersachsen“: gilt für alle, deren Wachen in einer der Regionen aus DEFAULT_ORTE liegen,
+  // und als Grundlage für gespeicherte Einstellungen aus älteren Versionen.
   const DEFAULT_SETTINGS = {
+    vorlage: 'ni',
     defaultOrt: 'Hannover-Land',
     orte: DEFAULT_ORTE,
     vorschlag: DEFAULT_VORSCHLAG,
@@ -555,25 +556,74 @@ DLK 23/12 = DLK
     stations: {}, // buildingId -> { org: 'FW'|'RD'|'POL'|'THW'|'OFF', nr: '43', ort: '' }
     exceptions: {}, // vehicleId -> { caption, grund, seit } – Ausnahmen, die nicht nach Schema benannt werden
   };
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  /* ------------------------------------------------------------------ *
+   * Neutrale Vorgaben für neue Spieler: kein fester Ort, keine Regionsliste
+   * ------------------------------------------------------------------ */
+  const NEUTRAL_ORTE = `# Format: [REGION] als Überschrift, darunter KÜRZEL=Ort. Alles hinter # ist Kommentar.
+# *=Ort legt den Standard-Ort einer Region fest (wenn das Kürzel fehlt oder unbekannt ist).
+# Zeilen vor der ersten Überschrift gelten für alle Regionen. Beispiel (ohne # am Zeilenanfang):
+# [NW-K]
+# *=Köln
+# EHR=Köln`;
+  const NEUTRAL_VORSCHLAG = DEFAULT_VORSCHLAG.replace(/\[FW\][\s\S]*?(?=\[ALIAS\])/, '# Beispiel (ohne # am Zeilenanfang):\n# [FW]\n# *: 2x HLF, 1x DLK, 1x ELW 1\n\n');
+  // Dieselben Fahrzeugtypen und Kennzahlen, aber ohne persönliche Zusätze (C-Dienst, Z/Y KdoW, Züge der BePol)
+  const NEUTRAL_ROWS = (() => {
+    const seen = new Set();
+    return DEFAULT_ROWS.map(clone).filter((x) => {
+      if (x.org !== 'BEPOL') return true;
+      if (seen.has(x.type)) return false;
+      seen.add(x.type);
+      return true;
+    }).map((x) => {
+      if (x.org !== 'THW') x.text = '';
+      if (x.org === 'RD') { x.kuerzel = x.kuerzel.replace(/^[ZY] /, ''); x.count = ''; }
+      return x;
+    });
+  })();
+  const OHNE_NR = '{kuerzel} | {ort}{_}{wache2}-{lfd}';
+  const NEUTRAL_SETTINGS = Object.assign(clone(DEFAULT_SETTINGS), {
+    vorlage: 'neutral',
+    defaultOrt: '',
+    orte: NEUTRAL_ORTE,
+    vorschlag: NEUTRAL_VORSCHLAG,
+    rufname: { FW: 'Florian', RD: 'Rettung', POL: 'Polizei', THW: 'Heros', SEG: '', BRSAR: '', BEPOL: '', RTH: '', POLH: '' },
+    templates: Object.assign({}, DEFAULT_SETTINGS.templates, {
+      POL: '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr2}', SEG: OHNE_NR, BRSAR: OHNE_NR, BEPOL: OHNE_NR,
+    }),
+    rows: NEUTRAL_ROWS,
+    kennungVorgabe: { RTH: 'Christoph ', POLH: 'D-H' },
+  });
+  // Namensschemata für die Einrichtung in der Skriptzentrale
+  const allOrgs = (tpl) => Object.assign({}, NEUTRAL_SETTINGS.templates, Object.fromEntries(Object.keys(ORGS).filter((k) => k !== 'RTH' && k !== 'POLH').map((k) => [k, tpl])));
+  const SCHEMES = {
+    funk: { label: 'Funkrufname mit Kennzahlen', templates: NEUTRAL_SETTINGS.templates },
+    einfach: { label: 'Kurz: Fahrzeug, Ort, Wache und laufende Nummer', templates: allOrgs('{kuerzel} {ort} {wache}-{lfd}') },
+    wachenname: { label: 'Fahrzeug und Name der Wache', templates: allOrgs('{kuerzel} {lfd2} | {wachenname}') },
+    ni: { label: 'Vorlage Niedersachsen (Region Hannover und Umgebung)', templates: DEFAULT_SETTINGS.templates },
+  };
+
   /* ------------------------------------------------------------------ *
    * Speicher
    * ------------------------------------------------------------------ */
-  function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function loadSettings() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
-    const d = clone(DEFAULT_SETTINGS);
-    if (!s) return d;
+    // Noch nie gespeichert (höchstens das Farbschema aus der Skriptzentrale): neutrale Vorgaben
+    if (!s || !Array.isArray(s.rows)) return Object.assign(clone(NEUTRAL_SETTINGS), s && s.theme ? { theme: s.theme } : {});
+    const d = clone(s.vorlage === 'neutral' ? NEUTRAL_SETTINGS : DEFAULT_SETTINGS);
+    const alt = s.rowsVersion !== '1.9';   // aus einer älteren Version: frühere Vorgaben einmalig ersetzen
     return Object.assign(d, s, {
-      rufname: Object.assign(d.rufname, s.rufname || {}, (s.rufname && s.rufname.BEPOL === '') ? { BEPOL: d.rufname.BEPOL } : {}),
-      templates: Object.assign(d.templates, s.templates || {}, (s.templates && s.templates.LUFT) ? { RTH: s.templates.LUFT, POLH: s.templates.LUFT } : {}, (s.templates && s.templates.RD === '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}') ? { RD: d.templates.RD } : {},
-        (s.templates && s.templates.BEPOL === '{kuerzel} | {rufname}{_}{wache2}/{nr2}') ? { BEPOL: d.templates.BEPOL } : {}),
-      rows: Array.isArray(s.rows) ? (s.rowsVersion === '1.9' ? s.rows : mergeNewRows(s.rows)) : d.rows,
+      rufname: Object.assign(d.rufname, s.rufname || {}, (alt && s.rufname && s.rufname.BEPOL === '') ? { BEPOL: d.rufname.BEPOL } : {}),
+      templates: Object.assign(d.templates, s.templates || {}, (s.templates && s.templates.LUFT) ? { RTH: s.templates.LUFT, POLH: s.templates.LUFT } : {}, (alt && s.templates && s.templates.RD === '{kuerzel} | {rufname}{_}{ort}{_}{wache2}/{nr}-{lfd}{_}{text}') ? { RD: d.templates.RD } : {},
+        (alt && s.templates && s.templates.BEPOL === '{kuerzel} | {rufname}{_}{wache2}/{nr2}') ? { BEPOL: d.templates.BEPOL } : {}),
+      rows: Array.isArray(s.rows) ? (alt ? mergeNewRows(s.rows) : s.rows) : d.rows,
       rowsVersion: '1.9',
       kennungVorgabe: Object.assign(d.kennungVorgabe, s.kennungVorgabe || {}),
       stations: migrateLuftStations(s.stations || {}),
       exceptions: s.exceptions && typeof s.exceptions === 'object' ? s.exceptions : {},
-      orte: typeof s.orte === 'string' && s.orte.includes('[') ? s.orte : d.orte,  // alte Liste ohne Regionen ersetzen
+      orte: typeof s.orte === 'string' && (!alt || s.orte.includes('[')) ? s.orte : d.orte,  // sehr alte Liste ohne Regionen ersetzen
     });
   }
   // Neue Organisationen aus Updates in bestehende Einstellungen übernehmen
@@ -594,6 +644,40 @@ DLK 23/12 = DLK
   }
   function saveSettings() { ORTE_MAP = null; localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   let S = loadSettings();
+  const isConfigured = () => { try { return Array.isArray(JSON.parse(localStorage.getItem(STORE_KEY)).rows); } catch (e) { return false; } };
+  // Wer nie gespeichert hat, aber Wachen in einer Region der Vorlage „Niedersachsen“ besitzt, behält deren Vorgaben
+  const NI_REGIONEN = Object.keys(parseOrte(DEFAULT_ORTE)).filter(Boolean);
+  function adoptNi(buildings) {
+    if (isConfigured() || !buildings.some((b) => NI_REGIONEN.includes(parseCaption(b.caption).region))) return false;
+    S = Object.assign(clone(DEFAULT_SETTINGS), { theme: S.theme });
+    saveSettings();
+    return true;
+  }
+  // Einstellungen für ein Schema: Vorlagen und Rufnamen neu, eigene Listen, Wachen und Ausnahmen bleiben
+  function schemeSettings(o) {
+    const base = clone(o.scheme === 'ni' ? DEFAULT_SETTINGS : NEUTRAL_SETTINGS);
+    const own = (k, ...std) => !std.some((x) => JSON.stringify(x) === JSON.stringify(S[k]));
+    const out = Object.assign(clone(S), base, { theme: S.theme, nbsp: S.nbsp, delayMs: S.delayMs, stations: clone(S.stations), exceptions: clone(S.exceptions) });
+    if (own('rows', DEFAULT_ROWS, NEUTRAL_ROWS)) out.rows = clone(S.rows);
+    if (own('orte', DEFAULT_ORTE, NEUTRAL_ORTE)) out.orte = S.orte;
+    if (own('vorschlag', DEFAULT_VORSCHLAG, NEUTRAL_VORSCHLAG)) out.vorschlag = S.vorschlag;
+    if (o.scheme === 'ni') return out;
+    out.templates = clone(SCHEMES[o.scheme].templates);
+    out.defaultOrt = String(o.ort || '').trim();
+    Object.assign(out.rufname, o.rufname || {});
+    return out;
+  }
+  function applyScheme(o) { S = schemeSettings(o); saveSettings(); }
+  // Beispielname für ein Fahrzeug dieses Typs auf der Wache, ohne etwas zu speichern (scheme leer = jetzige Einstellungen)
+  function previewScheme(o, building, type) {
+    const old = S;
+    try {
+      if (o.scheme) S = schemeSettings(o);
+      ORTE_MAP = null;
+      const r = computeNames([{ id: 0, vehicle_type: type, building_id: building.id, caption: '' }], [building])[0];
+      return { name: r.newName, note: r.note };
+    } finally { S = old; ORTE_MAP = null; }
+  }
 
   /* ------------------------------------------------------------------ *
    * Daten aus LSS
@@ -634,6 +718,7 @@ DLK 23/12 = DLK
       }
     }
     vehicles.forEach((v) => { v.building_id = bid; });
+    adoptNi([b]);
     return { building: b, vehicles };
   }
   // Wache eines Fahrzeugs herausfinden (Seite „Fahrzeug bearbeiten“)
@@ -745,15 +830,17 @@ DLK 23/12 = DLK
         const idx = typeSeen[v.vehicle_type] || 0;
         typeSeen[v.vehicle_type] = idx + 1;
         const row = rows[Math.min(idx, rows.length - 1)];
-        if (idx >= rows.length && rows.length > 1) res.note = 'Mehr Fahrzeuge dieses Typs als Einträge, letzter Eintrag wiederverwendet';
+        // Vorlage ohne Kennzahlen: pro Kürzel durchzählen, sonst gäbe es doppelte Namen
+        const simple = !usesAny(tpl, ['nr', 'nr2', 'fgr', 'text', 'zug', 'grp', 'grp2']);
+        if (!simple && idx >= rows.length && rows.length > 1) res.note = 'Mehr Fahrzeuge dieses Typs als Einträge, letzter Eintrag wiederverwendet';
         res.row = row;
 
-        const key = (row.fgr || '') + '|' + (String(row.nr || '').trim() || ('T' + row.type)) + '|' + (row.count || '');
+        const key = simple ? 'K|' + row.kuerzel : (row.fgr || '') + '|' + (String(row.nr || '').trim() || ('T' + row.type)) + '|' + (row.count || '');
         const k = (counters[key] || 0) + 1;
         counters[key] = k;
         let lfd = k;
-        if (row.count === 'gerade') lfd = 2 * k;
-        if (row.count === 'ungerade') lfd = 2 * k - 1;
+        if (!simple && row.count === 'gerade') lfd = 2 * k;
+        if (!simple && row.count === 'ungerade') lfd = 2 * k - 1;
 
         let nr = row.nr || '';
         const range = nr.match(/^\s*(\d+)\s*-\s*(\d+)\s*$/);
@@ -761,7 +848,7 @@ DLK 23/12 = DLK
           const start = parseInt(range[1], 10);
           const end = parseInt(range[2], 10);
           nr = String(start + k - 1);
-          if (start + k - 1 > end) res.note = 'Nummernbereich ' + row.nr + ' überschritten';
+          if (!simple && start + k - 1 > end) res.note = 'Nummernbereich ' + row.nr + ' überschritten';
         }
 
         let schicht = '';
@@ -789,6 +876,7 @@ DLK 23/12 = DLK
           text: '',
           schicht: schicht,
           lsstyp: LSS_TYPES[v.vehicle_type] || '',
+          wachenname: String(b.caption || '').trim(),
         };
         vals.text = fillRaw(row.text || '', vals);
         if (usesAny(tpl, ['kennung']) && !kennung) {
@@ -797,6 +885,7 @@ DLK 23/12 = DLK
           res.note = 'Kennung fehlt: auf „Fahrzeug bearbeiten“ mit „Namen generieren“ vorbelegen' + (res.prefix ? ' („' + res.prefix.trim() + ' …“)' : '') + ' und ergänzen';
           return;
         }
+        if (usesAny(tpl, ['ort']) && !vals.ort) { res.note = 'Ort fehlt: Standard-Ort oder Region / Kürzel in den Einstellungen eintragen'; return; }
         if (usesAny(tpl, ['kp']) && !st.kp) { res.note = 'Kompanie (z. B. „III. Kp“) nicht im Wachennamen gefunden'; return; }
         if (usesAny(tpl, ['land']) && !vals.land) { res.note = 'Regionskürzel (z. B. NI-H) fehlt im Wachennamen'; return; }
         res.newName = fill(tpl, vals);
@@ -941,7 +1030,7 @@ DLK 23/12 = DLK
     const cfg = stationCfg(b);
     const saved = Object.assign({ org: '', nr: '', ort: '' }, S.stations[b.id] || {});
 
-    body.append(h('datalist', { id: 'lng-orte' }, ORT_VORSCHLAEGE.map((o) => h('option', { value: o }))));
+    body.append(h('datalist', { id: 'lng-orte' }, [...new Set(Object.values(orteMap()).flatMap((m) => Object.values(m)))].sort().map((o) => h('option', { value: o }))));
     const orgSel = h('select', null, Object.entries(ORGS).concat([['OFF', '– nicht benennen –']]).map(([k, l]) => h('option', { value: k, selected: k === cfg.org }, l)));
     const nrIn = h('input', { type: 'text', size: 5, placeholder: parseCaption(b.caption).nr || '?', value: saved.nr });
     const vorIn = h('input', { type: 'text', size: 30, value: saved.vorschlag || '', placeholder: 'z. B. 1x ELW, 2x GTLF' });
@@ -1319,7 +1408,7 @@ DLK 23/12 = DLK
     setFoot(
       h('button', { class: 'lng-btn', onclick: () => { rows.push(r(orgSel.value, 0, '', '')); draw(); } }, '+ Eintrag'),
       h('button', { class: 'lng-btn primary', onclick: () => { S.rows = rows; saveSettings(); setFoot(h('span', null, 'Gespeichert.')); setTimeout(render, 800); } }, 'Speichern'),
-      h('button', { class: 'lng-btn', onclick: () => { if (window.confirm('Alle Fahrzeugtypen auf die Werte aus deiner Excel-Tabelle zurücksetzen?')) { rows = clone(DEFAULT_ROWS); draw(); } } }, 'Auf Standard zurücksetzen'));
+      h('button', { class: 'lng-btn', onclick: () => { if (window.confirm('Alle Fahrzeugtypen auf die Vorgaben zurücksetzen?')) { rows = clone(S.vorlage === 'neutral' ? NEUTRAL_ROWS : DEFAULT_ROWS); draw(); } } }, 'Auf Standard zurücksetzen'));
   }
 
   /* ---------- Reiter: Einstellungen ---------- */
@@ -1332,7 +1421,7 @@ DLK 23/12 = DLK
       field('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } },
         [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: (t.theme || 'dark') === v }, l)))),
       field('Standard-Ort', h('span', null, txt(t, 'defaultOrt'), h('span', { class: 'muted' }, ' (wenn weder Kürzel noch Region bekannt sind)'))),
-      field('Geschütztes Leerzeichen', h('label', null, h('input', { type: 'checkbox', checked: t.nbsp, onchange: (e) => { t.nbsp = e.target.checked; } }), ' {_} als geschütztes Leerzeichen (wie in deiner Tabelle)')),
+      field('Geschütztes Leerzeichen', h('label', null, h('input', { type: 'checkbox', checked: t.nbsp, onchange: (e) => { t.nbsp = e.target.checked; } }), ' {_} als geschütztes Leerzeichen')),
       field('Pause zwischen Umbenennungen', h('span', null, h('input', { type: 'number', min: 100, step: 50, value: t.delayMs, oninput: (e) => { t.delayMs = Number(e.target.value); } }), ' ms'))));
 
     body.append(h('fieldset', null, h('legend', null, 'Region / Kürzel → Ort'),
@@ -1352,7 +1441,7 @@ DLK 23/12 = DLK
       field(ORGS.RTH, txt(t.kennungVorgabe, 'RTH')), field(ORGS.POLH, txt(t.kennungVorgabe, 'POLH'))));
 
     const tf = h('fieldset', null, h('legend', null, 'Namensvorlagen'),
-      h('p', { class: 'muted' }, 'Platzhalter: {kuerzel} {rufname} {ort} {wache} {wache2} {nr} {nr2} {lfd} {lfd2} {fgr} {text} {schicht} {lsstyp} und {_} für ein Leerzeichen. Die „2“ bedeutet zweistellig mit führender Null.'));
+      h('p', { class: 'muted' }, 'Platzhalter: {kuerzel} {rufname} {ort} {wache} {wache2} {nr} {nr2} {lfd} {lfd2} {fgr} {text} {schicht} {lsstyp} {wachenname} und {_} für ein Leerzeichen. Die „2“ bedeutet zweistellig mit führender Null.'));
     Object.entries(ORGS).forEach(([k, l]) => tf.append(field(l, h('input', { type: 'text', class: 'w-full', style: { flex: '1' }, value: t.templates[k], oninput: (e) => { t.templates[k] = e.target.value; } }))));
     body.append(tf);
 
@@ -1494,11 +1583,13 @@ DLK 23/12 = DLK
 
   addLaunchers();
   // Für Tests ohne Spiel
-  window.__lssNamensgenerator = { computeVorschlag, computeNames, parseOrte, parseCaption, getSettings: () => S, loadSettings, DEFAULT_ROWS, LSS_TYPES, setSettings: (s) => { S = s; } };
+  window.__lssNamensgenerator = { computeVorschlag, computeNames, parseOrte, parseCaption, getSettings: () => S, loadSettings, DEFAULT_ROWS, LSS_TYPES, setSettings: (s) => { S = s; ORTE_MAP = null; },
+    // für die Einrichtung in der Skriptzentrale
+    schemes: Object.entries(SCHEMES).map(([id, x]) => ({ id, label: x.label })), isConfigured, adoptNi, applyScheme, previewScheme };
 })();
     } }),
-    /* ===== Modul: Wachen-Namensgenerator 1.1.1 (lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.1.1","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
+    /* ===== Modul: Wachen-Namensgenerator 1.2.0 (lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js) ===== */
+    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.2.0","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -1600,11 +1691,67 @@ DLK 23/12 = DLK
   // „NI-H FW 0013 | LGH Krähenwinkel“ -> { region, art, nr, kuerzel, ortsteil }
   // Ohne „|“ („NI-H FW 0124 SEH Bilm“) = Wache noch im Aufbau: gehört trotzdem zum Schema (aufbau: true).
   const SCHEMA_RE = /^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,6})\s+([A-Za-zÄÖÜäöü0-9-]{1,10})\s+(\d{1,6})(?:\s*(\|)\s*|\s+)([A-Za-zÄÖÜäöü]{1,6})(?:\s+(.*?))?\s*$/;
-  function parseName(caption) {
-    const m = String(caption || '').replace(/ /g, ' ').match(SCHEMA_RE);
+  const FIELD_RE = { region: '[A-Za-zÄÖÜäöü0-9]{1,4}(?:-[A-Za-zÄÖÜäöü0-9]{1,6})?', art: '[A-Za-zÄÖÜäöüß0-9.-]{1,24}', nr: '\\d{1,6}', kuerzel: '[A-Za-zÄÖÜäöü]{1,6}', ortsteil: '[^|]+?' };
+  const uses = (k, tpl) => String(tpl == null ? S.template : tpl).includes('{' + k + '}');
+  // Vorlage mit Region, Art, Nr. und Kürzel in dieser Reihenfolge = das ursprüngliche Schema
+  const isClassic = (tpl) => /\{region\}.*\{art\}.*\{nr\}.*\{kuerzel\}/.test(tpl);
+  // Eigene Vorlage -> Muster zum Lesen bestehender Namen, z. B. „{art} {nr} {ortsteil}“ für „FW 0001 Köln“.
+  // Der Ortsteil darf fehlen; ein „|“ darf fehlen (Wache im Aufbau).
+  const RE_CACHE = {};
+  function templateRe(tpl) {
+    if (tpl in RE_CACHE) return RE_CACHE[tpl];
+    const names = [];
+    let src = '';
+    String(tpl).trim().split(/(\{\w+\}|\s*\|\s*|\s+)/).filter(Boolean).forEach((p) => {
+      const f = p.match(/^\{(\w+)\}$/);
+      if (f && FIELD_RE[f[1]] && !names.includes(f[1])) {
+        names.push(f[1]);
+        const g = '(' + FIELD_RE[f[1]] + ')';
+        // Trenner davor gehört zum Ortsteil: fehlt er, fehlt auch der Trenner
+        if (f[1] === 'ortsteil' && /@SEP@$/.test(src)) src = src.replace(/@SEP@$/, '') + '(?:\\s+' + g + ')?';
+        else if (f[1] === 'ortsteil' && /@BAR@$/.test(src)) src = src.replace(/@BAR@$/, '') + '(?:(?:\\s*(\\|)\\s*|\\s+)' + g + ')?';
+        else { src += g; }
+      } else if (/^\s*\|\s*$/.test(p)) src += '@BAR@';
+      else if (/^\s+$/.test(p)) src += '@SEP@';
+      else src += p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    });
+    // Reihenfolge der Klammern merken: „|“ hat eine eigene Klammer
+    src = src.replace(/@BAR@/g, '(?:\\s*(\\|)\\s*|\\s+)').replace(/@SEP@/g, '\\s+');
+    const order = [];
+    let rest = String(tpl);
+    rest.replace(/\{(\w+)\}|\|/g, (all, k) => { if (all === '|') order.push('|'); else if (FIELD_RE[k] && !order.includes(k)) order.push(k); return all; });
+    let re = null;
+    try { re = names.length ? new RegExp('^\\s*' + src + '\\s*$', 'i') : null; } catch (e) { re = null; }
+    return (RE_CACHE[tpl] = re && { re, order });
+  }
+  function parseBy(tpl, caption) {
+    const t = templateRe(tpl);
+    const m = t && String(caption || '').replace(/\u00a0/g, ' ').match(t.re);
     if (!m) return null;
+    const v = {}; let bar = 0, bars = 0;
+    t.order.forEach((k, i) => { if (k === '|') { bars++; if (m[i + 1]) bar++; } else v[k] = (m[i + 1] || '').trim(); });
+    return { region: (v.region || '').toUpperCase(), art: v.art || '', nr: v.nr ? parseInt(v.nr, 10) : null, nrText: v.nr || '', kuerzel: (v.kuerzel || '').toUpperCase(), ortsteil: v.ortsteil || '', aufbau: bars > bar };
+  }
+  function parseName(caption, tpl) {
+    tpl = tpl == null ? S.template : tpl;
+    if (!isClassic(tpl)) return parseBy(tpl, caption);
+    const m = String(caption || '').replace(/\u00a0/g, ' ').match(SCHEMA_RE);
+    if (!m) return tpl.trim() === DEFAULT_SETTINGS.template ? null : parseBy(tpl, caption);
     return { region: m[1].toUpperCase(), art: m[2].toUpperCase(), nr: parseInt(m[3], 10), nrText: m[3], kuerzel: m[5].toUpperCase(), ortsteil: (m[6] || '').trim(), aufbau: !m[4] };
   }
+
+  // Gängige Schemata; die Einrichtung schlägt das vor, das am besten zu den vorhandenen Namen passt
+  const TEMPLATES = [DEFAULT_SETTINGS.template, '{art} {nr} | {ortsteil}', '{art} {nr} {ortsteil}', '{art} {ortsteil} {nr}', '{ortsteil} {art} {nr}'];
+  function detect(captions) {
+    return TEMPLATES.map((template) => {
+      const hits = captions.map((c) => parseName(c, template)).filter(Boolean);
+      const padded = hits.map((p) => p.nrText).filter((x) => /^0/.test(x)).map((x) => x.length);
+      return { template, count: hits.length, score: hits.reduce((n, p) => n + (p.aufbau ? 0.5 : 1), 0), digits: padded.length ? Math.max(...padded) : hits.length ? 1 : 4 };
+    });
+  }
+  // Schreibweise der Art: im ursprünglichen Schema immer groß („FW“), sonst wie eingetippt („Feuerwache“)
+  const artText = (x) => { const s = String(x || '').trim(); return isClassic(S.template) ? s.toUpperCase() : s; };
+  const sameArt = (a, b) => String(a || '').toUpperCase() === String(b || '').toUpperCase();
 
   let CACHE = null;   // { at, buildings } – nur ohne Skriptzentrale
   async function loadBuildings(force) {
@@ -1657,9 +1804,9 @@ DLK 23/12 = DLK
   function regionsWith(buildings) {
     const R = parseRegions(orteText());
     buildings.forEach((b) => {
-      if (!b.p) return;
+      if (!b.p || !b.p.region) return;
       const r = R[b.p.region] = R[b.p.region] || { label: '', list: [], learned: true };
-      if (!r.list.some((x) => x.k === b.p.kuerzel)) r.list.push({ k: b.p.kuerzel, ort: '', gemeinde: '', learned: true });
+      if (b.p.kuerzel && !r.list.some((x) => x.k === b.p.kuerzel)) r.list.push({ k: b.p.kuerzel, ort: '', gemeinde: '', learned: true });
     });
     Object.values(R).forEach((r) => r.list.sort((a, c) => a.k.localeCompare(c.k, 'de')));
     return R;
@@ -1669,7 +1816,7 @@ DLK 23/12 = DLK
   function learnedArt(buildings) {
     const cnt = {};
     buildings.forEach((b) => {
-      if (!b.p) return;
+      if (!b.p || !b.p.art) return;
       const c = cnt[b.building_type] = cnt[b.building_type] || {};
       c[b.p.art] = (c[b.p.art] || 0) + 1;
     });
@@ -1680,7 +1827,7 @@ DLK 23/12 = DLK
   function artFor(type, buildings) {
     if (type == null || type === '') return '';
     const own = (S.art[type] || '').trim();
-    if (own) return own.toUpperCase();
+    if (own) return artText(own);
     const l = learnedArt(buildings)[type];
     return l || DEFAULT_ART[type] || '';
   }
@@ -1689,9 +1836,9 @@ DLK 23/12 = DLK
   function taken(buildings, region, art, excludeId) {
     const map = new Map();
     buildings.forEach((b) => {
-      if (!b.p || b.id === excludeId) return;
+      if (!b.p || b.p.nr == null || b.id === excludeId) return;
       if (S.scope !== 'all' && b.p.region !== region) return;
-      if (S.scope === 'art' && b.p.art !== art) return;
+      if (S.scope === 'art' && !sameArt(b.p.art, art)) return;
       if (!map.has(b.p.nr)) map.set(b.p.nr, []);
       map.get(b.p.nr).push(b);
     });
@@ -1811,7 +1958,7 @@ DLK 23/12 = DLK
     buildings.forEach((b) => { if (b.p) freq[b.p.region] = (freq[b.p.region] || 0) + 1; });
     const topRegion = Object.entries(freq).sort((a, c) => c[1] - a[1]).map((x) => x[0])[0] || '';
     const v = {
-      region: (cur && cur.region) || (near && near.b.p.region) || S.lastRegion || topRegion,
+      region: !uses('region') ? '' : (cur && cur.region) || (near && near.b.p.region) || S.lastRegion || topRegion,
       art: '', nr: '', kuerzel: (cur && cur.kuerzel) || (near && near.b.p.kuerzel) || '', ortsteil: (cur && cur.ortsteil) || '',
     };
     const touched = { art: false, nr: false, ortsteil: !!v.ortsteil };
@@ -1819,8 +1966,10 @@ DLK 23/12 = DLK
     if (!v.ortsteil) v.ortsteil = gemeinde(v.region, v.kuerzel);
 
     bar.innerHTML = '';
-    const regSel = h('select', null, Object.keys(R).sort().map((k) => h('option', { value: k, selected: k === v.region }, k + (R[k].label ? ' – ' + R[k].label : ''))));
-    if (!R[v.region] && v.region) regSel.prepend(h('option', { value: v.region, selected: true }, v.region));
+    // Noch keine Region bekannt: frei eintippen statt auswählen
+    const freeRegion = !v.region && !Object.keys(R).length;
+    const regSel = freeRegion ? h('input', { type: 'text', size: 7, placeholder: 'z. B. NW-K' }) : h('select', null, Object.keys(R).sort().map((k) => h('option', { value: k, selected: k === v.region }, k + (R[k].label ? ' – ' + R[k].label : ''))));
+    if (!freeRegion && !R[v.region] && v.region) regSel.prepend(h('option', { value: v.region, selected: true }, v.region));
     const artIn = h('input', { type: 'text', size: 6 });
     const nrIn = h('input', { type: 'text', size: 6 });
     const dlId = 'lwn-k-' + Math.random().toString(36).slice(2, 8);
@@ -1840,11 +1989,11 @@ DLK 23/12 = DLK
       (R[v.region] ? R[v.region].list : []).forEach((x) => dl.append(h('option', { value: x.k }, x.k + (x.gemeinde ? ' – ' + x.gemeinde : '') + (x.learned ? ' (aus deinen Wachen)' : ''))));
     }
     function update() {
-      v.region = regSel.value;
-      if (!touched.art) { v.art = (cur && self && cur.art && !ctx.typeSel) ? cur.art : artFor(typeNow(), buildings); artIn.value = v.art; } else v.art = artIn.value.trim().toUpperCase();
+      v.region = uses('region') ? regSel.value.trim().toUpperCase() : '';
+      if (!touched.art) { v.art = (cur && self && cur.art && !ctx.typeSel) ? cur.art : artFor(typeNow(), buildings); artIn.value = v.art; } else v.art = artText(artIn.value);
       const map = taken(buildings, v.region, v.art, ctx.bid);
       const free = nextFree(map);
-      const keepOwn = cur && self && self.p && cur.region === v.region && cur.art === v.art && !map.has(cur.nr);
+      const keepOwn = cur && self && self.p && cur.nr != null && cur.region === v.region && sameArt(cur.art, v.art) && !map.has(cur.nr);
       if (!touched.nr) { v.nr = keepOwn ? cur.nr : free; nrIn.value = padNr(v.nr); } else v.nr = parseInt(nrIn.value, 10);
       nrHint.textContent = '';
       nrHint.append(keepOwn ? 'bisherige Nr. behalten, ' : '', 'nächste freie: ',
@@ -1859,17 +2008,19 @@ DLK 23/12 = DLK
       lenOut.textContent = n + '/' + MAX_LEN + ' Zeichen' + (n > LSSM_LEN && !S.fixMaxLen ? ' (LSSM begrenzt auf 40, Fix in den Einstellungen ist aus)' : '');
       msg.innerHTML = '';
       const notes = [];
-      const clash = !isNaN(v.nr) && map.get(v.nr);
+      const clash = uses('nr') && !isNaN(v.nr) && map.get(v.nr);
       if (clash) notes.push(h('span', { class: 'lwn-warn' }, 'Nr. ' + padNr(v.nr) + ' ist schon vergeben: ', clash.map((b, i) => [i ? ', ' : '', h('a', { href: '/buildings/' + b.id, target: '_blank' }, b.caption)])));
-      if (!v.art) notes.push(h('span', { class: 'lwn-warn' }, 'Keine Art für diesen Gebäudetyp hinterlegt (Einstellungen).'));
-      if (v.kuerzel && R[v.region] && !R[v.region].list.some((x) => x.k === v.kuerzel)) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel ' + v.kuerzel + ' steht nicht in der Regionsliste ' + v.region + '.'));
-      if (!v.kuerzel) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel fehlt.'));
-      if (near && !self && !cur) notes.push(h('span', null, 'Region und Kürzel von der nächsten eigenen Wache (' + near.d.toFixed(1).replace('.', ',') + ' km): ' + near.b.caption + '.'));
-      if (!Object.keys(parseRegions(orteText())).length) notes.push(h('span', null, 'Keine Regionsliste gefunden. Sie kommt aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort); bis dahin werden nur Kürzel aus deinen Wachennamen angeboten.'));
+      if (uses('art') && !v.art) notes.push(h('span', { class: 'lwn-warn' }, 'Keine Art für diesen Gebäudetyp hinterlegt (Einstellungen).'));
+      if (uses('region') && !v.region) notes.push(h('span', { class: 'lwn-warn' }, 'Region fehlt.'));
+      if (uses('kuerzel') && v.kuerzel && R[v.region] && !R[v.region].list.some((x) => x.k === v.kuerzel)) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel ' + v.kuerzel + ' steht nicht in der Regionsliste ' + v.region + '.'));
+      if (uses('kuerzel') && !v.kuerzel) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel fehlt.'));
+      if (uses('region') && near && !self && !cur) notes.push(h('span', null, 'Region und Kürzel von der nächsten eigenen Wache (' + near.d.toFixed(1).replace('.', ',') + ' km): ' + near.b.caption + '.'));
+      if (uses('kuerzel') && !Object.keys(parseRegions(orteText())).length) notes.push(h('span', null, 'Keine Regionsliste gefunden. Sie kommt aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort); bis dahin werden nur Kürzel aus deinen Wachennamen angeboten.'));
       notes.forEach((x, i) => { if (i) msg.append(h('br')); msg.append(x); });
       applyBtn.disabled = !name || n > MAX_LEN;
     }
-    regSel.addEventListener('change', () => { S.lastRegion = regSel.value; saveSettings(); fillKuerzel(); if (!touched.nr) touched.nr = false; update(); });
+    if (freeRegion) regSel.addEventListener('input', () => update());
+    regSel.addEventListener('change', () => { S.lastRegion = regSel.value.trim().toUpperCase(); saveSettings(); fillKuerzel(); if (!touched.nr) touched.nr = false; update(); });
     artIn.addEventListener('input', () => { touched.art = true; update(); });
     nrIn.addEventListener('input', () => { touched.nr = true; update(); });
     kIn.addEventListener('input', () => {
@@ -1896,12 +2047,13 @@ DLK 23/12 = DLK
     fillKuerzel();
     bar.append(
       h('div', { class: 'lwn-row' },
-        h('label', null, 'Region', regSel), h('label', null, 'Art', artIn), h('label', null, 'Nr.', nrIn), nrHint,
-        h('label', null, 'Kürzel', kIn, dl), h('label', null, 'Ortsteil', otIn),
+        // nur die Felder, die in der Vorlage vorkommen
+        uses('region') && h('label', null, 'Region', regSel), uses('art') && h('label', null, 'Art', artIn), uses('nr') && [h('label', null, 'Nr.', nrIn), nrHint],
+        uses('kuerzel') && h('label', null, 'Kürzel', kIn, dl), uses('ortsteil') && h('label', null, 'Ortsteil', otIn),
         h('button', { type: 'button', class: 'btn btn-default btn-xs', title: 'Wachenliste neu laden (z. B. nach dem Bauen einer Wache)',
           onclick: async () => { holder.innerHTML = ''; CACHE = null; openBar(inp, holder, true); } }, '↻')),
       h('div', { class: 'lwn-row' }, prev, lenOut, applyBtn,
-        h('label', { title: 'Name ohne „|“ = Wache noch nicht fertig ausgebaut (z. B. „NI-H FW 0124 SEH Bilm“)', style: { fontWeight: 'normal', marginLeft: '8px' } }, aufbauCb, ' im Aufbau (ohne „|“)')),
+        S.template.includes('|') && h('label', { title: 'Name ohne „|“ = Wache noch nicht fertig ausgebaut (z. B. „NI-H FW 0124 SEH Bilm“)', style: { fontWeight: 'normal', marginLeft: '8px' } }, aufbauCb, ' im Aufbau (ohne „|“)')),
       msg);
     update();
   }
@@ -1937,7 +2089,7 @@ DLK 23/12 = DLK
     const field = (label, ...input) => h('div', { class: 'row' }, h('label', { style: { minWidth: '190px' } }, label), ...input);
     body.append(h('fieldset', null, h('legend', null, 'Schema'),
       field('Vorlage', h('input', { type: 'text', size: 50, value: t.template, oninput: (e) => { t.template = e.target.value; } })),
-      h('p', { class: 'muted' }, 'Platzhalter: {region} {art} {nr} {kuerzel} {ortsteil}. Erkannt werden bestehende Namen in der Form „REGION ART NR | KÜRZEL Ortsteil“, z. B. „NI-H FW 0013 | LGH Krähenwinkel“.'),
+      h('p', { class: 'muted' }, 'Platzhalter: {region} {art} {nr} {kuerzel} {ortsteil}. Bestehende Wachennamen werden nach dieser Vorlage gelesen, z. B. „{art} {nr} {ortsteil}“ für „FW 0001 Köln“. Nach dem Speichern zeigt „Wachen prüfen“, wie viele passen.'),
       field('Stellen der Nr.', h('input', { type: 'number', min: 1, max: 6, value: t.digits, oninput: (e) => { t.digits = Number(e.target.value) || 4; } })),
       field('Nummernkreis', h('select', { onchange: (e) => { t.scope = e.target.value; } },
         [['art', 'pro Region und Art (FW und RW zählen getrennt)'], ['region', 'pro Region (alle Arten zusammen)'], ['all', 'über alle Wachen']].map(([v, l]) => h('option', { value: v, selected: t.scope === v }, l)))),
@@ -1956,8 +2108,9 @@ DLK 23/12 = DLK
         : 'Keine Regionsliste gefunden.'),
       h('p', { class: 'muted' }, 'Die Liste pflegst du im Fahrzeug-Namensgenerator unter Einstellungen → Region / Kürzel → Ort. Der Text hinter # (z. B. „# Langenhagen“) wird hier als Gemeinde angezeigt und als Ortsteil vorgeschlagen.')));
     setFoot(h('button', { class: 'lwn-btn primary', onclick: () => {
-      Object.keys(t.art).forEach((k) => { t.art[k] = String(t.art[k] || '').trim().toUpperCase(); if (!t.art[k]) delete t.art[k]; });
-      S = Object.assign(S, t); saveSettings();
+      Object.keys(t.art).forEach((k) => { t.art[k] = isClassic(t.template) ? String(t.art[k] || '').trim().toUpperCase() : String(t.art[k] || '').trim(); if (!t.art[k]) delete t.art[k]; });
+      if (!String(t.template || '').trim()) t.template = DEFAULT_SETTINGS.template;
+      S = Object.assign(S, t); CACHE = null; saveSettings();
       const box = document.getElementById('lwn-box'); if (box) box.classList.toggle('light', S.theme === 'light');
       setFoot(h('span', null, 'Gespeichert.'));
     } }, 'Speichern'));
@@ -1984,8 +2137,8 @@ DLK 23/12 = DLK
     const off = buildings.filter((b) => !b.p).sort((a, c) => a.building_type - c.building_type || String(a.caption).localeCompare(String(c.caption), 'de'));
     const groups = {};
     buildings.forEach((b) => {
-      if (!b.p) return;
-      const key = (S.scope === 'all' ? '' : b.p.region) + '|' + (S.scope === 'art' ? b.p.art : '') + '|' + b.p.nr;
+      if (!b.p || b.p.nr == null) return;
+      const key = (S.scope === 'all' ? '' : b.p.region) + '|' + (S.scope === 'art' ? b.p.art.toUpperCase() : '') + '|' + b.p.nr;
       (groups[key] = groups[key] || []).push(b);
     });
     const dups = Object.values(groups).filter((l) => l.length > 1);
@@ -2039,7 +2192,9 @@ DLK 23/12 = DLK
   if (window.top === window) addProfileEntry();
 
   // Für Tests ohne Spiel
-  window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
+  window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; },
+    // für die Einrichtung in der Skriptzentrale
+    detect, settings: () => clone(S), applySetup: (o) => { S = Object.assign(S, o); CACHE = null; saveSettings(); } };
 })();
     } }),
     /* ===== Modul: Alarm-Assistent 1.8.2 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
@@ -12319,8 +12474,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   /* ---------- Stil ---------- */
   const CSS = `
   #lsz-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
-  #lsz-box,#lsz-ask{--bg:#1e2126;--bg2:#262a30;--bg3:#2b3037;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--sw-off:#4a505a}
-  #lsz-box.light,#lsz-ask.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--sw-off:#c4c4c4}
+  #lsz-box,#lsz-ask,#lsz-hello{--bg:#1e2126;--bg2:#262a30;--bg3:#2b3037;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--sw-off:#4a505a}
+  #lsz-box.light,#lsz-ask.light,#lsz-hello.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--sw-off:#c4c4c4}
   #lsz-box{background:var(--bg);color:var(--fg);width:min(860px,96vw);max-height:92vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
   #lsz-box *{box-sizing:border-box}
   #lsz-box,#lsz-box p,#lsz-box label,#lsz-box span,#lsz-box h3,#lsz-box h4{color:var(--fg)}
@@ -12359,11 +12514,11 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   .lsz-banner span{color:var(--warn) !important;flex:1}
   #lsz-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
   #lsz-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px;color:var(--fg)}
-  #lsz-ask{position:fixed;right:16px;bottom:16px;z-index:99999;width:min(340px,calc(100vw - 32px));background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.45);font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
-  #lsz-ask p{margin:0 0 10px;color:var(--fg)}
-  #lsz-ask .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #lsz-ask,#lsz-hello{position:fixed;right:16px;bottom:16px;z-index:99999;width:min(340px,calc(100vw - 32px));background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.45);font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lsz-ask p,#lsz-hello p{margin:0 0 10px;color:var(--fg)}
+  #lsz-ask .row,#lsz-hello .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   #lsz-ask .err{color:var(--err)}
-  #lsz-box textarea,#lsz-box select,#lsz-box input[type=number]{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #lsz-box textarea,#lsz-box select,#lsz-box input[type=number],#lsz-box input[type=text]{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
   #lsz-box textarea{width:100%;min-height:120px;font-family:Consolas,Menlo,monospace;font-size:12px}
   #lsz-box option{color:var(--in-fg);background:var(--in-bg)}
   #lsz-box .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
@@ -12408,6 +12563,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   }
 
   /* ---------- Fenster ---------- */
+  const TABS = [['modules', 'Module'], ['setup', 'Einrichtung'], ['data', 'Daten'], ['backup', 'Sicherung'], ['look', 'Darstellung']];
   let tab = 'modules';
   function closeUI() {
     const ov = document.getElementById('lsz-overlay');
@@ -12429,7 +12585,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
             h('button', { class: 'lsz-btn', title: m.description, onclick: (e) => openModule(m, e.currentTarget) }, m.name)),
           h('button', { class: 'lsz-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
         h('div', { id: 'lsz-tabs' },
-          [['modules', 'Module'], ['data', 'Daten'], ['backup', 'Sicherung'], ['look', 'Darstellung']].map(([k, l]) =>
+          TABS.map(([k, l]) =>
             h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; render(); } }, l))),
         h('div', { id: 'lsz-body' }),
         h('div', { id: 'lsz-foot' })));
@@ -12442,11 +12598,12 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     const box = document.getElementById('lsz-box');
     if (!box) return;
     box.className = CFG.theme === 'light' ? 'light' : '';
-    box.querySelectorAll('#lsz-tabs button').forEach((b, i) => b.classList.toggle('on', ['modules', 'data', 'backup', 'look'][i] === tab));
+    box.querySelectorAll('#lsz-tabs button').forEach((b, i) => b.classList.toggle('on', TABS[i][0] === tab));
     const body = document.getElementById('lsz-body');
     body.innerHTML = '';
     setFoot();
     if (tab === 'modules') renderModules(body);
+    else if (tab === 'setup') renderSetup(body);
     else if (tab === 'data') renderData(body);
     else if (tab === 'backup') renderBackup(body);
     else renderLook(body);
@@ -12729,6 +12886,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   function checkRemind() {
     const r = remind(), now = Date.now(), old = document.getElementById('lsz-ask');
     const due = r.days > 0 && now >= r.at + r.days * DAY && now >= r.later;
+    if (document.getElementById('lsz-hello')) return;   // erst die Einrichtung
     if (!due) { if (old && !old.dataset.busy) old.remove(); return; }
     if (old) return;
     const age = Math.floor((now - r.at) / DAY);
@@ -12850,6 +13008,151 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
           h('button', { class: 'lsz-btn danger', onclick: () => DATA.invalidate().then(render) }, 'Zwischenspeicher leeren'))));
   }
 
+  /* ---------- Einrichtung ----------
+   * Fragt neue Spieler einmal, ob sie Module und Namensschema einrichten wollen. Gespeichert wird erst mit
+   * „Übernehmen“. CFG.setup merkt sich, dass die Frage erledigt ist.
+   */
+  const NI_NAME = /^\s*NI-(H|DH|HM|HI|HOL|SHG)\s/i;   // Wachen nach der mitgelieferten Vorlage „Niedersachsen“
+  const NAMER = () => window.__lssNamensgenerator, WACHEN = () => window.__lssWachenNamen;
+  // vorher frisch lesen: ein anderer Tab kann inzwischen etwas geändert haben
+  function setupDone(how) { CFG = loadCfg(); CFG.setup = how; saveCfg(); }
+  async function checkSetup() {
+    if (CFG.setup) return;
+    let list;
+    try { list = await DATA.buildings(); } catch (e) { return; }   // beim nächsten Laden wieder
+    if (!Array.isArray(list)) return;
+    const ng = NAMER();
+    if (ng && ng.adoptNi) ng.adoptNi(list);
+    if (list.some((b) => NI_NAME.test(b.caption || ''))) { setupDone('vorhanden'); return; }
+    if (document.getElementById('lsz-hello') || document.getElementById('lsz-overlay')) return;
+    const old = document.getElementById('lsz-ask');
+    if (old && !old.dataset.busy) old.remove();
+    const box = h('div', { id: 'lsz-hello', class: CFG.theme === 'light' ? 'light' : '', role: 'dialog', 'aria-label': 'Skriptzentrale einrichten' },
+      h('p', null, h('b', null, 'Skriptzentrale einrichten?'), h('br'), 'Du wählst, welche Module laufen und wie Wachen und Fahrzeuge heißen sollen. Umbenannt wird dabei nichts.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'lsz-btn primary', onclick: () => { box.remove(); openUI('setup'); } }, 'Einrichten'),
+        h('button', { class: 'lsz-btn', onclick: () => box.remove() }, 'Später'),
+        h('button', { class: 'lsz-btn', title: 'Jederzeit möglich: Skriptzentrale → Einrichtung', onclick: () => { setupDone('abgelehnt'); box.remove(); } }, 'Nicht mehr fragen')));
+    document.body.append(box);
+  }
+
+  async function renderSetup(body) {
+    body.append(h('p', { class: 'muted' }, 'Lade deine Wachen …'));
+    let list = [];
+    try { list = await DATA.buildings(); } catch (e) { /* geht auch ohne */ }
+    if (tab !== 'setup' || !body.isConnected) return;
+    body.innerHTML = '';
+    if (!Array.isArray(list)) list = [];
+    const on = {};
+    MODULES.forEach((m) => { on[m.id] = isOn(m); });
+    body.append(
+      h('p', { class: 'muted' }, 'Gespeichert wird erst mit „Übernehmen“. Wachen und Fahrzeuge werden dabei nicht umbenannt.'),
+      h('fieldset', null, h('legend', null, '1. Module'), MODULES.map((m) => h('div', { class: 'row', style: { flexWrap: 'nowrap', alignItems: 'flex-start', marginBottom: '4px' } },
+        h('label', { style: { flex: '0 0 210px', margin: 0 } }, h('input', { type: 'checkbox', checked: on[m.id], onchange: (e) => { on[m.id] = e.target.checked; } }), ' ' + m.name),
+        h('span', { class: 'muted', style: { fontSize: '12px' } }, m.description.replace(/\s*\(z\. B\.[^)]*\)/, '').split(/\.\s/)[0].replace(/\.$/, '') + '.')))));
+
+    /* Wachennamen */
+    const W = WACHEN() && WACHEN().detect ? WACHEN() : null;
+    let wTpl = '', wDigits = 4;   // '' = unverändert lassen
+    const wBox = h('fieldset', null, h('legend', null, '2. Namen der Wachen'));
+    body.append(wBox);
+    if (!W) wBox.append(h('p', { class: 'muted' }, 'Dafür muss das Modul „Wachen-Namensgenerator“ laufen.'));
+    else {
+      const caps = list.map((b) => b.caption || '');
+      const now = W.settings();
+      const found = W.detect(caps);
+      const best = found.slice().sort((a, b) => b.score - a.score)[0];
+      const words = { region: 'NW-K', art: 'FW', nr: '1', kuerzel: 'EHR', ortsteil: 'Ehrenfeld' };
+      const example = (tpl, digits) => tpl.replace(/\{(\w+)\}/g, (all, k) => (k === 'nr' ? '1'.padStart(digits, '0') : words[k] || all));
+      const sel = h('select', { 'aria-label': 'Schema der Wachennamen' },
+        h('option', { value: 'keep' }, 'Unverändert lassen (' + now.template + ')'),
+        found.map((f, i) => h('option', { value: String(i) }, example(f.template, f.digits) + (caps.length ? ' – passt auf ' + f.count + ' von ' + caps.length : ''))),
+        h('option', { value: 'own' }, 'Eigene Vorlage …'));
+      const own = h('input', { type: 'text', size: 44, value: now.template, 'aria-label': 'Eigene Vorlage' });
+      const digits = h('input', { type: 'number', min: 1, max: 6, value: now.digits, style: { width: '60px' } });
+      const ownRow = h('div', { class: 'row' }, h('label', null, 'Vorlage: '), own);
+      const digRow = h('div', { class: 'row' }, h('label', null, 'Stellen der Nummer: '), digits);
+      const out = h('p', { class: 'muted' });
+      const show = () => {
+        const v = sel.value;
+        wTpl = v === 'keep' ? '' : v === 'own' ? own.value.trim() : found[+v].template;
+        wDigits = Math.min(6, Math.max(1, Math.round(+digits.value) || 1));
+        ownRow.style.display = v === 'own' ? '' : 'none';
+        digRow.style.display = v === 'keep' ? 'none' : '';
+        const t = wTpl || now.template, hit = caps.filter((c) => W.parseName(c, t));
+        out.textContent = (wTpl ? 'Neue Wachen heißen z. B. „' + example(wTpl, wDigits) + '“. ' : '') +
+          (caps.length ? hit.length + ' von ' + caps.length + ' deiner Gebäude werden erkannt' + (hit.length ? ', z. B. „' + hit[0] + '“.' : '.') : '') +
+          (wTpl && !wTpl.includes('{nr}') ? ' Ohne {nr} gibt es keine freie Nummer.' : '');
+      };
+      if (best && best.count && best.template !== now.template) { sel.value = String(found.indexOf(best)); digits.value = best.digits; }
+      sel.addEventListener('change', () => { if (found[+sel.value]) digits.value = found[+sel.value].digits; show(); });
+      own.addEventListener('input', show); digits.addEventListener('input', show);
+      wBox.append(h('div', { class: 'row' }, sel), ownRow, digRow, out,
+        h('p', { class: 'muted' }, 'Bausteine: {region} {art} {nr} {kuerzel} {ortsteil}'));
+      show();
+    }
+
+    /* Fahrzeugnamen */
+    const N = NAMER() && NAMER().previewScheme ? NAMER() : null;
+    const nBox = h('fieldset', null, h('legend', null, '3. Namen der Fahrzeuge'));
+    body.append(nBox);
+    let scheme = '';
+    const msg = h('span', { class: 'err' });
+    const opt = { ort: '', rufname: {} };
+    if (!N) nBox.append(h('p', { class: 'muted' }, 'Dafür muss das Modul „Namensgenerator“ laufen.'));
+    else {
+      const cur = N.getSettings();
+      const ni = list.some((b) => NI_NAME.test(b.caption || ''));
+      // Bisherige Standardwerte aus Niedersachsen passen woanders nicht
+      const foreign = !ni && cur.defaultOrt === 'Hannover-Land';
+      opt.ort = foreign ? '' : cur.defaultOrt || '';
+      const sel = h('select', { 'aria-label': 'Schema der Fahrzeugnamen', onchange: () => { scheme = sel.value; show(); } },
+        h('option', { value: '' }, 'Unverändert lassen'), N.schemes.map((s) => h('option', { value: s.id }, s.label)));
+      sel.value = scheme = N.isConfigured() && !foreign ? '' : 'funk';
+      const ort = h('input', { type: 'text', size: 20, value: opt.ort, placeholder: 'z. B. Köln', 'aria-label': 'Ort', oninput: () => { opt.ort = ort.value; show(); } });
+      const ortRow = h('div', { class: 'row' }, h('label', { style: { minWidth: '110px' } }, 'Ort'), ort, h('span', { class: 'muted' }, 'gilt, solange für eine Wache kein anderer Ort hinterlegt ist'));
+      const rufRow = h('div', { class: 'row' }, h('label', { style: { minWidth: '110px' } }, 'Rufnamen'),
+        [['FW', 'Feuerwehr', 'Florian'], ['RD', 'Rettungsdienst', 'Rettung'], ['POL', 'Polizei', 'Polizei'], ['THW', 'THW', 'Heros']].map(([k, l, std]) => {
+          opt.rufname[k] = foreign || !N.isConfigured() ? std : cur.rufname[k] || '';
+          return h('label', null, l + ' ', h('input', { type: 'text', size: 9, value: opt.rufname[k], oninput: (e) => { opt.rufname[k] = e.target.value.trim(); show(); } }));
+        }));
+      const prev = h('tbody');
+      // je eine Wache von Feuerwehr, Rettungsdienst und Polizei, sonst ein Beispiel
+      const pick = [[[0, 18], 30, 'Feuerwache Musterstadt 1'], [[2, 20], 28, 'Rettungswache Musterstadt 1'], [[6, 19], 32, 'Polizeiwache Musterstadt 1']]
+        .map(([types, veh, sample]) => ({ veh, b: list.find((b) => types.includes(b.building_type)) || { id: -1, caption: sample, building_type: types[0] } }));
+      const show = () => {
+        msg.textContent = '';
+        ortRow.style.display = scheme === 'funk' || scheme === 'einfach' ? '' : 'none';
+        rufRow.style.display = scheme === 'funk' ? '' : 'none';
+        prev.replaceChildren(...pick.map(({ veh, b }) => {
+          const r = N.previewScheme(Object.assign({ scheme }, opt), b, veh);
+          return h('tr', null, h('td', { class: 'muted' }, b.caption), h('td', null, r.name || h('span', { class: 'err' }, r.note || 'kein Name')));
+        }));
+      };
+      nBox.append(h('div', { class: 'row' }, sel), ortRow, rufRow,
+        h('table', null, h('thead', null, h('tr', null, h('th', null, 'Wache'), h('th', null, 'Ein Fahrzeug hieße dort'))), prev),
+        h('p', { class: 'muted', style: { marginTop: '8px' } }, 'Ein neues Schema ersetzt Vorlagen und Rufnamen im Namensgenerator. Eigene Fahrzeugtypen, Orte und Ausnahmen bleiben. Feinheiten stellst du später dort ein.'));
+      show();
+    }
+
+    setFoot(h('button', { class: 'lsz-btn primary', onclick: () => {
+      try {
+        if (scheme && (scheme === 'funk' || scheme === 'einfach') && !opt.ort.trim()) { msg.textContent = 'Trag unter 3. noch den Ort ein oder wähle ein anderes Schema.'; return; }
+        if (W && wTpl) W.applySetup({ template: wTpl, digits: wDigits });
+        if (N && scheme) N.applyScheme(Object.assign({ scheme }, opt));
+        CFG = loadCfg();
+        MODULES.forEach((m) => { CFG.enabled[m.id] = on[m.id]; });
+        CFG.setup = 'fertig';
+        saveCfg();
+        const hello = document.getElementById('lsz-hello');
+        if (hello) hello.remove();
+        body.innerHTML = '';
+        setFoot();
+        body.append(reloadBanner('Die Einrichtung ist gespeichert. Lade die Seite neu, damit alle Module sie nutzen.'));
+      } catch (e) { msg.textContent = 'Speichern fehlgeschlagen: ' + ((e && e.message) || e); }
+    } }, 'Übernehmen'), msg);
+  }
+
   /* ---------- Darstellung ---------- */
   function renderLook(body) {
     const sel = h('select', { onchange: () => { CFG.theme = sel.value; saveCfg(); render(); } },
@@ -12896,6 +13199,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     }
   }
   addProfileEntry();
+  setTimeout(checkSetup, 2500);
   window.__lssSkriptzentrale.open = openUI;
   console.log('[Skriptzentrale] v' + VERSION + ': ' + MODULES.map((m) => m.name + ' ' + STATUS[m.id].state).join(', '));
 })();
