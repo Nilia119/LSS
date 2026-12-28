@@ -1,7 +1,7 @@
 /*
  * Kern der Skriptzentrale. build.js setzt diesen Code zusammen mit allen
  * Einzelskripten zu LSS-Skriptzentrale.user.js zusammen.
- * Platzhalter: __MANAGER_VERSION__ und __MODULE_LIST__ (wird vom Build ersetzt).
+ * Platzhalter: __MANAGER_VERSION__, __NEWS_LIST__ (aus neuigkeiten.json) und __MODULE_LIST__ (wird vom Build ersetzt).
  */
 (function () {
   'use strict';
@@ -15,6 +15,7 @@
    */
 
   const MODULES = __MODULE_LIST__;
+  const NEWS = __NEWS_LIST__;   // neueste zuerst: { datum, modul, version, text: [] }
 
   /* ---------- Automatische Sicherung ----------
    * Das Zusatzskript „LSS Sicherung“ (sicherung/) bewahrt eine Kopie im Speicher von Tampermonkey auf,
@@ -91,6 +92,20 @@
     st.accepts = (k) => OWN.test(k) && k !== MARK && !SKIP.test(k);
     return st;
   })();
+
+  /* ---------- Neuigkeiten: was wurde schon gezeigt? ----------
+   * Gespeichert werden die Kennungen (Modul + Version) der gesehenen Einträge. Das muss vor dem Start der
+   * Module stehen: Nur solange noch nichts gespeichert ist, sind neue Spieler zu erkennen. Für sie ist nichts „neu“.
+   */
+  const NEWS_KEY = 'lssSkriptzentrale.neuigkeiten';
+  const newsId = (n) => n.modul + ' ' + n.version;
+  function newsSeen() { try { const a = JSON.parse(localStorage.getItem(NEWS_KEY)); return Array.isArray(a) ? a : null; } catch (e) { return null; } }
+  function saveNewsSeen(list) { try { localStorage.setItem(NEWS_KEY, JSON.stringify(list.map(newsId))); } catch (e) { /* Speicher voll: dann kommt die Meldung noch einmal */ } }
+  if (!newsSeen()) {
+    const isNew = !Object.keys(SAFE.collect()).length;
+    // Wer die Skriptzentrale schon nutzt, sieht beim ersten Mal nur den neuesten Tag, nicht die ganze Liste
+    saveNewsSeen(isNew ? NEWS : NEWS.filter((n) => n.datum < NEWS[0].datum));
+  }
 
   /* ---------- eigene Einstellungen ---------- */
   function loadCfg() {
@@ -266,15 +281,15 @@
   /* ---------- Stil ---------- */
   const CSS = `
   #lsz-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
-  #lsz-box,#lsz-ask,#lsz-hello{--bg:#1e2126;--bg2:#262a30;--bg3:#2b3037;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--sw-off:#4a505a}
-  #lsz-box.light,#lsz-ask.light,#lsz-hello.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--sw-off:#c4c4c4}
+  #lsz-box,#lsz-ask,#lsz-hello,#lsz-news{--bg:#1e2126;--bg2:#262a30;--bg3:#2b3037;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--sw-off:#4a505a}
+  #lsz-box.light,#lsz-ask.light,#lsz-hello.light,#lsz-news.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--sw-off:#c4c4c4}
   #lsz-box{background:var(--bg);color:var(--fg);width:min(860px,96vw);max-height:92vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
   #lsz-box *{box-sizing:border-box}
   #lsz-box,#lsz-box p,#lsz-box label,#lsz-box span,#lsz-box h3,#lsz-box h4{color:var(--fg)}
   #lsz-box header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
   #lsz-box header h3{margin:0;font-size:16px;flex:1}
   #lsz-box .muted{color:var(--fg2) !important}
-  #lsz-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  #lsz-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--bg2)}
   #lsz-tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent;color:var(--fg2)}
   #lsz-tabs button.on{border-bottom-color:var(--accent);font-weight:600;color:var(--fg)}
   #lsz-body{flex:1;overflow:auto;padding:12px 14px}
@@ -306,9 +321,12 @@
   .lsz-banner span{color:var(--warn) !important;flex:1}
   #lsz-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
   #lsz-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px;color:var(--fg)}
-  #lsz-ask,#lsz-hello{position:fixed;right:16px;bottom:16px;z-index:99999;width:min(340px,calc(100vw - 32px));background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.45);font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
-  #lsz-ask p,#lsz-hello p{margin:0 0 10px;color:var(--fg)}
-  #lsz-ask .row,#lsz-hello .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #lsz-ask,#lsz-hello,#lsz-news{position:fixed;right:16px;bottom:16px;z-index:99999;width:min(340px,calc(100vw - 32px));background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.45);font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lsz-ask p,#lsz-hello p,#lsz-news p{margin:0 0 10px;color:var(--fg)}
+  #lsz-ask .row,#lsz-hello .row,#lsz-news .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #lsz-news ul,#lsz-box .lsz-news ul{margin:2px 0 10px;padding-left:18px;color:var(--fg)}
+  #lsz-news .list{max-height:min(320px,50vh);overflow:auto;margin-bottom:10px}
+  .lsz-chip.new{border-color:var(--ok);color:var(--ok) !important}
   #lsz-ask .err{color:var(--err)}
   #lsz-box textarea,#lsz-box select,#lsz-box input[type=number],#lsz-box input[type=text]{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
   #lsz-box textarea{width:100%;min-height:120px;font-family:Consolas,Menlo,monospace;font-size:12px}
@@ -355,7 +373,7 @@
   }
 
   /* ---------- Fenster ---------- */
-  const TABS = [['modules', 'Module'], ['setup', 'Einrichtung'], ['data', 'Daten'], ['backup', 'Sicherung'], ['look', 'Darstellung']];
+  const TABS = [['modules', 'Module'], ['setup', 'Einrichtung'], ['news', 'Neuigkeiten'], ['data', 'Daten'], ['backup', 'Sicherung'], ['look', 'Darstellung']];
   let tab = 'modules';
   function closeUI() {
     const ov = document.getElementById('lsz-overlay');
@@ -396,6 +414,7 @@
     setFoot();
     if (tab === 'modules') renderModules(body);
     else if (tab === 'setup') renderSetup(body);
+    else if (tab === 'news') renderNews(body);
     else if (tab === 'data') renderData(body);
     else if (tab === 'backup') renderBackup(body);
     else renderLook(body);
@@ -678,7 +697,7 @@
   function checkRemind() {
     const r = remind(), now = Date.now(), old = document.getElementById('lsz-ask');
     const due = r.days > 0 && now >= r.at + r.days * DAY && now >= r.later;
-    if (document.getElementById('lsz-hello')) return;   // erst die Einrichtung
+    if (document.getElementById('lsz-hello') || document.getElementById('lsz-news')) return;   // erst Einrichtung und Neuigkeiten
     if (!due) { if (old && !old.dataset.busy) old.remove(); return; }
     if (old) return;
     const age = Math.floor((now - r.at) / DAY);
@@ -823,8 +842,8 @@
       h('p', null, h('b', null, 'Skriptzentrale einrichten?'), h('br'), 'Du wählst, welche Module laufen und wie Wachen und Fahrzeuge heißen sollen. Umbenannt wird dabei nichts.'),
       h('div', { class: 'row' },
         h('button', { class: 'lsz-btn primary', onclick: () => { box.remove(); openUI('setup'); } }, 'Einrichten'),
-        h('button', { class: 'lsz-btn', onclick: () => box.remove() }, 'Später'),
-        h('button', { class: 'lsz-btn', title: 'Jederzeit möglich: Skriptzentrale → Einrichtung', onclick: () => { setupDone('abgelehnt'); box.remove(); } }, 'Nicht mehr fragen')));
+        h('button', { class: 'lsz-btn', onclick: () => { box.remove(); checkNews(); } }, 'Später'),
+        h('button', { class: 'lsz-btn', title: 'Jederzeit möglich: Skriptzentrale → Einrichtung', onclick: () => { setupDone('abgelehnt'); box.remove(); checkNews(); } }, 'Nicht mehr fragen')));
     document.body.append(box);
   }
 
@@ -945,6 +964,48 @@
     } }, 'Übernehmen'), msg);
   }
 
+  /* ---------- Neuigkeiten ----------
+   * Die Texte stehen in neuigkeiten.json. Nach einem Update erscheint einmal eine Meldung unten rechts,
+   * bis sie bestätigt oder der Reiter „Neuigkeiten“ geöffnet wurde.
+   */
+  const newsName = (n) => (MODULES.find((m) => m.id === n.modul) || { name: 'Skriptzentrale' }).name;
+  const newsList = (n) => h('ul', null, n.text.map((t) => h('li', null, t)));
+  function unseenNews() { const seen = newsSeen() || []; return NEWS.filter((n) => !seen.includes(newsId(n))); }
+  function closeNews() {
+    const box = document.getElementById('lsz-news');
+    if (box) { box.remove(); checkRemind(); }
+  }
+  function checkNews() {
+    // Änderungen an ausgeschalteten Modulen stehen nur im Reiter
+    const list = unseenNews().filter((n) => { const m = MODULES.find((x) => x.id === n.modul); return !m || isOn(m); });
+    if (!list.length || ['lsz-news', 'lsz-hello', 'lsz-overlay'].some((id) => document.getElementById(id))) return;
+    const ask = document.getElementById('lsz-ask');
+    if (ask && ask.dataset.busy) return;   // Export läuft, dann beim nächsten Laden
+    if (ask) ask.remove();
+    document.body.append(h('div', { id: 'lsz-news', class: CFG.theme === 'light' ? 'light' : '', role: 'dialog', 'aria-label': 'Was ist neu' },
+      h('p', null, h('b', null, 'Skriptzentrale aktualisiert: Was ist neu?')),
+      h('div', { class: 'list' }, list.flatMap((n) => [h('b', null, newsName(n)), newsList(n)])),
+      h('div', { class: 'row' },
+        h('button', { class: 'lsz-btn primary', onclick: () => { saveNewsSeen(NEWS); closeNews(); } }, 'Verstanden'),
+        h('button', { class: 'lsz-btn', onclick: () => openUI('news') }, 'Alle Neuigkeiten'))));
+  }
+  window.addEventListener('storage', (e) => { if (e.key === NEWS_KEY && !unseenNews().length) closeNews(); });   // in einem anderen Tab bestätigt
+
+  function renderNews(body) {
+    const fresh = unseenNews();
+    let day = '';
+    for (const n of NEWS) {
+      if (n.datum !== day) {
+        day = n.datum;
+        body.append(h('h4', { style: { margin: '14px 0 8px', fontSize: '14px' } }, day.split('-').reverse().join('.')));
+      }
+      body.append(h('div', { class: 'lsz-news' },
+        h('b', null, newsName(n)), ' ', h('span', { class: 'muted' }, 'v' + n.version), ' ', fresh.includes(n) ? h('span', { class: 'lsz-chip new' }, 'neu') : null, newsList(n)));
+    }
+    saveNewsSeen(NEWS);
+    closeNews();
+  }
+
   /* ---------- Darstellung ---------- */
   function renderLook(body) {
     const sel = h('select', { onchange: () => { CFG.theme = sel.value; saveCfg(); render(); } },
@@ -991,7 +1052,7 @@
     }
   }
   addProfileEntry();
-  setTimeout(checkSetup, 2500);
+  setTimeout(() => checkSetup().then(checkNews), 2500);
   window.__lssSkriptzentrale.open = openUI;
   console.log('[Skriptzentrale] v' + VERSION + ': ' + MODULES.map((m) => m.name + ' ' + STATUS[m.id].state).join(', '));
 })();
