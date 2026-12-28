@@ -13,6 +13,7 @@ Die Einstellungen der Module bleiben erhalten, weil die Module dieselben Speiche
 ## Was die Skriptzentrale kann
 
 - **Module**: jedes Modul ein-/ausschalten (wirkt nach dem Neuladen), Einstellungen des Moduls öffnen, Modul auf Grundeinstellungen zurücksetzen, Status sehen (läuft, aus, Fehler, läuft doppelt als Einzelskript).
+- **Einrichtung**: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau an den eigenen Wachen. Neue Spieler werden einmal danach gefragt. Ohne Einrichtung starten die Namensgeneratoren mit neutralen Vorgaben (kein fester Ort). Wer Wachen in den Regionen NI-H, NI-DH, NI-HM, NI-HI, NI-HOL oder NI-SHG hat, bekommt weiter die Vorlage „Niedersachsen“ und keine Frage.
 - **Sicherung**: alle Daten aller Module samt Statistik als eine XLSX-Datei speichern und wieder einlesen, auch in einem anderen Browser. Alle 7 Tage (einstellbar, 0 = nie) fragt die Skriptzentrale danach, ein Klick auf „Ja“ lädt die Datei herunter. Eingelesen wird nur das Blatt „Sicherung“, die übrigen Blätter sind zum Ansehen. Dazu gibt es wie bisher die reinen Einstellungen als JSON.
 - **Darstellung**: Farbschema der Skriptzentrale, auf Wunsch für alle Module gleichzeitig.
 

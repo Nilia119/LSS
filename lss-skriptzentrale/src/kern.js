@@ -266,8 +266,8 @@
   /* ---------- Stil ---------- */
   const CSS = `
   #lsz-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
-  #lsz-box,#lsz-ask{--bg:#1e2126;--bg2:#262a30;--bg3:#2b3037;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--sw-off:#4a505a}
-  #lsz-box.light,#lsz-ask.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--sw-off:#c4c4c4}
+  #lsz-box,#lsz-ask,#lsz-hello{--bg:#1e2126;--bg2:#262a30;--bg3:#2b3037;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--sw-off:#4a505a}
+  #lsz-box.light,#lsz-ask.light,#lsz-hello.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#f3f5f8;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--sw-off:#c4c4c4}
   #lsz-box{background:var(--bg);color:var(--fg);width:min(860px,96vw);max-height:92vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
   #lsz-box *{box-sizing:border-box}
   #lsz-box,#lsz-box p,#lsz-box label,#lsz-box span,#lsz-box h3,#lsz-box h4{color:var(--fg)}
@@ -306,11 +306,11 @@
   .lsz-banner span{color:var(--warn) !important;flex:1}
   #lsz-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
   #lsz-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px;color:var(--fg)}
-  #lsz-ask{position:fixed;right:16px;bottom:16px;z-index:99999;width:min(340px,calc(100vw - 32px));background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.45);font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
-  #lsz-ask p{margin:0 0 10px;color:var(--fg)}
-  #lsz-ask .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #lsz-ask,#lsz-hello{position:fixed;right:16px;bottom:16px;z-index:99999;width:min(340px,calc(100vw - 32px));background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.45);font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lsz-ask p,#lsz-hello p{margin:0 0 10px;color:var(--fg)}
+  #lsz-ask .row,#lsz-hello .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   #lsz-ask .err{color:var(--err)}
-  #lsz-box textarea,#lsz-box select,#lsz-box input[type=number]{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  #lsz-box textarea,#lsz-box select,#lsz-box input[type=number],#lsz-box input[type=text]{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
   #lsz-box textarea{width:100%;min-height:120px;font-family:Consolas,Menlo,monospace;font-size:12px}
   #lsz-box option{color:var(--in-fg);background:var(--in-bg)}
   #lsz-box .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
@@ -355,6 +355,7 @@
   }
 
   /* ---------- Fenster ---------- */
+  const TABS = [['modules', 'Module'], ['setup', 'Einrichtung'], ['data', 'Daten'], ['backup', 'Sicherung'], ['look', 'Darstellung']];
   let tab = 'modules';
   function closeUI() {
     const ov = document.getElementById('lsz-overlay');
@@ -376,7 +377,7 @@
             h('button', { class: 'lsz-btn', title: m.description, onclick: (e) => openModule(m, e.currentTarget) }, m.name)),
           h('button', { class: 'lsz-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
         h('div', { id: 'lsz-tabs' },
-          [['modules', 'Module'], ['data', 'Daten'], ['backup', 'Sicherung'], ['look', 'Darstellung']].map(([k, l]) =>
+          TABS.map(([k, l]) =>
             h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; render(); } }, l))),
         h('div', { id: 'lsz-body' }),
         h('div', { id: 'lsz-foot' })));
@@ -389,11 +390,12 @@
     const box = document.getElementById('lsz-box');
     if (!box) return;
     box.className = CFG.theme === 'light' ? 'light' : '';
-    box.querySelectorAll('#lsz-tabs button').forEach((b, i) => b.classList.toggle('on', ['modules', 'data', 'backup', 'look'][i] === tab));
+    box.querySelectorAll('#lsz-tabs button').forEach((b, i) => b.classList.toggle('on', TABS[i][0] === tab));
     const body = document.getElementById('lsz-body');
     body.innerHTML = '';
     setFoot();
     if (tab === 'modules') renderModules(body);
+    else if (tab === 'setup') renderSetup(body);
     else if (tab === 'data') renderData(body);
     else if (tab === 'backup') renderBackup(body);
     else renderLook(body);
@@ -676,6 +678,7 @@
   function checkRemind() {
     const r = remind(), now = Date.now(), old = document.getElementById('lsz-ask');
     const due = r.days > 0 && now >= r.at + r.days * DAY && now >= r.later;
+    if (document.getElementById('lsz-hello')) return;   // erst die Einrichtung
     if (!due) { if (old && !old.dataset.busy) old.remove(); return; }
     if (old) return;
     const age = Math.floor((now - r.at) / DAY);
@@ -797,6 +800,151 @@
           h('button', { class: 'lsz-btn danger', onclick: () => DATA.invalidate().then(render) }, 'Zwischenspeicher leeren'))));
   }
 
+  /* ---------- Einrichtung ----------
+   * Fragt neue Spieler einmal, ob sie Module und Namensschema einrichten wollen. Gespeichert wird erst mit
+   * „Übernehmen“. CFG.setup merkt sich, dass die Frage erledigt ist.
+   */
+  const NI_NAME = /^\s*NI-(H|DH|HM|HI|HOL|SHG)\s/i;   // Wachen nach der mitgelieferten Vorlage „Niedersachsen“
+  const NAMER = () => window.__lssNamensgenerator, WACHEN = () => window.__lssWachenNamen;
+  // vorher frisch lesen: ein anderer Tab kann inzwischen etwas geändert haben
+  function setupDone(how) { CFG = loadCfg(); CFG.setup = how; saveCfg(); }
+  async function checkSetup() {
+    if (CFG.setup) return;
+    let list;
+    try { list = await DATA.buildings(); } catch (e) { return; }   // beim nächsten Laden wieder
+    if (!Array.isArray(list)) return;
+    const ng = NAMER();
+    if (ng && ng.adoptNi) ng.adoptNi(list);
+    if (list.some((b) => NI_NAME.test(b.caption || ''))) { setupDone('vorhanden'); return; }
+    if (document.getElementById('lsz-hello') || document.getElementById('lsz-overlay')) return;
+    const old = document.getElementById('lsz-ask');
+    if (old && !old.dataset.busy) old.remove();
+    const box = h('div', { id: 'lsz-hello', class: CFG.theme === 'light' ? 'light' : '', role: 'dialog', 'aria-label': 'Skriptzentrale einrichten' },
+      h('p', null, h('b', null, 'Skriptzentrale einrichten?'), h('br'), 'Du wählst, welche Module laufen und wie Wachen und Fahrzeuge heißen sollen. Umbenannt wird dabei nichts.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'lsz-btn primary', onclick: () => { box.remove(); openUI('setup'); } }, 'Einrichten'),
+        h('button', { class: 'lsz-btn', onclick: () => box.remove() }, 'Später'),
+        h('button', { class: 'lsz-btn', title: 'Jederzeit möglich: Skriptzentrale → Einrichtung', onclick: () => { setupDone('abgelehnt'); box.remove(); } }, 'Nicht mehr fragen')));
+    document.body.append(box);
+  }
+
+  async function renderSetup(body) {
+    body.append(h('p', { class: 'muted' }, 'Lade deine Wachen …'));
+    let list = [];
+    try { list = await DATA.buildings(); } catch (e) { /* geht auch ohne */ }
+    if (tab !== 'setup' || !body.isConnected) return;
+    body.innerHTML = '';
+    if (!Array.isArray(list)) list = [];
+    const on = {};
+    MODULES.forEach((m) => { on[m.id] = isOn(m); });
+    body.append(
+      h('p', { class: 'muted' }, 'Gespeichert wird erst mit „Übernehmen“. Wachen und Fahrzeuge werden dabei nicht umbenannt.'),
+      h('fieldset', null, h('legend', null, '1. Module'), MODULES.map((m) => h('div', { class: 'row', style: { flexWrap: 'nowrap', alignItems: 'flex-start', marginBottom: '4px' } },
+        h('label', { style: { flex: '0 0 210px', margin: 0 } }, h('input', { type: 'checkbox', checked: on[m.id], onchange: (e) => { on[m.id] = e.target.checked; } }), ' ' + m.name),
+        h('span', { class: 'muted', style: { fontSize: '12px' } }, m.description.replace(/\s*\(z\. B\.[^)]*\)/, '').split(/\.\s/)[0].replace(/\.$/, '') + '.')))));
+
+    /* Wachennamen */
+    const W = WACHEN() && WACHEN().detect ? WACHEN() : null;
+    let wTpl = '', wDigits = 4;   // '' = unverändert lassen
+    const wBox = h('fieldset', null, h('legend', null, '2. Namen der Wachen'));
+    body.append(wBox);
+    if (!W) wBox.append(h('p', { class: 'muted' }, 'Dafür muss das Modul „Wachen-Namensgenerator“ laufen.'));
+    else {
+      const caps = list.map((b) => b.caption || '');
+      const now = W.settings();
+      const found = W.detect(caps);
+      const best = found.slice().sort((a, b) => b.score - a.score)[0];
+      const words = { region: 'NW-K', art: 'FW', nr: '1', kuerzel: 'EHR', ortsteil: 'Ehrenfeld' };
+      const example = (tpl, digits) => tpl.replace(/\{(\w+)\}/g, (all, k) => (k === 'nr' ? '1'.padStart(digits, '0') : words[k] || all));
+      const sel = h('select', { 'aria-label': 'Schema der Wachennamen' },
+        h('option', { value: 'keep' }, 'Unverändert lassen (' + now.template + ')'),
+        found.map((f, i) => h('option', { value: String(i) }, example(f.template, f.digits) + (caps.length ? ' – passt auf ' + f.count + ' von ' + caps.length : ''))),
+        h('option', { value: 'own' }, 'Eigene Vorlage …'));
+      const own = h('input', { type: 'text', size: 44, value: now.template, 'aria-label': 'Eigene Vorlage' });
+      const digits = h('input', { type: 'number', min: 1, max: 6, value: now.digits, style: { width: '60px' } });
+      const ownRow = h('div', { class: 'row' }, h('label', null, 'Vorlage: '), own);
+      const digRow = h('div', { class: 'row' }, h('label', null, 'Stellen der Nummer: '), digits);
+      const out = h('p', { class: 'muted' });
+      const show = () => {
+        const v = sel.value;
+        wTpl = v === 'keep' ? '' : v === 'own' ? own.value.trim() : found[+v].template;
+        wDigits = Math.min(6, Math.max(1, Math.round(+digits.value) || 1));
+        ownRow.style.display = v === 'own' ? '' : 'none';
+        digRow.style.display = v === 'keep' ? 'none' : '';
+        const t = wTpl || now.template, hit = caps.filter((c) => W.parseName(c, t));
+        out.textContent = (wTpl ? 'Neue Wachen heißen z. B. „' + example(wTpl, wDigits) + '“. ' : '') +
+          (caps.length ? hit.length + ' von ' + caps.length + ' deiner Gebäude werden erkannt' + (hit.length ? ', z. B. „' + hit[0] + '“.' : '.') : '') +
+          (wTpl && !wTpl.includes('{nr}') ? ' Ohne {nr} gibt es keine freie Nummer.' : '');
+      };
+      if (best && best.count && best.template !== now.template) { sel.value = String(found.indexOf(best)); digits.value = best.digits; }
+      sel.addEventListener('change', () => { if (found[+sel.value]) digits.value = found[+sel.value].digits; show(); });
+      own.addEventListener('input', show); digits.addEventListener('input', show);
+      wBox.append(h('div', { class: 'row' }, sel), ownRow, digRow, out,
+        h('p', { class: 'muted' }, 'Bausteine: {region} {art} {nr} {kuerzel} {ortsteil}'));
+      show();
+    }
+
+    /* Fahrzeugnamen */
+    const N = NAMER() && NAMER().previewScheme ? NAMER() : null;
+    const nBox = h('fieldset', null, h('legend', null, '3. Namen der Fahrzeuge'));
+    body.append(nBox);
+    let scheme = '';
+    const msg = h('span', { class: 'err' });
+    const opt = { ort: '', rufname: {} };
+    if (!N) nBox.append(h('p', { class: 'muted' }, 'Dafür muss das Modul „Namensgenerator“ laufen.'));
+    else {
+      const cur = N.getSettings();
+      const ni = list.some((b) => NI_NAME.test(b.caption || ''));
+      // Bisherige Standardwerte aus Niedersachsen passen woanders nicht
+      const foreign = !ni && cur.defaultOrt === 'Hannover-Land';
+      opt.ort = foreign ? '' : cur.defaultOrt || '';
+      const sel = h('select', { 'aria-label': 'Schema der Fahrzeugnamen', onchange: () => { scheme = sel.value; show(); } },
+        h('option', { value: '' }, 'Unverändert lassen'), N.schemes.map((s) => h('option', { value: s.id }, s.label)));
+      sel.value = scheme = N.isConfigured() && !foreign ? '' : 'funk';
+      const ort = h('input', { type: 'text', size: 20, value: opt.ort, placeholder: 'z. B. Köln', 'aria-label': 'Ort', oninput: () => { opt.ort = ort.value; show(); } });
+      const ortRow = h('div', { class: 'row' }, h('label', { style: { minWidth: '110px' } }, 'Ort'), ort, h('span', { class: 'muted' }, 'gilt, solange für eine Wache kein anderer Ort hinterlegt ist'));
+      const rufRow = h('div', { class: 'row' }, h('label', { style: { minWidth: '110px' } }, 'Rufnamen'),
+        [['FW', 'Feuerwehr', 'Florian'], ['RD', 'Rettungsdienst', 'Rettung'], ['POL', 'Polizei', 'Polizei'], ['THW', 'THW', 'Heros']].map(([k, l, std]) => {
+          opt.rufname[k] = foreign || !N.isConfigured() ? std : cur.rufname[k] || '';
+          return h('label', null, l + ' ', h('input', { type: 'text', size: 9, value: opt.rufname[k], oninput: (e) => { opt.rufname[k] = e.target.value.trim(); show(); } }));
+        }));
+      const prev = h('tbody');
+      // je eine Wache von Feuerwehr, Rettungsdienst und Polizei, sonst ein Beispiel
+      const pick = [[[0, 18], 30, 'Feuerwache Musterstadt 1'], [[2, 20], 28, 'Rettungswache Musterstadt 1'], [[6, 19], 32, 'Polizeiwache Musterstadt 1']]
+        .map(([types, veh, sample]) => ({ veh, b: list.find((b) => types.includes(b.building_type)) || { id: -1, caption: sample, building_type: types[0] } }));
+      const show = () => {
+        msg.textContent = '';
+        ortRow.style.display = scheme === 'funk' || scheme === 'einfach' ? '' : 'none';
+        rufRow.style.display = scheme === 'funk' ? '' : 'none';
+        prev.replaceChildren(...pick.map(({ veh, b }) => {
+          const r = N.previewScheme(Object.assign({ scheme }, opt), b, veh);
+          return h('tr', null, h('td', { class: 'muted' }, b.caption), h('td', null, r.name || h('span', { class: 'err' }, r.note || 'kein Name')));
+        }));
+      };
+      nBox.append(h('div', { class: 'row' }, sel), ortRow, rufRow,
+        h('table', null, h('thead', null, h('tr', null, h('th', null, 'Wache'), h('th', null, 'Ein Fahrzeug hieße dort'))), prev),
+        h('p', { class: 'muted', style: { marginTop: '8px' } }, 'Ein neues Schema ersetzt Vorlagen und Rufnamen im Namensgenerator. Eigene Fahrzeugtypen, Orte und Ausnahmen bleiben. Feinheiten stellst du später dort ein.'));
+      show();
+    }
+
+    setFoot(h('button', { class: 'lsz-btn primary', onclick: () => {
+      try {
+        if (scheme && (scheme === 'funk' || scheme === 'einfach') && !opt.ort.trim()) { msg.textContent = 'Trag unter 3. noch den Ort ein oder wähle ein anderes Schema.'; return; }
+        if (W && wTpl) W.applySetup({ template: wTpl, digits: wDigits });
+        if (N && scheme) N.applyScheme(Object.assign({ scheme }, opt));
+        CFG = loadCfg();
+        MODULES.forEach((m) => { CFG.enabled[m.id] = on[m.id]; });
+        CFG.setup = 'fertig';
+        saveCfg();
+        const hello = document.getElementById('lsz-hello');
+        if (hello) hello.remove();
+        body.innerHTML = '';
+        setFoot();
+        body.append(reloadBanner('Die Einrichtung ist gespeichert. Lade die Seite neu, damit alle Module sie nutzen.'));
+      } catch (e) { msg.textContent = 'Speichern fehlgeschlagen: ' + ((e && e.message) || e); }
+    } }, 'Übernehmen'), msg);
+  }
+
   /* ---------- Darstellung ---------- */
   function renderLook(body) {
     const sel = h('select', { onchange: () => { CFG.theme = sel.value; saveCfg(); render(); } },
@@ -843,6 +991,7 @@
     }
   }
   addProfileEntry();
+  setTimeout(checkSetup, 2500);
   window.__lssSkriptzentrale.open = openUI;
   console.log('[Skriptzentrale] v' + VERSION + ': ' + MODULES.map((m) => m.name + ' ' + STATUS[m.id].state).join(', '));
 })();

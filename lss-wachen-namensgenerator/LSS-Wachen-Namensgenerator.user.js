@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Wachen-Namensgenerator
 // @namespace    lss-wachen-namensgenerator
-// @version      1.1.1
+// @version      1.2.0
 // @description  Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -110,11 +110,67 @@
   // „NI-H FW 0013 | LGH Krähenwinkel“ -> { region, art, nr, kuerzel, ortsteil }
   // Ohne „|“ („NI-H FW 0124 SEH Bilm“) = Wache noch im Aufbau: gehört trotzdem zum Schema (aufbau: true).
   const SCHEMA_RE = /^\s*([A-Za-z]{2}-[A-Za-zÄÖÜäöü0-9]{1,6})\s+([A-Za-zÄÖÜäöü0-9-]{1,10})\s+(\d{1,6})(?:\s*(\|)\s*|\s+)([A-Za-zÄÖÜäöü]{1,6})(?:\s+(.*?))?\s*$/;
-  function parseName(caption) {
-    const m = String(caption || '').replace(/ /g, ' ').match(SCHEMA_RE);
+  const FIELD_RE = { region: '[A-Za-zÄÖÜäöü0-9]{1,4}(?:-[A-Za-zÄÖÜäöü0-9]{1,6})?', art: '[A-Za-zÄÖÜäöüß0-9.-]{1,24}', nr: '\\d{1,6}', kuerzel: '[A-Za-zÄÖÜäöü]{1,6}', ortsteil: '[^|]+?' };
+  const uses = (k, tpl) => String(tpl == null ? S.template : tpl).includes('{' + k + '}');
+  // Vorlage mit Region, Art, Nr. und Kürzel in dieser Reihenfolge = das ursprüngliche Schema
+  const isClassic = (tpl) => /\{region\}.*\{art\}.*\{nr\}.*\{kuerzel\}/.test(tpl);
+  // Eigene Vorlage -> Muster zum Lesen bestehender Namen, z. B. „{art} {nr} {ortsteil}“ für „FW 0001 Köln“.
+  // Der Ortsteil darf fehlen; ein „|“ darf fehlen (Wache im Aufbau).
+  const RE_CACHE = {};
+  function templateRe(tpl) {
+    if (tpl in RE_CACHE) return RE_CACHE[tpl];
+    const names = [];
+    let src = '';
+    String(tpl).trim().split(/(\{\w+\}|\s*\|\s*|\s+)/).filter(Boolean).forEach((p) => {
+      const f = p.match(/^\{(\w+)\}$/);
+      if (f && FIELD_RE[f[1]] && !names.includes(f[1])) {
+        names.push(f[1]);
+        const g = '(' + FIELD_RE[f[1]] + ')';
+        // Trenner davor gehört zum Ortsteil: fehlt er, fehlt auch der Trenner
+        if (f[1] === 'ortsteil' && /@SEP@$/.test(src)) src = src.replace(/@SEP@$/, '') + '(?:\\s+' + g + ')?';
+        else if (f[1] === 'ortsteil' && /@BAR@$/.test(src)) src = src.replace(/@BAR@$/, '') + '(?:(?:\\s*(\\|)\\s*|\\s+)' + g + ')?';
+        else { src += g; }
+      } else if (/^\s*\|\s*$/.test(p)) src += '@BAR@';
+      else if (/^\s+$/.test(p)) src += '@SEP@';
+      else src += p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    });
+    // Reihenfolge der Klammern merken: „|“ hat eine eigene Klammer
+    src = src.replace(/@BAR@/g, '(?:\\s*(\\|)\\s*|\\s+)').replace(/@SEP@/g, '\\s+');
+    const order = [];
+    let rest = String(tpl);
+    rest.replace(/\{(\w+)\}|\|/g, (all, k) => { if (all === '|') order.push('|'); else if (FIELD_RE[k] && !order.includes(k)) order.push(k); return all; });
+    let re = null;
+    try { re = names.length ? new RegExp('^\\s*' + src + '\\s*$', 'i') : null; } catch (e) { re = null; }
+    return (RE_CACHE[tpl] = re && { re, order });
+  }
+  function parseBy(tpl, caption) {
+    const t = templateRe(tpl);
+    const m = t && String(caption || '').replace(/\u00a0/g, ' ').match(t.re);
     if (!m) return null;
+    const v = {}; let bar = 0, bars = 0;
+    t.order.forEach((k, i) => { if (k === '|') { bars++; if (m[i + 1]) bar++; } else v[k] = (m[i + 1] || '').trim(); });
+    return { region: (v.region || '').toUpperCase(), art: v.art || '', nr: v.nr ? parseInt(v.nr, 10) : null, nrText: v.nr || '', kuerzel: (v.kuerzel || '').toUpperCase(), ortsteil: v.ortsteil || '', aufbau: bars > bar };
+  }
+  function parseName(caption, tpl) {
+    tpl = tpl == null ? S.template : tpl;
+    if (!isClassic(tpl)) return parseBy(tpl, caption);
+    const m = String(caption || '').replace(/\u00a0/g, ' ').match(SCHEMA_RE);
+    if (!m) return tpl.trim() === DEFAULT_SETTINGS.template ? null : parseBy(tpl, caption);
     return { region: m[1].toUpperCase(), art: m[2].toUpperCase(), nr: parseInt(m[3], 10), nrText: m[3], kuerzel: m[5].toUpperCase(), ortsteil: (m[6] || '').trim(), aufbau: !m[4] };
   }
+
+  // Gängige Schemata; die Einrichtung schlägt das vor, das am besten zu den vorhandenen Namen passt
+  const TEMPLATES = [DEFAULT_SETTINGS.template, '{art} {nr} | {ortsteil}', '{art} {nr} {ortsteil}', '{art} {ortsteil} {nr}', '{ortsteil} {art} {nr}'];
+  function detect(captions) {
+    return TEMPLATES.map((template) => {
+      const hits = captions.map((c) => parseName(c, template)).filter(Boolean);
+      const padded = hits.map((p) => p.nrText).filter((x) => /^0/.test(x)).map((x) => x.length);
+      return { template, count: hits.length, score: hits.reduce((n, p) => n + (p.aufbau ? 0.5 : 1), 0), digits: padded.length ? Math.max(...padded) : hits.length ? 1 : 4 };
+    });
+  }
+  // Schreibweise der Art: im ursprünglichen Schema immer groß („FW“), sonst wie eingetippt („Feuerwache“)
+  const artText = (x) => { const s = String(x || '').trim(); return isClassic(S.template) ? s.toUpperCase() : s; };
+  const sameArt = (a, b) => String(a || '').toUpperCase() === String(b || '').toUpperCase();
 
   let CACHE = null;   // { at, buildings } – nur ohne Skriptzentrale
   async function loadBuildings(force) {
@@ -167,9 +223,9 @@
   function regionsWith(buildings) {
     const R = parseRegions(orteText());
     buildings.forEach((b) => {
-      if (!b.p) return;
+      if (!b.p || !b.p.region) return;
       const r = R[b.p.region] = R[b.p.region] || { label: '', list: [], learned: true };
-      if (!r.list.some((x) => x.k === b.p.kuerzel)) r.list.push({ k: b.p.kuerzel, ort: '', gemeinde: '', learned: true });
+      if (b.p.kuerzel && !r.list.some((x) => x.k === b.p.kuerzel)) r.list.push({ k: b.p.kuerzel, ort: '', gemeinde: '', learned: true });
     });
     Object.values(R).forEach((r) => r.list.sort((a, c) => a.k.localeCompare(c.k, 'de')));
     return R;
@@ -179,7 +235,7 @@
   function learnedArt(buildings) {
     const cnt = {};
     buildings.forEach((b) => {
-      if (!b.p) return;
+      if (!b.p || !b.p.art) return;
       const c = cnt[b.building_type] = cnt[b.building_type] || {};
       c[b.p.art] = (c[b.p.art] || 0) + 1;
     });
@@ -190,7 +246,7 @@
   function artFor(type, buildings) {
     if (type == null || type === '') return '';
     const own = (S.art[type] || '').trim();
-    if (own) return own.toUpperCase();
+    if (own) return artText(own);
     const l = learnedArt(buildings)[type];
     return l || DEFAULT_ART[type] || '';
   }
@@ -199,9 +255,9 @@
   function taken(buildings, region, art, excludeId) {
     const map = new Map();
     buildings.forEach((b) => {
-      if (!b.p || b.id === excludeId) return;
+      if (!b.p || b.p.nr == null || b.id === excludeId) return;
       if (S.scope !== 'all' && b.p.region !== region) return;
-      if (S.scope === 'art' && b.p.art !== art) return;
+      if (S.scope === 'art' && !sameArt(b.p.art, art)) return;
       if (!map.has(b.p.nr)) map.set(b.p.nr, []);
       map.get(b.p.nr).push(b);
     });
@@ -321,7 +377,7 @@
     buildings.forEach((b) => { if (b.p) freq[b.p.region] = (freq[b.p.region] || 0) + 1; });
     const topRegion = Object.entries(freq).sort((a, c) => c[1] - a[1]).map((x) => x[0])[0] || '';
     const v = {
-      region: (cur && cur.region) || (near && near.b.p.region) || S.lastRegion || topRegion,
+      region: !uses('region') ? '' : (cur && cur.region) || (near && near.b.p.region) || S.lastRegion || topRegion,
       art: '', nr: '', kuerzel: (cur && cur.kuerzel) || (near && near.b.p.kuerzel) || '', ortsteil: (cur && cur.ortsteil) || '',
     };
     const touched = { art: false, nr: false, ortsteil: !!v.ortsteil };
@@ -329,8 +385,10 @@
     if (!v.ortsteil) v.ortsteil = gemeinde(v.region, v.kuerzel);
 
     bar.innerHTML = '';
-    const regSel = h('select', null, Object.keys(R).sort().map((k) => h('option', { value: k, selected: k === v.region }, k + (R[k].label ? ' – ' + R[k].label : ''))));
-    if (!R[v.region] && v.region) regSel.prepend(h('option', { value: v.region, selected: true }, v.region));
+    // Noch keine Region bekannt: frei eintippen statt auswählen
+    const freeRegion = !v.region && !Object.keys(R).length;
+    const regSel = freeRegion ? h('input', { type: 'text', size: 7, placeholder: 'z. B. NW-K' }) : h('select', null, Object.keys(R).sort().map((k) => h('option', { value: k, selected: k === v.region }, k + (R[k].label ? ' – ' + R[k].label : ''))));
+    if (!freeRegion && !R[v.region] && v.region) regSel.prepend(h('option', { value: v.region, selected: true }, v.region));
     const artIn = h('input', { type: 'text', size: 6 });
     const nrIn = h('input', { type: 'text', size: 6 });
     const dlId = 'lwn-k-' + Math.random().toString(36).slice(2, 8);
@@ -350,11 +408,11 @@
       (R[v.region] ? R[v.region].list : []).forEach((x) => dl.append(h('option', { value: x.k }, x.k + (x.gemeinde ? ' – ' + x.gemeinde : '') + (x.learned ? ' (aus deinen Wachen)' : ''))));
     }
     function update() {
-      v.region = regSel.value;
-      if (!touched.art) { v.art = (cur && self && cur.art && !ctx.typeSel) ? cur.art : artFor(typeNow(), buildings); artIn.value = v.art; } else v.art = artIn.value.trim().toUpperCase();
+      v.region = uses('region') ? regSel.value.trim().toUpperCase() : '';
+      if (!touched.art) { v.art = (cur && self && cur.art && !ctx.typeSel) ? cur.art : artFor(typeNow(), buildings); artIn.value = v.art; } else v.art = artText(artIn.value);
       const map = taken(buildings, v.region, v.art, ctx.bid);
       const free = nextFree(map);
-      const keepOwn = cur && self && self.p && cur.region === v.region && cur.art === v.art && !map.has(cur.nr);
+      const keepOwn = cur && self && self.p && cur.nr != null && cur.region === v.region && sameArt(cur.art, v.art) && !map.has(cur.nr);
       if (!touched.nr) { v.nr = keepOwn ? cur.nr : free; nrIn.value = padNr(v.nr); } else v.nr = parseInt(nrIn.value, 10);
       nrHint.textContent = '';
       nrHint.append(keepOwn ? 'bisherige Nr. behalten, ' : '', 'nächste freie: ',
@@ -369,17 +427,19 @@
       lenOut.textContent = n + '/' + MAX_LEN + ' Zeichen' + (n > LSSM_LEN && !S.fixMaxLen ? ' (LSSM begrenzt auf 40, Fix in den Einstellungen ist aus)' : '');
       msg.innerHTML = '';
       const notes = [];
-      const clash = !isNaN(v.nr) && map.get(v.nr);
+      const clash = uses('nr') && !isNaN(v.nr) && map.get(v.nr);
       if (clash) notes.push(h('span', { class: 'lwn-warn' }, 'Nr. ' + padNr(v.nr) + ' ist schon vergeben: ', clash.map((b, i) => [i ? ', ' : '', h('a', { href: '/buildings/' + b.id, target: '_blank' }, b.caption)])));
-      if (!v.art) notes.push(h('span', { class: 'lwn-warn' }, 'Keine Art für diesen Gebäudetyp hinterlegt (Einstellungen).'));
-      if (v.kuerzel && R[v.region] && !R[v.region].list.some((x) => x.k === v.kuerzel)) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel ' + v.kuerzel + ' steht nicht in der Regionsliste ' + v.region + '.'));
-      if (!v.kuerzel) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel fehlt.'));
-      if (near && !self && !cur) notes.push(h('span', null, 'Region und Kürzel von der nächsten eigenen Wache (' + near.d.toFixed(1).replace('.', ',') + ' km): ' + near.b.caption + '.'));
-      if (!Object.keys(parseRegions(orteText())).length) notes.push(h('span', null, 'Keine Regionsliste gefunden. Sie kommt aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort); bis dahin werden nur Kürzel aus deinen Wachennamen angeboten.'));
+      if (uses('art') && !v.art) notes.push(h('span', { class: 'lwn-warn' }, 'Keine Art für diesen Gebäudetyp hinterlegt (Einstellungen).'));
+      if (uses('region') && !v.region) notes.push(h('span', { class: 'lwn-warn' }, 'Region fehlt.'));
+      if (uses('kuerzel') && v.kuerzel && R[v.region] && !R[v.region].list.some((x) => x.k === v.kuerzel)) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel ' + v.kuerzel + ' steht nicht in der Regionsliste ' + v.region + '.'));
+      if (uses('kuerzel') && !v.kuerzel) notes.push(h('span', { class: 'lwn-warn' }, 'Kürzel fehlt.'));
+      if (uses('region') && near && !self && !cur) notes.push(h('span', null, 'Region und Kürzel von der nächsten eigenen Wache (' + near.d.toFixed(1).replace('.', ',') + ' km): ' + near.b.caption + '.'));
+      if (uses('kuerzel') && !Object.keys(parseRegions(orteText())).length) notes.push(h('span', null, 'Keine Regionsliste gefunden. Sie kommt aus dem Fahrzeug-Namensgenerator (Einstellungen → Region / Kürzel → Ort); bis dahin werden nur Kürzel aus deinen Wachennamen angeboten.'));
       notes.forEach((x, i) => { if (i) msg.append(h('br')); msg.append(x); });
       applyBtn.disabled = !name || n > MAX_LEN;
     }
-    regSel.addEventListener('change', () => { S.lastRegion = regSel.value; saveSettings(); fillKuerzel(); if (!touched.nr) touched.nr = false; update(); });
+    if (freeRegion) regSel.addEventListener('input', () => update());
+    regSel.addEventListener('change', () => { S.lastRegion = regSel.value.trim().toUpperCase(); saveSettings(); fillKuerzel(); if (!touched.nr) touched.nr = false; update(); });
     artIn.addEventListener('input', () => { touched.art = true; update(); });
     nrIn.addEventListener('input', () => { touched.nr = true; update(); });
     kIn.addEventListener('input', () => {
@@ -406,12 +466,13 @@
     fillKuerzel();
     bar.append(
       h('div', { class: 'lwn-row' },
-        h('label', null, 'Region', regSel), h('label', null, 'Art', artIn), h('label', null, 'Nr.', nrIn), nrHint,
-        h('label', null, 'Kürzel', kIn, dl), h('label', null, 'Ortsteil', otIn),
+        // nur die Felder, die in der Vorlage vorkommen
+        uses('region') && h('label', null, 'Region', regSel), uses('art') && h('label', null, 'Art', artIn), uses('nr') && [h('label', null, 'Nr.', nrIn), nrHint],
+        uses('kuerzel') && h('label', null, 'Kürzel', kIn, dl), uses('ortsteil') && h('label', null, 'Ortsteil', otIn),
         h('button', { type: 'button', class: 'btn btn-default btn-xs', title: 'Wachenliste neu laden (z. B. nach dem Bauen einer Wache)',
           onclick: async () => { holder.innerHTML = ''; CACHE = null; openBar(inp, holder, true); } }, '↻')),
       h('div', { class: 'lwn-row' }, prev, lenOut, applyBtn,
-        h('label', { title: 'Name ohne „|“ = Wache noch nicht fertig ausgebaut (z. B. „NI-H FW 0124 SEH Bilm“)', style: { fontWeight: 'normal', marginLeft: '8px' } }, aufbauCb, ' im Aufbau (ohne „|“)')),
+        S.template.includes('|') && h('label', { title: 'Name ohne „|“ = Wache noch nicht fertig ausgebaut (z. B. „NI-H FW 0124 SEH Bilm“)', style: { fontWeight: 'normal', marginLeft: '8px' } }, aufbauCb, ' im Aufbau (ohne „|“)')),
       msg);
     update();
   }
@@ -447,7 +508,7 @@
     const field = (label, ...input) => h('div', { class: 'row' }, h('label', { style: { minWidth: '190px' } }, label), ...input);
     body.append(h('fieldset', null, h('legend', null, 'Schema'),
       field('Vorlage', h('input', { type: 'text', size: 50, value: t.template, oninput: (e) => { t.template = e.target.value; } })),
-      h('p', { class: 'muted' }, 'Platzhalter: {region} {art} {nr} {kuerzel} {ortsteil}. Erkannt werden bestehende Namen in der Form „REGION ART NR | KÜRZEL Ortsteil“, z. B. „NI-H FW 0013 | LGH Krähenwinkel“.'),
+      h('p', { class: 'muted' }, 'Platzhalter: {region} {art} {nr} {kuerzel} {ortsteil}. Bestehende Wachennamen werden nach dieser Vorlage gelesen, z. B. „{art} {nr} {ortsteil}“ für „FW 0001 Köln“. Nach dem Speichern zeigt „Wachen prüfen“, wie viele passen.'),
       field('Stellen der Nr.', h('input', { type: 'number', min: 1, max: 6, value: t.digits, oninput: (e) => { t.digits = Number(e.target.value) || 4; } })),
       field('Nummernkreis', h('select', { onchange: (e) => { t.scope = e.target.value; } },
         [['art', 'pro Region und Art (FW und RW zählen getrennt)'], ['region', 'pro Region (alle Arten zusammen)'], ['all', 'über alle Wachen']].map(([v, l]) => h('option', { value: v, selected: t.scope === v }, l)))),
@@ -466,8 +527,9 @@
         : 'Keine Regionsliste gefunden.'),
       h('p', { class: 'muted' }, 'Die Liste pflegst du im Fahrzeug-Namensgenerator unter Einstellungen → Region / Kürzel → Ort. Der Text hinter # (z. B. „# Langenhagen“) wird hier als Gemeinde angezeigt und als Ortsteil vorgeschlagen.')));
     setFoot(h('button', { class: 'lwn-btn primary', onclick: () => {
-      Object.keys(t.art).forEach((k) => { t.art[k] = String(t.art[k] || '').trim().toUpperCase(); if (!t.art[k]) delete t.art[k]; });
-      S = Object.assign(S, t); saveSettings();
+      Object.keys(t.art).forEach((k) => { t.art[k] = isClassic(t.template) ? String(t.art[k] || '').trim().toUpperCase() : String(t.art[k] || '').trim(); if (!t.art[k]) delete t.art[k]; });
+      if (!String(t.template || '').trim()) t.template = DEFAULT_SETTINGS.template;
+      S = Object.assign(S, t); CACHE = null; saveSettings();
       const box = document.getElementById('lwn-box'); if (box) box.classList.toggle('light', S.theme === 'light');
       setFoot(h('span', null, 'Gespeichert.'));
     } }, 'Speichern'));
@@ -494,8 +556,8 @@
     const off = buildings.filter((b) => !b.p).sort((a, c) => a.building_type - c.building_type || String(a.caption).localeCompare(String(c.caption), 'de'));
     const groups = {};
     buildings.forEach((b) => {
-      if (!b.p) return;
-      const key = (S.scope === 'all' ? '' : b.p.region) + '|' + (S.scope === 'art' ? b.p.art : '') + '|' + b.p.nr;
+      if (!b.p || b.p.nr == null) return;
+      const key = (S.scope === 'all' ? '' : b.p.region) + '|' + (S.scope === 'art' ? b.p.art.toUpperCase() : '') + '|' + b.p.nr;
       (groups[key] = groups[key] || []).push(b);
     });
     const dups = Object.values(groups).filter((l) => l.length > 1);
@@ -549,5 +611,7 @@
   if (window.top === window) addProfileEntry();
 
   // Für Tests ohne Spiel
-  window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; } };
+  window.__lssWachenNamen = { parseName, parseRegions, makeName, taken, nextFree, artFor, learnedArt, setSettings: (s) => { S = s; },
+    // für die Einrichtung in der Skriptzentrale
+    detect, settings: () => clone(S), applySetup: (o) => { S = Object.assign(S, o); CACHE = null; saveSettings(); } };
 })();
