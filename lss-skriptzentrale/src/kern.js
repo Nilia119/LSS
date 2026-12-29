@@ -255,8 +255,12 @@
 
   window.__lssSkriptzentrale = { version: VERSION, modules: MODULES.map((m) => ({ id: m.id, name: m.name, version: m.version })), status: STATUS, backup: SAFE };
 
-  // Ab hier nur noch die Oberfläche: nur auf der Hauptseite, nicht in Einsatz-/Fahrzeugfenstern
-  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+  // Ab hier nur noch die Oberfläche: auf der Hauptseite und im eigenen Tab, nicht in Einsatz-/Fahrzeugfenstern.
+  // Eigener Tab: eine leichte Spielseite (statt der ganzen Karte), über die sich die Skriptzentrale legt.
+  // Hinter dem # darf der Reiter stehen, z. B. #lss-skriptzentrale/backup.
+  const TAB_PATH = '/credits/daily', TAB_HASH = '#lss-skriptzentrale';
+  const TAB = window.top === window && location.pathname === TAB_PATH && /^#lss-skriptzentrale(\/|$)/.test(location.hash);
+  if (window.top !== window || !(TAB || location.pathname === '/' || location.pathname === '')) return;
 
   /* ---------- kleine Helfer ---------- */
   function h(tag, attrs, ...kids) {
@@ -337,6 +341,31 @@
   #lsz-box code{background:var(--bg3);padding:0 3px;border-radius:3px;color:var(--fg)}
   #lsz-box .ok{color:var(--ok) !important}
   #lsz-box .err{color:var(--err) !important}
+  #lsz-box a.lsz-btn{text-decoration:none;display:inline-block}
+  #lsz-box header .lsz-sum{font-size:12px;font-weight:normal}
+  #lsz-tabs .lsz-count{display:inline-block;min-width:16px;margin-left:5px;padding:0 5px;border-radius:8px;background:var(--accent);color:#fff;font-size:11px;font-weight:600;line-height:16px;text-align:center}
+  #lsz-overlay.page{background:var(--bg0,#15171a);align-items:stretch;justify-content:stretch}
+  #lsz-overlay.page.light{--bg0:#e9ebee}
+  #lsz-overlay.page #lsz-box{width:min(1100px,100%);max-height:none;height:100%;margin:0 auto;border-radius:0;box-shadow:none}
+  .lsz-sticky{position:sticky;top:-12px;z-index:2;background:var(--bg);padding-top:2px}
+  .lsz-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  #lsz-box .lsz-tools input[type=search]{flex:1;min-width:180px;border:1px solid var(--in-line);border-radius:4px;padding:5px 8px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  .lsz-seg{display:inline-flex;border:1px solid var(--in-line);border-radius:4px;overflow:hidden}
+  .lsz-seg button{border:0;background:var(--btn);color:var(--fg2);padding:4px 10px;cursor:pointer;font:inherit}
+  .lsz-seg button+button{border-left:1px solid var(--in-line)}
+  .lsz-seg button.on{background:var(--accent);color:#fff}
+  .lsz-quick{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg2)}
+  .lsz-quick .lsz-pair{display:inline-flex}
+  .lsz-quick .lsz-pair .lsz-btn:first-child{border-radius:4px 0 0 4px}
+  .lsz-quick .lsz-pair .lsz-btn+.lsz-btn{border-radius:0 4px 4px 0;border-left:0;padding:4px 7px}
+  #lsz-box h5.lsz-group{margin:14px 0 8px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--fg2)}
+  .lsz-card p.lsz-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .lsz-card p.lsz-desc.open{display:block}
+  .lsz-more{border:0;background:none;padding:0;color:var(--fg2);text-decoration:underline;cursor:pointer;font:inherit;font-size:12px;margin:-4px 0 6px}
+  .lsz-link{border:0;background:none;padding:2px 4px;color:var(--fg2);cursor:pointer;font:inherit;font-size:12px;text-decoration:underline}
+  .lsz-link.armed{color:var(--err) !important}
+  .lsz-empty{padding:16px;text-align:center}
+  mark.lsz-hit{background:var(--warn);color:#000;border-radius:2px;padding:0 1px}
   `;
   // Die Menüeinträge der Module werden ausgeblendet: geöffnet wird über die Skriptzentrale
   const launchIds = MODULES.filter((m) => STATUS[m.id].state === 'running' && !m.menuVisible).flatMap((m) => m.launchIds);
@@ -354,49 +383,111 @@
     }
     return null;
   }
+  /* Verbindung zwischen Spiel-Tab und eigenem Tab der Skriptzentrale */
+  const CHAN = typeof BroadcastChannel === 'function' ? new BroadcastChannel('lssSkriptzentrale') : null;
+  const OPEN_HASH = '#lsz-oeffnen=';
+  if (CHAN && !TAB) {
+    CHAN.addEventListener('message', (e) => {
+      const d = e.data || {};
+      if (d.op === 'ping') CHAN.postMessage({ op: 'pong', ask: d.ask });
+      else if (d.op === 'open') { const m = MODULES.find((x) => x.id === d.id); if (m) { openModule(m, null); flashTitle(); } }
+      else if (d.op === 'reload') location.reload();
+    });
+  }
+  // Gibt es einen Spiel-Tab? Antwortet keiner in 400 ms, dann nicht.
+  function gameTab() {
+    if (!CHAN) return Promise.resolve(false);
+    const ask = Math.random().toString(36).slice(2);
+    return new Promise((ok) => {
+      const on = (e) => { if (e.data && e.data.op === 'pong' && e.data.ask === ask) done(true); };
+      const done = (v) => { CHAN.removeEventListener('message', on); clearTimeout(t); ok(v); };
+      const t = setTimeout(() => done(false), 400);
+      CHAN.addEventListener('message', on);
+      CHAN.postMessage({ op: 'ping', ask });
+    });
+  }
+  // Im Spiel-Tab kurz im Tab-Titel zeigen, dass dort etwas geöffnet wurde
+  function flashTitle() {
+    if (!document.hidden) return;
+    const old = document.title;
+    document.title = '▶ Skriptzentrale: geöffnet';
+    const back = () => { if (!document.hidden) { document.title = old; document.removeEventListener('visibilitychange', back); } };
+    document.addEventListener('visibilitychange', back);
+  }
+  // Im eigenen Tab gibt es die Menüeinträge der Module nicht: im Spiel-Tab öffnen (oder in einem neuen)
+  function openInGame(m, btn) {
+    if (btn) btn.disabled = true;
+    gameTab().then((alive) => {
+      if (btn) btn.disabled = false;
+      if (alive) {
+        CHAN.postMessage({ op: 'open', id: m.id });
+        setFoot(h('span', { class: 'ok' }, m.name + ' ist im Tab mit dem Spiel geöffnet. Wechsle dorthin.'));
+      } else {
+        window.open('/' + OPEN_HASH + encodeURIComponent(m.id), '_blank');
+        setFoot(h('span', { class: 'muted' }, 'Kein Tab mit dem Spiel gefunden: Das Spiel öffnet sich in einem neuen Tab mit ' + m.name + '.'));
+      }
+    });
+  }
   function openModule(m, btn) {
+    if (TAB) { openInGame(m, btn); return; }
     const a = findLauncher(m);
     if (a) { closeUI(); a.click(); return; }
     // Module warten bis zu 10 s auf das Profil-Menü, bevor sie ihren Eintrag anlegen
-    btn.disabled = true;
-    const old = btn.textContent;
-    btn.textContent = 'lädt …';
+    const old = btn && btn.textContent;
+    if (btn) { btn.disabled = true; btn.textContent = 'lädt …'; }
     let n = 0;
     const iv = setInterval(() => {
       const a2 = findLauncher(m);
-      if (a2 || ++n > 30) {
+      if (a2 || ++n > 35) {
         clearInterval(iv);
-        btn.disabled = false; btn.textContent = old;
+        if (btn) { btn.disabled = false; btn.textContent = old; }
         if (a2) { closeUI(); a2.click(); } else setFoot(h('span', { class: 'err' }, m.name + ': Einstellungen nicht gefunden. Seite neu laden und nochmal versuchen.'));
       }
     }, 400);
   }
 
   /* ---------- Fenster ---------- */
-  const TABS = [['modules', 'Module'], ['setup', 'Einrichtung'], ['news', 'Neuigkeiten'], ['data', 'Daten'], ['backup', 'Sicherung'], ['look', 'Darstellung']];
-  let tab = 'modules';
+  const TABS = [['modules', 'Module'], ['news', 'Neuigkeiten'], ['backup', 'Sicherung'], ['setup', 'Einrichtung'], ['data', 'Daten'], ['look', 'Darstellung']];
+  const tabOk = (k) => TABS.some((t) => t[0] === k);
+  // zuletzt benutzter Reiter (die Einrichtung nicht: die öffnet man gezielt)
+  let tab = tabOk(CFG.tab) ? CFG.tab : 'modules';
+  const TAB_URL = TAB_PATH + TAB_HASH;
+  const tabUrl = (k) => TAB_URL + (k && k !== 'modules' ? '/' + k : '');
+  function setTab(k) {
+    tab = k;
+    if (k !== 'setup' && CFG.tab !== k) { CFG = loadCfg(); CFG.tab = k; saveCfg(); }
+    if (TAB) history.replaceState(null, '', tabUrl(k));
+    render();
+  }
   function closeUI() {
+    if (TAB) return;   // im eigenen Tab bleibt sie offen
     const ov = document.getElementById('lsz-overlay');
     if (ov) ov.remove();
     document.removeEventListener('keydown', onEsc, true);
   }
-  function onEsc(e) { if (e.key === 'Escape') { e.stopPropagation(); closeUI(); } }
+  function onEsc(e) {
+    if (e.key !== 'Escape' || TAB) return;
+    // Esc in der Suche leert erst die Suche
+    if (e.target && e.target.id === 'lsz-q' && e.target.value) { e.stopPropagation(); e.target.value = ''; e.target.dispatchEvent(new Event('input')); return; }
+    e.stopPropagation(); closeUI();
+  }
+  const runningCount = () => MODULES.filter((m) => STATUS[m.id].state === 'running').length;
   function setFoot(...kids) { const f = document.getElementById('lsz-foot'); if (f) { f.innerHTML = ''; f.append(...kids); } }
 
   function openUI(which) {
     closeUI();
-    if (which) tab = which;
-    const ov = h('div', { id: 'lsz-overlay', onmousedown: (e) => { if (e.target === ov) closeUI(); } },
+    if (which && tabOk(which)) tab = which;
+    if (TAB) history.replaceState(null, '', tabUrl(tab));
+    const ov = h('div', { id: 'lsz-overlay', class: (TAB ? 'page' : '') + (CFG.theme === 'light' ? ' light' : ''), onmousedown: (e) => { if (e.target === ov) closeUI(); } },
       h('div', { id: 'lsz-box', class: CFG.theme === 'light' ? 'light' : '', role: 'dialog', 'aria-label': 'Skriptzentrale' },
         h('header', null,
-          h('h3', null, 'Skriptzentrale ', h('span', { class: 'muted', style: { fontSize: '12px', fontWeight: 'normal' } }, 'v' + VERSION)),
-          // Übersichten (z. B. Personal-Übersicht) direkt aus der Skriptzentrale öffnen
-          MODULES.filter((m) => m.menuVisible && STATUS[m.id].state === 'running' && m.launchIds.length).map((m) =>
-            h('button', { class: 'lsz-btn', title: m.description, onclick: (e) => openModule(m, e.currentTarget) }, m.name)),
-          h('button', { class: 'lsz-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
-        h('div', { id: 'lsz-tabs' },
+          h('h3', null, 'Skriptzentrale ', h('span', { class: 'muted lsz-sum', id: 'lsz-sum' })),
+          !TAB && h('a', { class: 'lsz-btn', href: tabUrl(tab), target: 'lssSkriptzentrale', title: 'Die Skriptzentrale in einem eigenen Browser-Tab öffnen. Das Spiel bleibt hier offen.',
+            onclick: (e) => { e.currentTarget.href = tabUrl(tab); setTimeout(closeUI, 0); } }, 'In neuem Tab öffnen ↗'),
+          !TAB && h('button', { class: 'lsz-x', title: 'Schließen (Esc)', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
+        h('div', { id: 'lsz-tabs', role: 'tablist' },
           TABS.map(([k, l]) =>
-            h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; render(); } }, l))),
+            h('button', { role: 'tab', 'data-k': k, class: tab === k ? 'on' : '', onclick: () => setTab(k) }, l))),
         h('div', { id: 'lsz-body' }),
         h('div', { id: 'lsz-foot' })));
     document.body.append(ov);
@@ -408,7 +499,20 @@
     const box = document.getElementById('lsz-box');
     if (!box) return;
     box.className = CFG.theme === 'light' ? 'light' : '';
-    box.querySelectorAll('#lsz-tabs button').forEach((b, i) => b.classList.toggle('on', TABS[i][0] === tab));
+    const ov = document.getElementById('lsz-overlay');
+    if (ov) ov.classList.toggle('light', CFG.theme === 'light');
+    box.querySelectorAll('#lsz-tabs button').forEach((b) => {
+      const k = b.dataset.k, on = k === tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      // Zahl der ungelesenen Neuigkeiten am Reiter
+      const old = b.querySelector('.lsz-count');
+      if (old) old.remove();
+      const n = k === 'news' && !on ? unseenNews().length : 0;
+      if (n) b.append(h('span', { class: 'lsz-count', title: n + ' ungelesen' }, String(n)));
+    });
+    const sum = document.getElementById('lsz-sum');
+    if (sum) sum.textContent = 'v' + VERSION + ' · ' + runningCount() + ' von ' + MODULES.length + ' Modulen laufen';
     const body = document.getElementById('lsz-body');
     body.innerHTML = '';
     setFoot();
@@ -422,9 +526,11 @@
 
   function pendingReload() { return MODULES.some((m) => isOn(m) !== startedWith[m.id]); }
   function reloadBanner(text) {
+    // Im eigenen Tab laufen die Module im Spiel-Tab: den mit neu laden
+    const reload = () => { if (TAB && CHAN) CHAN.postMessage({ op: 'reload' }); location.reload(); };
     return h('div', { class: 'lsz-banner' },
-      h('span', null, text || 'Änderungen wirken erst nach dem Neuladen der Seite.'),
-      h('button', { class: 'lsz-btn primary', onclick: () => location.reload() }, 'Jetzt neu laden'));
+      h('span', null, (text || 'Änderungen wirken erst nach dem Neuladen der Seite.') + (TAB ? ' Gilt auch für den Tab mit dem Spiel.' : '')),
+      h('button', { class: 'lsz-btn primary', onclick: reload }, TAB ? 'Spiel und Tab neu laden' : 'Jetzt neu laden'));
   }
 
   function statusChip(m) {
@@ -436,43 +542,124 @@
     return h('span', { class: 'lsz-chip' }, 'aus');
   }
 
+  // Suche und Filter im Reiter „Module“ (bleiben beim Umschalten der Reiter erhalten)
+  let modQ = '', modShow = 'all';
+  const norm = (t) => String(t || '').toLowerCase();
+  function hl(text) {
+    const q = modQ.trim();
+    if (!q) return text;
+    const i = norm(text).indexOf(norm(q));
+    if (i < 0) return text;
+    return [text.slice(0, i), h('mark', { class: 'lsz-hit' }, text.slice(i, i + q.length)), text.slice(i + q.length)];
+  }
+  const isRunningNow = (m) => STATUS[m.id].state === 'running' && isOn(m) === startedWith[m.id];
+
+  // Knopf, der ein Modul öffnet. Im eigenen Tab öffnet er es im Tab mit dem Spiel.
+  function openBtn(m, label, primary) {
+    const run = isRunningNow(m);
+    return h('button', { class: 'lsz-btn' + (primary ? ' primary' : ''), disabled: !run,
+      title: !run ? 'Nur verfügbar, wenn das Modul läuft' : TAB ? 'Öffnet im Tab mit dem Spiel' : m.description,
+      onclick: (e) => openModule(m, e.currentTarget) }, label);
+  }
+  // Module mit eigenem Tab (z. B. Statistik) direkt dort öffnen
+  const tabLink = (m, label) => m.tabUrl && isRunningNow(m)
+    ? h('a', { class: 'lsz-btn', href: m.tabUrl, target: 'lss-' + m.id, title: m.name + ' in einem eigenen Tab öffnen' }, label || '↗')
+    : null;
+
+  function moduleCard(m) {
+    const on = isOn(m);
+    const cb = h('input', { type: 'checkbox', checked: on, 'aria-label': m.name + ' einschalten', onchange: () => {
+      CFG = loadCfg(); CFG.enabled[m.id] = cb.checked; saveCfg(); render();
+    } });
+    const hasData = m.storeKeys.some((k) => readRaw(k) != null);
+    let armed = null;
+    const reset = hasData && h('button', { class: 'lsz-link', title: 'Alle Einstellungen dieses Moduls löschen', onclick: () => {
+      if (!armed) {
+        reset.textContent = 'Wirklich alles löschen? Nochmal klicken';
+        reset.classList.add('armed');
+        armed = setTimeout(() => { armed = null; reset.textContent = 'Zurücksetzen'; reset.classList.remove('armed'); }, 4000);
+        return;
+      }
+      clearTimeout(armed);
+      m.storeKeys.forEach((k) => localStorage.removeItem(k));
+      render();
+      const b = document.getElementById('lsz-body');
+      if (b) b.prepend(reloadBanner(m.name + ' ist zurückgesetzt. Seite neu laden, damit das Modul die Grundeinstellungen nutzt.'));
+    } }, 'Zurücksetzen');
+    // Im eigenen Tab öffnet ein Modul mit eigenem Tab (z. B. Statistik) direkt dort, nicht im Spiel-Tab
+    const ownTab = TAB && m.tabUrl && isRunningNow(m);
+    const action = ownTab ? tabLink(m, 'Öffnen ↗')
+      : m.launchIds.length ? openBtn(m, (m.menuVisible ? 'Öffnen' : 'Einstellungen') + (TAB ? ' ↗' : ''))
+        : h('span', { class: 'muted', style: { fontSize: '12px' } }, 'Einstellungen direkt auf der Seite, auf der das Modul arbeitet.');
+    const desc = h('p', { class: 'muted lsz-desc' }, hl(m.description));
+    const more = h('button', { class: 'lsz-more', style: { display: 'none' }, onclick: () => {
+      const open = desc.classList.toggle('open');
+      more.textContent = open ? 'weniger' : 'mehr lesen';
+    } }, 'mehr lesen');
+    // „mehr lesen“ nur, wenn die Beschreibung wirklich abgeschnitten ist
+    requestAnimationFrame(() => { if (desc.scrollHeight > desc.clientHeight + 2) more.style.display = ''; });
+    if (modQ.trim() && norm(m.description).includes(norm(modQ.trim()))) desc.classList.add('open');
+    const size = sizeOf(m);
+    return h('div', { class: 'lsz-card' + (on ? '' : ' off'), 'data-id': m.id },
+      h('label', { class: 'lsz-sw', title: on ? 'Ausschalten' : 'Einschalten' }, cb, h('span')),
+      h('div', { class: 'lsz-main' },
+        h('h4', null, hl(m.name), h('span', { class: 'muted', style: { fontWeight: 'normal', fontSize: '12px' } }, 'v' + m.version), statusChip(m)),
+        desc, more,
+        h('div', { class: 'lsz-actions' }, action, !ownTab && tabLink(m, 'Eigener Tab ↗'),
+          h('span', { style: { marginLeft: 'auto' } }),
+          size ? h('span', { class: 'muted', style: { fontSize: '11px' } }, fmtBytes(size) + ' gespeichert') : null,
+          reset)));
+  }
+
   function renderModules(body) {
-    if (pendingReload()) body.append(reloadBanner());
+    const top = h('div', { class: 'lsz-sticky' });
+    if (pendingReload()) top.append(reloadBanner());
     if (MODULES.some((m) => STATUS[m.id].state === 'double')) {
-      body.append(h('div', { class: 'lsz-banner' }, h('span', null,
+      top.append(h('div', { class: 'lsz-banner' }, h('span', null,
         'Mindestens ein Modul ist zusätzlich als Einzelskript in Tampermonkey aktiv. Schalte die Einzelskripte dort aus, sonst laufen sie doppelt bzw. die Skriptzentrale überspringt sie.')));
     }
-    for (const m of MODULES) {
-      const on = isOn(m);
-      const running = STATUS[m.id].state === 'running' && on === startedWith[m.id];
-      const cb = h('input', { type: 'checkbox', checked: on, 'aria-label': m.name + ' einschalten', onchange: () => {
-        CFG.enabled[m.id] = cb.checked; saveCfg(); render();
-      } });
-      let resetArmed = null;
-      const resetBtn = h('button', { class: 'lsz-btn danger', disabled: !m.storeKeys.some((k) => readRaw(k) != null), onclick: () => {
-        if (!resetArmed) {
-          resetBtn.textContent = 'Wirklich zurücksetzen?';
-          resetArmed = setTimeout(() => { resetArmed = null; resetBtn.textContent = 'Zurücksetzen'; }, 4000);
-          return;
-        }
-        clearTimeout(resetArmed);
-        m.storeKeys.forEach((k) => localStorage.removeItem(k));
-        render();
-        const b = document.getElementById('lsz-body');
-        if (b) b.prepend(reloadBanner(m.name + ' ist zurückgesetzt. Seite neu laden, damit das Modul die Grundeinstellungen nutzt.'));
-      } }, 'Zurücksetzen');
-      const setBtn = m.launchIds.length
-        ? h('button', { class: 'lsz-btn', disabled: !running, title: running ? '' : 'Nur verfügbar, wenn das Modul läuft', onclick: (e) => openModule(m, e.currentTarget) }, m.menuVisible ? 'Öffnen' : 'Einstellungen')
-        : h('span', { class: 'muted' }, 'Einstellungen direkt auf der Seite, auf der das Modul arbeitet.');
-      body.append(h('div', { class: 'lsz-card' + (on ? '' : ' off') },
-        h('label', { class: 'lsz-sw', title: on ? 'Ausschalten' : 'Einschalten' }, cb, h('span')),
-        h('div', { class: 'lsz-main' },
-          h('h4', null, m.name, h('span', { class: 'muted', style: { fontWeight: 'normal', fontSize: '12px' } }, 'v' + m.version), statusChip(m)),
-          h('p', { class: 'muted' }, m.description),
-          h('div', { class: 'lsz-actions' }, setBtn, resetBtn,
-            h('span', { class: 'muted', style: { fontSize: '11px', marginLeft: 'auto' } }, 'Gespeichert: ' + fmtBytes(sizeOf(m)))))));
+    // Schnellstart: die Übersichten mit einem Klick
+    const quick = MODULES.filter((m) => m.menuVisible && m.launchIds.length && isRunningNow(m));
+    if (quick.length) {
+      body.append(h('div', { class: 'lsz-quick' }, h('span', { class: 'muted' }, 'Schnellstart:'),
+        quick.map((m) => {
+          if (TAB && m.tabUrl) return tabLink(m, m.name + ' ↗');
+          const b = openBtn(m, m.name + (TAB ? ' ↗' : ''));
+          const t = tabLink(m);
+          return t ? h('span', { class: 'lsz-pair' }, b, t) : b;
+        })));
     }
-    body.append(h('p', { class: 'muted', style: { fontSize: '12px' } },
+    const count = (f) => MODULES.filter(f).length;
+    const seg = h('div', { class: 'lsz-seg', role: 'group', 'aria-label': 'Anzeigen' },
+      [['all', 'Alle', count(() => true)], ['on', 'An', count(isOn)], ['off', 'Aus', count((m) => !isOn(m))]].map(([k, l, n]) =>
+        h('button', { class: modShow === k ? 'on' : '', 'aria-pressed': modShow === k ? 'true' : 'false', onclick: () => {
+          modShow = k;
+          seg.querySelectorAll('button').forEach((x, i) => { const on = ['all', 'on', 'off'][i] === k; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+          fill();
+        } }, l + ' (' + n + ')')));
+    const q = h('input', { type: 'search', id: 'lsz-q', value: modQ, placeholder: 'Modul suchen, z. B. „Namen“ oder „Krankenhaus“ …', 'aria-label': 'Modul suchen',
+      oninput: () => { modQ = q.value; fill(); } });
+    top.append(h('div', { class: 'lsz-tools' }, q, seg));
+    const list = h('div');
+    function fill() {
+      const t = norm(modQ.trim());
+      const pick = MODULES.filter((m) => (modShow === 'all' || (modShow === 'on') === isOn(m)) &&
+        (!t || norm(m.name).includes(t) || norm(m.description).includes(t)));
+      list.replaceChildren();
+      if (!pick.length) {
+        list.append(h('p', { class: 'muted lsz-empty' }, 'Kein Modul passt' + (t ? ' zu „' + modQ.trim() + '“' : '') + '. ',
+          h('button', { class: 'lsz-link', onclick: () => { modQ = ''; modShow = 'all'; render(); } }, 'Alle zeigen')));
+        return;
+      }
+      for (const [title, f] of [['Übersichten', (m) => m.menuVisible], ['Helfer im Spiel', (m) => !m.menuVisible]]) {
+        const g = pick.filter(f);
+        if (!g.length) continue;
+        list.append(h('h5', { class: 'lsz-group' }, title + ' (' + g.length + ')'), ...g.map(moduleCard));
+      }
+    }
+    fill();
+    body.prepend(top);
+    body.append(list, h('p', { class: 'muted', style: { fontSize: '12px' } },
       'Ausgeschaltete Module werden beim nächsten Laden gar nicht gestartet. Ihre Einstellungen bleiben erhalten.'));
   }
 
@@ -695,6 +882,7 @@
     return { name, stat: x.stat };
   }
   function checkRemind() {
+    if (TAB) return;
     const r = remind(), now = Date.now(), old = document.getElementById('lsz-ask');
     const due = r.days > 0 && now >= r.at + r.days * DAY && now >= r.later;
     if (document.getElementById('lsz-hello') || document.getElementById('lsz-news')) return;   // erst Einrichtung und Neuigkeiten
@@ -717,8 +905,10 @@
         h('button', { class: 'lsz-btn', onclick: () => { box.remove(); setRemind({ later: Date.now() + DAY }); openUI('backup'); } }, 'Einstellen')));
     document.body.append(box);
   }
-  setTimeout(checkRemind, 5000);
-  setInterval(checkRemind, 10 * 60 * 1000);
+  if (!TAB) {
+    setTimeout(checkRemind, 5000);
+    setInterval(checkRemind, 10 * 60 * 1000);
+  }
   window.addEventListener('storage', (e) => { if (e.key === REMIND_KEY) checkRemind(); });   // in einem anderen Tab beantwortet
 
   function renderBackup(body) {
@@ -1004,6 +1194,8 @@
     }
     saveNewsSeen(NEWS);
     closeNews();
+    const nb = document.querySelector('#lsz-tabs button[data-k="news"] .lsz-count');
+    if (nb) nb.remove();
   }
 
   /* ---------- Darstellung ---------- */
@@ -1051,8 +1243,30 @@
       document.body.append(h('button', { id: 'lsz-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '8px', zIndex: 9999 }, onclick: () => openUI() }, 'Skriptzentrale'));
     }
   }
-  addProfileEntry();
-  setTimeout(() => checkSetup().then(checkNews), 2500);
+  // Einstellungen in einem anderen Tab geändert (z. B. Modul ein-/ausgeschaltet): Anzeige nachziehen
+  window.addEventListener('storage', (e) => {
+    if (e.key !== CFG_KEY) return;
+    CFG = loadCfg();
+    const q = document.activeElement;
+    if (document.getElementById('lsz-overlay') && !(q && q.id === 'lsz-q')) render();
+  });
+  if (TAB) {
+    document.title = 'Skriptzentrale – Leitstellenspiel';
+    document.documentElement.style.overflow = 'hidden';   // nur die Skriptzentrale scrollt, nicht die Seite darunter
+    const want = location.hash.split('/')[1];
+    openUI(tabOk(want) ? want : null);
+  } else {
+    addProfileEntry();
+    // Aus dem eigenen Tab angefordert, als kein Spiel-Tab offen war: /#lsz-oeffnen=<modul>
+    if (location.hash.startsWith(OPEN_HASH)) {
+      const m = MODULES.find((x) => x.id === decodeURIComponent(location.hash.slice(OPEN_HASH.length)));
+      history.replaceState(null, '', location.pathname + location.search);
+      if (m && STATUS[m.id].state === 'running') setTimeout(() => openModule(m, null), 300);
+    }
+    // Einrichtung, Neuigkeiten und Erinnerung nur im Spiel-Tab, nicht doppelt im eigenen Tab
+    setTimeout(() => checkSetup().then(checkNews), 2500);
+  }
   window.__lssSkriptzentrale.open = openUI;
+  window.__lssSkriptzentrale.tabUrl = TAB_URL;
   console.log('[Skriptzentrale] v' + VERSION + ': ' + MODULES.map((m) => m.name + ' ' + STATUS[m.id].state).join(', '));
 })();

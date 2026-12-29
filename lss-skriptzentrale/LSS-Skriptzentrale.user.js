@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.1.0.202612290738
+// @version      1.2.0.202612290746
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-29T07:38:02.401Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-29T07:46:23.873Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.1.0.202612290738';
+  const VERSION = '1.2.0.202612290746';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -27,7 +27,7 @@
 
   const MODULES = [
     /* ===== Modul: Namensgenerator 1.11.0 (lss-namensgenerator/LSS-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.11.0","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
+    Object.assign({"id":"namensgenerator","name":"Namensgenerator","version":"1.11.0","description":"Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.","storeKeys":["lssNamensgenerator.v1"],"themeKey":"lssNamensgenerator.v1","launchIds":["lng-nav","lng-float"],"hook":"__lssNamensgenerator","menuVisible":false,"tabUrl":null,"source":"lss-namensgenerator/LSS-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -1715,7 +1715,7 @@ DLK 23/12 = DLK
 })();
     } }),
     /* ===== Modul: Wachen-Namensgenerator 1.2.0 (lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js) ===== */
-    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.2.0","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
+    Object.assign({"id":"wachen-namensgenerator","name":"Wachen-Namensgenerator","version":"1.2.0","description":"Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt die 40-Zeichen-Grenze von LSSM für Gebäudenamen auf 150 an.","storeKeys":["lssWachenNamen.v1"],"themeKey":"lssWachenNamen.v1","launchIds":["lwn-nav","lwn-float"],"hook":"__lssWachenNamen","menuVisible":false,"tabUrl":null,"source":"lss-wachen-namensgenerator/LSS-Wachen-Namensgenerator.user.js"}, { run: function () {
 (function () {
   'use strict';
 
@@ -2324,7 +2324,7 @@ DLK 23/12 = DLK
 })();
     } }),
     /* ===== Modul: Alarm-Assistent 1.12.1 (lss-alarm-assistent/LSS-Alarm-Assistent.user.js) ===== */
-    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.12.1","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1","lssAlarmAssistent.types.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
+    Object.assign({"id":"alarm-assistent","name":"Alarm-Assistent","version":"1.12.1","description":"Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.","storeKeys":["lssAlarmAssistent.v1","lssAlarmAssistent.req.v1","lssAlarmAssistent.types.v1"],"themeKey":"lssAlarmAssistent.v1","launchIds":["laa-nav","laa-float"],"hook":"__lssAlarmAssistent","menuVisible":false,"tabUrl":null,"source":"lss-alarm-assistent/LSS-Alarm-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
   const VERSION = '1.12.1';
@@ -4164,7 +4164,7 @@ DLK 23/12 = DLK
 })();
     } }),
     /* ===== Modul: Sprechwunsch-Assistent 0.4.0 (lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js) ===== */
-    Object.assign({"id":"sprechwunsch-assistent","name":"Sprechwunsch-Assistent","version":"0.4.0","description":"Markiert im Sprechwunsch-Fenster das passende Krankenhaus bzw. bei Gefangenen die passende Zelle nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.","storeKeys":["lssSprechwunschAssistent.v1"],"themeKey":"lssSprechwunschAssistent.v1","launchIds":["lsa-nav","lsa-float"],"hook":"__lssSprechwunschAssistent","menuVisible":false,"source":"lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js"}, { run: function () {
+    Object.assign({"id":"sprechwunsch-assistent","name":"Sprechwunsch-Assistent","version":"0.4.0","description":"Markiert im Sprechwunsch-Fenster das passende Krankenhaus bzw. bei Gefangenen die passende Zelle nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.","storeKeys":["lssSprechwunschAssistent.v1"],"themeKey":"lssSprechwunschAssistent.v1","launchIds":["lsa-nav","lsa-float"],"hook":"__lssSprechwunschAssistent","menuVisible":false,"tabUrl":null,"source":"lss-sprechwunsch-assistent/LSS-Sprechwunsch-Assistent.user.js"}, { run: function () {
 (function () {
   'use strict';
   const VERSION = '0.4.0';
@@ -4647,7 +4647,7 @@ DLK 23/12 = DLK
 })();
     } }),
     /* ===== Modul: Ausbildungs-Filter 0.4.1 (lss-ausbildungs-filter/LSS-Ausbildungs-Filter.user.js) ===== */
-    Object.assign({"id":"ausbildungs-filter","name":"Ausbildungs-Filter","version":"0.4.1","description":"Blendet beim Ausbilden alle Wachen aus, deren Personal die gewählte Ausbildung schon komplett hat (oder gerade macht), und zeigt bei den übrigen an, wie viele noch offen sind. Nutzt auf Wunsch den Bedarf aus der Personal-Übersicht.","storeKeys":["lssAusbildungsFilter.v1"],"themeKey":"lssAusbildungsFilter.v1","launchIds":[],"hook":null,"menuVisible":false,"source":"lss-ausbildungs-filter/LSS-Ausbildungs-Filter.user.js"}, { run: function () {
+    Object.assign({"id":"ausbildungs-filter","name":"Ausbildungs-Filter","version":"0.4.1","description":"Blendet beim Ausbilden alle Wachen aus, deren Personal die gewählte Ausbildung schon komplett hat (oder gerade macht), und zeigt bei den übrigen an, wie viele noch offen sind. Nutzt auf Wunsch den Bedarf aus der Personal-Übersicht.","storeKeys":["lssAusbildungsFilter.v1"],"themeKey":"lssAusbildungsFilter.v1","launchIds":[],"hook":null,"menuVisible":false,"tabUrl":null,"source":"lss-ausbildungs-filter/LSS-Ausbildungs-Filter.user.js"}, { run: function () {
 (function () {
   'use strict';
   const VERSION = '0.4.1';
@@ -5184,7 +5184,7 @@ DLK 23/12 = DLK
 })();
     } }),
     /* ===== Modul: Verbandsschul-Lehrgänge 0.4.1 (lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js) ===== */
-    Object.assign({"id":"verbandsschul-lehrgaenge","name":"Verbandsschul-Lehrgänge","version":"0.4.1","description":"Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.","storeKeys":["lssVerbandsLehrgaenge.v1"],"themeKey":"lssVerbandsLehrgaenge.v1","launchIds":[],"hook":"__lssVerbandsLehrgaenge","menuVisible":false,"source":"lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js"}, { run: function () {
+    Object.assign({"id":"verbandsschul-lehrgaenge","name":"Verbandsschul-Lehrgänge","version":"0.4.1","description":"Verbandsschulen fast wie eigene Schulen: Wachen und Personal schon beim Starten auswählen, nach dem Start öffnet sich der erste Lehrgang mit deiner Auswahl. Jeder Lehrgang wird weiter mit deinem eigenen Klick auf „Ausbilden“ belegt, der nächste öffnet sich mit den restlichen Leuten schon angehakt.","storeKeys":["lssVerbandsLehrgaenge.v1"],"themeKey":"lssVerbandsLehrgaenge.v1","launchIds":[],"hook":"__lssVerbandsLehrgaenge","menuVisible":false,"tabUrl":null,"source":"lss-verbandsschul-lehrgaenge/LSS-Verbandsschul-Lehrgaenge.user.js"}, { run: function () {
 (function () {
   'use strict';
   const VERSION = '0.4.1';
@@ -5885,7 +5885,7 @@ DLK 23/12 = DLK
 })();
     } }),
     /* ===== Modul: Personal-Übersicht 0.15.2 (lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js) ===== */
-    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.15.2","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
+    Object.assign({"id":"personal-uebersicht","name":"Personal-Übersicht","version":"0.15.2","description":"Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.","storeKeys":["lssPersonalUebersicht.v1"],"themeKey":"lssPersonalUebersicht.v1","launchIds":["lpu-nav","lpu-float"],"hook":"__lssPersonalUebersicht","menuVisible":true,"tabUrl":null,"source":"lss-personal-uebersicht/LSS-Personal-Uebersicht.user.js"}, { run: function () {
 (function () {
   'use strict';
   const VERSION = '0.15.2';
@@ -7230,7 +7230,7 @@ DLK 23/12 = DLK
 })();
     } }),
     /* ===== Modul: Ausbau-Planer 0.12.1 (lss-ausbau-planer/LSS-Ausbau-Planer.user.js) ===== */
-    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.12.1","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
+    Object.assign({"id":"ausbau-planer","name":"Ausbau-Planer","version":"0.12.1","description":"Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.","storeKeys":["lssAusbauPlaner.v1"],"themeKey":"lssAusbauPlaner.v1","launchIds":["lap-nav","lap-float"],"hook":"__lssAusbauPlaner","menuVisible":true,"tabUrl":null,"source":"lss-ausbau-planer/LSS-Ausbau-Planer.user.js"}, { run: function () {
 (function () {
   'use strict';
   const VERSION = '0.12.1';
@@ -9118,7 +9118,7 @@ DLK 23/12 = DLK
 })();
     } }),
     /* ===== Modul: Krankenhaus-Übersicht 0.1.0 (lss-krankenhaus-uebersicht/LSS-Krankenhaus-Uebersicht.user.js) ===== */
-    Object.assign({"id":"krankenhaus-uebersicht","name":"Krankenhaus-Übersicht","version":"0.1.0","description":"Alle eigenen Krankenhäuser und die des Verbands auf einen Blick: freie Betten, Auslastung, fehlende Fachabteilungen und welcher Ausbau sich am ehesten lohnt (mit Kosten). Liest nur, baut nie selbst aus.","storeKeys":["lssKrankenhaus.v1","lssKrankenhaus.verlauf.v1"],"themeKey":"lssKrankenhaus.v1","launchIds":["lkh-nav","lkh-float"],"hook":"__lssKrankenhaus","menuVisible":true,"source":"lss-krankenhaus-uebersicht/LSS-Krankenhaus-Uebersicht.user.js"}, { run: function () {
+    Object.assign({"id":"krankenhaus-uebersicht","name":"Krankenhaus-Übersicht","version":"0.1.0","description":"Alle eigenen Krankenhäuser und die des Verbands auf einen Blick: freie Betten, Auslastung, fehlende Fachabteilungen und welcher Ausbau sich am ehesten lohnt (mit Kosten). Liest nur, baut nie selbst aus.","storeKeys":["lssKrankenhaus.v1","lssKrankenhaus.verlauf.v1"],"themeKey":"lssKrankenhaus.v1","launchIds":["lkh-nav","lkh-float"],"hook":"__lssKrankenhaus","menuVisible":true,"tabUrl":null,"source":"lss-krankenhaus-uebersicht/LSS-Krankenhaus-Uebersicht.user.js"}, { run: function () {
 (function () {
   'use strict';
   const VERSION = '0.1.0';
@@ -9624,7 +9624,7 @@ DLK 23/12 = DLK
 })();
     } }),
     /* ===== Modul: Statistik 0.8.0 (lss-statistik/LSS-Statistik.user.js) ===== */
-    Object.assign({"id":"statistik","name":"Statistik","version":"0.8.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
+    Object.assign({"id":"statistik","name":"Statistik","version":"0.8.0","description":"Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.","storeKeys":["lssStatistik.v1"],"themeKey":"lssStatistik.v1","launchIds":["lst-nav","lst-float"],"hook":"__lssStatistik","menuVisible":true,"tabUrl":"/credits/daily#lss-statistik","source":"lss-statistik/LSS-Statistik.user.js"}, { run: function () {
 (function () {
   'use strict';
   const VERSION = '0.8.0';
@@ -10989,7 +10989,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 })();
     } }),
     /* ===== Modul: Heatmap 0.2.0 (lss-heatmap/LSS-Heatmap.user.js) ===== */
-    Object.assign({"id":"heatmap","name":"Heatmap","version":"0.2.0","description":"Heatmap auf der Spielkarte für alle Gebäudetypen, Erweiterungen und Fahrzeugtypen: zeigt, wie viele davon im Umkreis stehen, und in der Lücken-Ansicht, wo im Gebiet deiner Wachen eine Art fehlt. Auf Wunsch mit Markern an vorgeschlagenen Standorten. Mit Legende in echten Zahlen und Anzeige unter dem Mauszeiger.","storeKeys":["lssHeatmap.v1"],"themeKey":"lssHeatmap.v1","launchIds":["lhm-nav"],"hook":"__lssHeatmap","menuVisible":false,"source":"lss-heatmap/LSS-Heatmap.user.js"}, { run: function () {
+    Object.assign({"id":"heatmap","name":"Heatmap","version":"0.2.0","description":"Heatmap auf der Spielkarte für alle Gebäudetypen, Erweiterungen und Fahrzeugtypen: zeigt, wie viele davon im Umkreis stehen, und in der Lücken-Ansicht, wo im Gebiet deiner Wachen eine Art fehlt. Auf Wunsch mit Markern an vorgeschlagenen Standorten. Mit Legende in echten Zahlen und Anzeige unter dem Mauszeiger.","storeKeys":["lssHeatmap.v1"],"themeKey":"lssHeatmap.v1","launchIds":["lhm-nav"],"hook":"__lssHeatmap","menuVisible":false,"tabUrl":null,"source":"lss-heatmap/LSS-Heatmap.user.js"}, { run: function () {
 (function () {
   'use strict';
   const VERSION = '0.2.0';
@@ -11725,7 +11725,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 })();
     } }),
     /* ===== Modul: Landkreise 0.2.0 (lss-landkreise/LSS-Landkreise.user.js) ===== */
-    Object.assign({"id":"landkreise","name":"Landkreise","version":"0.2.0","description":"Zeigt auf der Spielkarte die Grenzen von Bundesländern, Regierungsbezirken, Landkreisen (mit kreisfreien Städten) und Gemeinden, mit Namen und Anzeige des Gebiets unter der Maus. Per Knopf auf der Karte ein- und ausschaltbar, auf Wunsch nur für ausgewählte Länder, Bezirke und Kreise.","storeKeys":["lssLandkreise.v1"],"themeKey":"lssLandkreise.v1","launchIds":["lkr-nav"],"hook":"__lssLandkreise","menuVisible":false,"source":"lss-landkreise/LSS-Landkreise.user.js"}, { run: function () {
+    Object.assign({"id":"landkreise","name":"Landkreise","version":"0.2.0","description":"Zeigt auf der Spielkarte die Grenzen von Bundesländern, Regierungsbezirken, Landkreisen (mit kreisfreien Städten) und Gemeinden, mit Namen und Anzeige des Gebiets unter der Maus. Per Knopf auf der Karte ein- und ausschaltbar, auf Wunsch nur für ausgewählte Länder, Bezirke und Kreise.","storeKeys":["lssLandkreise.v1"],"themeKey":"lssLandkreise.v1","launchIds":["lkr-nav"],"hook":"__lssLandkreise","menuVisible":false,"tabUrl":null,"source":"lss-landkreise/LSS-Landkreise.user.js"}, { run: function () {
 (function () {
   'use strict';
   if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
@@ -12248,7 +12248,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 })();
     } }),
     /* ===== Modul: Auslastung 0.2.0 (lss-auslastung/LSS-Auslastung.user.js) ===== */
-    Object.assign({"id":"auslastung","name":"Auslastung","version":"0.2.0","description":"Zeigt, welche Fahrzeuge kaum ausrücken und welche ständig unterwegs sind, und schlägt vor, wo sich Umverteilen oder Nachkaufen lohnt. Liest nur, handelt nie selbst.","storeKeys":["lssAuslastung.v1"],"themeKey":"lssAuslastung.v1","launchIds":["lsu-nav","lsu-float"],"hook":"__lssAuslastung","menuVisible":true,"source":"lss-auslastung/LSS-Auslastung.user.js"}, { run: function () {
+    Object.assign({"id":"auslastung","name":"Auslastung","version":"0.2.0","description":"Zeigt, welche Fahrzeuge kaum ausrücken und welche ständig unterwegs sind, und schlägt vor, wo sich Umverteilen oder Nachkaufen lohnt. Liest nur, handelt nie selbst.","storeKeys":["lssAuslastung.v1"],"themeKey":"lssAuslastung.v1","launchIds":["lsu-nav","lsu-float"],"hook":"__lssAuslastung","menuVisible":true,"tabUrl":"/credits/daily#lss-auslastung","source":"lss-auslastung/LSS-Auslastung.user.js"}, { run: function () {
 (function () {
   'use strict';
   const VERSION = '0.2.0';
@@ -12939,7 +12939,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 })();
     } })
   ];
-  const NEWS = [{"datum":"2026-12-29","modul":"sprechwunsch-assistent","version":"0.4.0","text":["Gefangene: Bei einem Sprechwunsch mit Gefangenen markiert der Assistent jetzt die passende Zelle. Erst zählt die Abgabe, dann die Entfernung: Die nächste freie Zelle wird genommen; hat sie Abgabe, wird eine günstigere bis 5 km weiter gewählt.","Anfahren wie gewohnt mit Enter, n wechselt zum nächsten Vorschlag. Die Regeln für Gefangene lassen sich in den Einstellungen getrennt einstellen."]},{"datum":"2026-12-28","modul":"ausbildungs-filter","version":"0.4.1","text":["Behoben: Bei Lehrgängen mit Klammer im Namen, z. B. „Hundeführer (Schutzhund)“, „Hundertschaftsführer (FüKw)“ oder „Zugführer (leBefKw)“, wurde der Lehrgang nicht erkannt. Der Filter wollte dann an fast jeder Wache das ganze Personal ausbilden. Jetzt gilt auch dort der Bedarf aus der Personal-Übersicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.2","text":["Sollwerte: Die Liste zeigt jetzt alle Ausbildungen, die zum Wachentyp passen, auch wenn sie an deinen Wachen noch niemand hat, z. B. „Hundertschaftsführer (FüKw)“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.12.1","text":["Verständlichere Anzeige: statt „schnellstes statt LF“ steht jetzt „5× LF oder gleichwertig ← gemerkt, schnellstes aus 27 Typen“, bei Regeln z. B. „RW/HLF 20/HLF 10/GKW (schnellste)“."]},{"datum":"2026-12-28","modul":"statistik","version":"0.8.0","text":["Neuer Reiter „Bestenliste“: zeigt für Patienten, Einsätze, Credits und Alarmierungen, auf welchem Platz der heutige Tag liegt, wie viel bis zum nächsten Platz fehlt und welche 10 Tage die besten waren. Der Zeitraum ist wählbar, voreingestellt sind 3 Monate."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.12.0","text":["Die Liste „Ersatzfahrzeuge“ wirkt jetzt auch bei Vorschlägen aus den Anforderungen: Statt z. B. den Knopf „DLK“ zu klicken, nimmt der Assistent das schnellste Fahrzeug aus der Liste, also auch den TM 50, wenn er näher ist.","Neu unter ⚙ → Ersatzfahrzeuge: das Feld „Nicht als Ersatz verwenden“. Bisher war diese Liste fest eingebaut und nicht zu sehen. TM 50 steht nicht mehr darin. Deine eigene Ersatzliste bleibt unverändert."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.1","text":["Varianten: Ist nur eine andere Variante der Einsatzart gemerkt (z. B. 689+ac statt 689+acd), ergänzt der Assistent, was genau diese Variante zusätzlich braucht (z. B. das LauKw). Was sie weniger braucht, steht als Hinweis im Feld.","Behoben: Fahrzeuge auf Anfahrt wurden beim Nachalarmieren nicht abgezogen, wenn es für sie keine Ersatzregel gab (z. B. LauKw). Dann kam ein zweites. Außerdem hat die Tabelle „Noch benötigt“ jetzt Vorrang vor der Meldung des Spiels.","Die Reihenfolge der Zusatz-Buchstaben spielt beim Merken keine Rolle mehr („+cad“ = „+acd“)."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.0","text":["Neu: „AAO durch schnellere AAO ersetzen“ (⚙ → Einstellungen). Mit „RTH: RTHI“ nimmt der Assistent statt „RTH“ den Knopf „RTHI“, wenn dessen Hubschrauber schneller da ist. Das gilt nur in diese Richtung und auch für gemerkte Einsatzarten.","Hubschrauber (RTH, RTH Winde, ITH) dürfen jetzt trotz „Rettungsdienst nie vorwählen“ vorgewählt werden. RTW, NEF usw. bleiben ausgenommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.1","text":["Behoben: Fehlten z. B. 1 DGL und 2 FuStW, wurde die DGL doppelt angerechnet und der zweite FuStW nicht vorgewählt. Jetzt kommen 1 DGL und 1 FuStW.","Auch bei gemerkten Einsatzarten werden nur so viele DGL vorgewählt, wie der Einsatz verlangt. Bringt ein gemerkter Knopf (z. B. „3xFuStW+DGL“) eine DGL zu viel mit, wird sie abgewählt und durch den schnellsten freien FuStW ersetzt."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.0","text":["Neue Fahrzeugtypen des Spiels werden jetzt automatisch erkannt. Der Assistent liest ihre Namen aus dem AAO-Formular des Spiels, also ohne Update des Scripts.","Behoben: Bei gemerkten Einsatzarten fehlte nach „Fahrzeuge nachladen“ manchmal ein Fahrzeug, das erst durch das Nachladen frei wurde."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.1","text":["„Personal und Kaufeinheiten“: Zum Ein- und Ausklappen gibt es jetzt einen sichtbaren Knopf neben jeder Überschrift.","Als Kaufeinheiten erscheinen nur noch Züge und Fachgruppen, deren Erweiterung gebaut oder im Bau ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.11.0","text":["THW-Boote: Endet der Name auf I, II oder III, trägt der Namensgenerator die passende Arbeitszeit ein. Auf der Wache gibt es dafür den Knopf „Bootsschichten setzen“, beim Fahrzeug passiert es mit „Namen generieren“.","Vorgabe wie in deiner Tabelle: I 02–10 Uhr, II 10–18 Uhr, III 18–02 Uhr. Änderbar unter Einstellungen → Schichten der THW-Boote."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.0","text":["„Personal und Kaufeinheiten“ lässt sich ein- und ausklappen, als Ganzes und getrennt nach „Ausbildungen“ und „Kaufeinheiten“. Ein Klick auf die Überschrift genügt, der Zustand bleibt gemerkt.","Eingeklappt steht eine Kurzinfo daneben, z. B. „12 von 14 Kaufeinheiten voll besetzt kaufbar“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.9.0","text":["Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.","Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.11.0","text":["„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.","Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.1","text":["Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
+  const NEWS = [{"datum":"2026-12-29","modul":"sprechwunsch-assistent","version":"0.4.0","text":["Gefangene: Bei einem Sprechwunsch mit Gefangenen markiert der Assistent jetzt die passende Zelle. Erst zählt die Abgabe, dann die Entfernung: Die nächste freie Zelle wird genommen; hat sie Abgabe, wird eine günstigere bis 5 km weiter gewählt.","Anfahren wie gewohnt mit Enter, n wechselt zum nächsten Vorschlag. Die Regeln für Gefangene lassen sich in den Einstellungen getrennt einstellen."]},{"datum":"2026-12-29","modul":"skriptzentrale","version":"1.2.0","text":["Die Skriptzentrale lässt sich in einem eigenen Browser-Tab öffnen: oben auf „In neuem Tab öffnen ↗“. Das Spiel bleibt dabei im alten Tab offen. „Einstellungen“ eines Moduls öffnet sich dann im Tab mit dem Spiel.","Übersichtlicher: Suche nach Modulen, Filter „An“/„Aus“, Gruppen „Übersichten“ und „Helfer im Spiel“, ein Schnellstart für die Übersichten und kürzere Beschreibungen mit „mehr lesen“.","Die Skriptzentrale merkt sich den zuletzt benutzten Reiter. Am Reiter „Neuigkeiten“ steht, wie viele ungelesen sind."]},{"datum":"2026-12-28","modul":"ausbildungs-filter","version":"0.4.1","text":["Behoben: Bei Lehrgängen mit Klammer im Namen, z. B. „Hundeführer (Schutzhund)“, „Hundertschaftsführer (FüKw)“ oder „Zugführer (leBefKw)“, wurde der Lehrgang nicht erkannt. Der Filter wollte dann an fast jeder Wache das ganze Personal ausbilden. Jetzt gilt auch dort der Bedarf aus der Personal-Übersicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.2","text":["Sollwerte: Die Liste zeigt jetzt alle Ausbildungen, die zum Wachentyp passen, auch wenn sie an deinen Wachen noch niemand hat, z. B. „Hundertschaftsführer (FüKw)“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.12.1","text":["Verständlichere Anzeige: statt „schnellstes statt LF“ steht jetzt „5× LF oder gleichwertig ← gemerkt, schnellstes aus 27 Typen“, bei Regeln z. B. „RW/HLF 20/HLF 10/GKW (schnellste)“."]},{"datum":"2026-12-28","modul":"statistik","version":"0.8.0","text":["Neuer Reiter „Bestenliste“: zeigt für Patienten, Einsätze, Credits und Alarmierungen, auf welchem Platz der heutige Tag liegt, wie viel bis zum nächsten Platz fehlt und welche 10 Tage die besten waren. Der Zeitraum ist wählbar, voreingestellt sind 3 Monate."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.12.0","text":["Die Liste „Ersatzfahrzeuge“ wirkt jetzt auch bei Vorschlägen aus den Anforderungen: Statt z. B. den Knopf „DLK“ zu klicken, nimmt der Assistent das schnellste Fahrzeug aus der Liste, also auch den TM 50, wenn er näher ist.","Neu unter ⚙ → Ersatzfahrzeuge: das Feld „Nicht als Ersatz verwenden“. Bisher war diese Liste fest eingebaut und nicht zu sehen. TM 50 steht nicht mehr darin. Deine eigene Ersatzliste bleibt unverändert."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.1","text":["Varianten: Ist nur eine andere Variante der Einsatzart gemerkt (z. B. 689+ac statt 689+acd), ergänzt der Assistent, was genau diese Variante zusätzlich braucht (z. B. das LauKw). Was sie weniger braucht, steht als Hinweis im Feld.","Behoben: Fahrzeuge auf Anfahrt wurden beim Nachalarmieren nicht abgezogen, wenn es für sie keine Ersatzregel gab (z. B. LauKw). Dann kam ein zweites. Außerdem hat die Tabelle „Noch benötigt“ jetzt Vorrang vor der Meldung des Spiels.","Die Reihenfolge der Zusatz-Buchstaben spielt beim Merken keine Rolle mehr („+cad“ = „+acd“)."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.0","text":["Neu: „AAO durch schnellere AAO ersetzen“ (⚙ → Einstellungen). Mit „RTH: RTHI“ nimmt der Assistent statt „RTH“ den Knopf „RTHI“, wenn dessen Hubschrauber schneller da ist. Das gilt nur in diese Richtung und auch für gemerkte Einsatzarten.","Hubschrauber (RTH, RTH Winde, ITH) dürfen jetzt trotz „Rettungsdienst nie vorwählen“ vorgewählt werden. RTW, NEF usw. bleiben ausgenommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.1","text":["Behoben: Fehlten z. B. 1 DGL und 2 FuStW, wurde die DGL doppelt angerechnet und der zweite FuStW nicht vorgewählt. Jetzt kommen 1 DGL und 1 FuStW.","Auch bei gemerkten Einsatzarten werden nur so viele DGL vorgewählt, wie der Einsatz verlangt. Bringt ein gemerkter Knopf (z. B. „3xFuStW+DGL“) eine DGL zu viel mit, wird sie abgewählt und durch den schnellsten freien FuStW ersetzt."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.0","text":["Neue Fahrzeugtypen des Spiels werden jetzt automatisch erkannt. Der Assistent liest ihre Namen aus dem AAO-Formular des Spiels, also ohne Update des Scripts.","Behoben: Bei gemerkten Einsatzarten fehlte nach „Fahrzeuge nachladen“ manchmal ein Fahrzeug, das erst durch das Nachladen frei wurde."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.1","text":["„Personal und Kaufeinheiten“: Zum Ein- und Ausklappen gibt es jetzt einen sichtbaren Knopf neben jeder Überschrift.","Als Kaufeinheiten erscheinen nur noch Züge und Fachgruppen, deren Erweiterung gebaut oder im Bau ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.11.0","text":["THW-Boote: Endet der Name auf I, II oder III, trägt der Namensgenerator die passende Arbeitszeit ein. Auf der Wache gibt es dafür den Knopf „Bootsschichten setzen“, beim Fahrzeug passiert es mit „Namen generieren“.","Vorgabe wie in deiner Tabelle: I 02–10 Uhr, II 10–18 Uhr, III 18–02 Uhr. Änderbar unter Einstellungen → Schichten der THW-Boote."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.0","text":["„Personal und Kaufeinheiten“ lässt sich ein- und ausklappen, als Ganzes und getrennt nach „Ausbildungen“ und „Kaufeinheiten“. Ein Klick auf die Überschrift genügt, der Zustand bleibt gemerkt.","Eingeklappt steht eine Kurzinfo daneben, z. B. „12 von 14 Kaufeinheiten voll besetzt kaufbar“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.9.0","text":["Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.","Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.11.0","text":["„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.","Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.1","text":["Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
 
   /* ---------- Automatische Sicherung ----------
    * Das Zusatzskript „LSS Sicherung“ (sicherung/) bewahrt eine Kopie im Speicher von Tampermonkey auf,
@@ -13179,8 +13179,12 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 
   window.__lssSkriptzentrale = { version: VERSION, modules: MODULES.map((m) => ({ id: m.id, name: m.name, version: m.version })), status: STATUS, backup: SAFE };
 
-  // Ab hier nur noch die Oberfläche: nur auf der Hauptseite, nicht in Einsatz-/Fahrzeugfenstern
-  if (window.top !== window || !(location.pathname === '/' || location.pathname === '')) return;
+  // Ab hier nur noch die Oberfläche: auf der Hauptseite und im eigenen Tab, nicht in Einsatz-/Fahrzeugfenstern.
+  // Eigener Tab: eine leichte Spielseite (statt der ganzen Karte), über die sich die Skriptzentrale legt.
+  // Hinter dem # darf der Reiter stehen, z. B. #lss-skriptzentrale/backup.
+  const TAB_PATH = '/credits/daily', TAB_HASH = '#lss-skriptzentrale';
+  const TAB = window.top === window && location.pathname === TAB_PATH && /^#lss-skriptzentrale(\/|$)/.test(location.hash);
+  if (window.top !== window || !(TAB || location.pathname === '/' || location.pathname === '')) return;
 
   /* ---------- kleine Helfer ---------- */
   function h(tag, attrs, ...kids) {
@@ -13261,6 +13265,31 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   #lsz-box code{background:var(--bg3);padding:0 3px;border-radius:3px;color:var(--fg)}
   #lsz-box .ok{color:var(--ok) !important}
   #lsz-box .err{color:var(--err) !important}
+  #lsz-box a.lsz-btn{text-decoration:none;display:inline-block}
+  #lsz-box header .lsz-sum{font-size:12px;font-weight:normal}
+  #lsz-tabs .lsz-count{display:inline-block;min-width:16px;margin-left:5px;padding:0 5px;border-radius:8px;background:var(--accent);color:#fff;font-size:11px;font-weight:600;line-height:16px;text-align:center}
+  #lsz-overlay.page{background:var(--bg0,#15171a);align-items:stretch;justify-content:stretch}
+  #lsz-overlay.page.light{--bg0:#e9ebee}
+  #lsz-overlay.page #lsz-box{width:min(1100px,100%);max-height:none;height:100%;margin:0 auto;border-radius:0;box-shadow:none}
+  .lsz-sticky{position:sticky;top:-12px;z-index:2;background:var(--bg);padding-top:2px}
+  .lsz-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  #lsz-box .lsz-tools input[type=search]{flex:1;min-width:180px;border:1px solid var(--in-line);border-radius:4px;padding:5px 8px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
+  .lsz-seg{display:inline-flex;border:1px solid var(--in-line);border-radius:4px;overflow:hidden}
+  .lsz-seg button{border:0;background:var(--btn);color:var(--fg2);padding:4px 10px;cursor:pointer;font:inherit}
+  .lsz-seg button+button{border-left:1px solid var(--in-line)}
+  .lsz-seg button.on{background:var(--accent);color:#fff}
+  .lsz-quick{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg2)}
+  .lsz-quick .lsz-pair{display:inline-flex}
+  .lsz-quick .lsz-pair .lsz-btn:first-child{border-radius:4px 0 0 4px}
+  .lsz-quick .lsz-pair .lsz-btn+.lsz-btn{border-radius:0 4px 4px 0;border-left:0;padding:4px 7px}
+  #lsz-box h5.lsz-group{margin:14px 0 8px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--fg2)}
+  .lsz-card p.lsz-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .lsz-card p.lsz-desc.open{display:block}
+  .lsz-more{border:0;background:none;padding:0;color:var(--fg2);text-decoration:underline;cursor:pointer;font:inherit;font-size:12px;margin:-4px 0 6px}
+  .lsz-link{border:0;background:none;padding:2px 4px;color:var(--fg2);cursor:pointer;font:inherit;font-size:12px;text-decoration:underline}
+  .lsz-link.armed{color:var(--err) !important}
+  .lsz-empty{padding:16px;text-align:center}
+  mark.lsz-hit{background:var(--warn);color:#000;border-radius:2px;padding:0 1px}
   `;
   // Die Menüeinträge der Module werden ausgeblendet: geöffnet wird über die Skriptzentrale
   const launchIds = MODULES.filter((m) => STATUS[m.id].state === 'running' && !m.menuVisible).flatMap((m) => m.launchIds);
@@ -13278,49 +13307,111 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     }
     return null;
   }
+  /* Verbindung zwischen Spiel-Tab und eigenem Tab der Skriptzentrale */
+  const CHAN = typeof BroadcastChannel === 'function' ? new BroadcastChannel('lssSkriptzentrale') : null;
+  const OPEN_HASH = '#lsz-oeffnen=';
+  if (CHAN && !TAB) {
+    CHAN.addEventListener('message', (e) => {
+      const d = e.data || {};
+      if (d.op === 'ping') CHAN.postMessage({ op: 'pong', ask: d.ask });
+      else if (d.op === 'open') { const m = MODULES.find((x) => x.id === d.id); if (m) { openModule(m, null); flashTitle(); } }
+      else if (d.op === 'reload') location.reload();
+    });
+  }
+  // Gibt es einen Spiel-Tab? Antwortet keiner in 400 ms, dann nicht.
+  function gameTab() {
+    if (!CHAN) return Promise.resolve(false);
+    const ask = Math.random().toString(36).slice(2);
+    return new Promise((ok) => {
+      const on = (e) => { if (e.data && e.data.op === 'pong' && e.data.ask === ask) done(true); };
+      const done = (v) => { CHAN.removeEventListener('message', on); clearTimeout(t); ok(v); };
+      const t = setTimeout(() => done(false), 400);
+      CHAN.addEventListener('message', on);
+      CHAN.postMessage({ op: 'ping', ask });
+    });
+  }
+  // Im Spiel-Tab kurz im Tab-Titel zeigen, dass dort etwas geöffnet wurde
+  function flashTitle() {
+    if (!document.hidden) return;
+    const old = document.title;
+    document.title = '▶ Skriptzentrale: geöffnet';
+    const back = () => { if (!document.hidden) { document.title = old; document.removeEventListener('visibilitychange', back); } };
+    document.addEventListener('visibilitychange', back);
+  }
+  // Im eigenen Tab gibt es die Menüeinträge der Module nicht: im Spiel-Tab öffnen (oder in einem neuen)
+  function openInGame(m, btn) {
+    if (btn) btn.disabled = true;
+    gameTab().then((alive) => {
+      if (btn) btn.disabled = false;
+      if (alive) {
+        CHAN.postMessage({ op: 'open', id: m.id });
+        setFoot(h('span', { class: 'ok' }, m.name + ' ist im Tab mit dem Spiel geöffnet. Wechsle dorthin.'));
+      } else {
+        window.open('/' + OPEN_HASH + encodeURIComponent(m.id), '_blank');
+        setFoot(h('span', { class: 'muted' }, 'Kein Tab mit dem Spiel gefunden: Das Spiel öffnet sich in einem neuen Tab mit ' + m.name + '.'));
+      }
+    });
+  }
   function openModule(m, btn) {
+    if (TAB) { openInGame(m, btn); return; }
     const a = findLauncher(m);
     if (a) { closeUI(); a.click(); return; }
     // Module warten bis zu 10 s auf das Profil-Menü, bevor sie ihren Eintrag anlegen
-    btn.disabled = true;
-    const old = btn.textContent;
-    btn.textContent = 'lädt …';
+    const old = btn && btn.textContent;
+    if (btn) { btn.disabled = true; btn.textContent = 'lädt …'; }
     let n = 0;
     const iv = setInterval(() => {
       const a2 = findLauncher(m);
-      if (a2 || ++n > 30) {
+      if (a2 || ++n > 35) {
         clearInterval(iv);
-        btn.disabled = false; btn.textContent = old;
+        if (btn) { btn.disabled = false; btn.textContent = old; }
         if (a2) { closeUI(); a2.click(); } else setFoot(h('span', { class: 'err' }, m.name + ': Einstellungen nicht gefunden. Seite neu laden und nochmal versuchen.'));
       }
     }, 400);
   }
 
   /* ---------- Fenster ---------- */
-  const TABS = [['modules', 'Module'], ['setup', 'Einrichtung'], ['news', 'Neuigkeiten'], ['data', 'Daten'], ['backup', 'Sicherung'], ['look', 'Darstellung']];
-  let tab = 'modules';
+  const TABS = [['modules', 'Module'], ['news', 'Neuigkeiten'], ['backup', 'Sicherung'], ['setup', 'Einrichtung'], ['data', 'Daten'], ['look', 'Darstellung']];
+  const tabOk = (k) => TABS.some((t) => t[0] === k);
+  // zuletzt benutzter Reiter (die Einrichtung nicht: die öffnet man gezielt)
+  let tab = tabOk(CFG.tab) ? CFG.tab : 'modules';
+  const TAB_URL = TAB_PATH + TAB_HASH;
+  const tabUrl = (k) => TAB_URL + (k && k !== 'modules' ? '/' + k : '');
+  function setTab(k) {
+    tab = k;
+    if (k !== 'setup' && CFG.tab !== k) { CFG = loadCfg(); CFG.tab = k; saveCfg(); }
+    if (TAB) history.replaceState(null, '', tabUrl(k));
+    render();
+  }
   function closeUI() {
+    if (TAB) return;   // im eigenen Tab bleibt sie offen
     const ov = document.getElementById('lsz-overlay');
     if (ov) ov.remove();
     document.removeEventListener('keydown', onEsc, true);
   }
-  function onEsc(e) { if (e.key === 'Escape') { e.stopPropagation(); closeUI(); } }
+  function onEsc(e) {
+    if (e.key !== 'Escape' || TAB) return;
+    // Esc in der Suche leert erst die Suche
+    if (e.target && e.target.id === 'lsz-q' && e.target.value) { e.stopPropagation(); e.target.value = ''; e.target.dispatchEvent(new Event('input')); return; }
+    e.stopPropagation(); closeUI();
+  }
+  const runningCount = () => MODULES.filter((m) => STATUS[m.id].state === 'running').length;
   function setFoot(...kids) { const f = document.getElementById('lsz-foot'); if (f) { f.innerHTML = ''; f.append(...kids); } }
 
   function openUI(which) {
     closeUI();
-    if (which) tab = which;
-    const ov = h('div', { id: 'lsz-overlay', onmousedown: (e) => { if (e.target === ov) closeUI(); } },
+    if (which && tabOk(which)) tab = which;
+    if (TAB) history.replaceState(null, '', tabUrl(tab));
+    const ov = h('div', { id: 'lsz-overlay', class: (TAB ? 'page' : '') + (CFG.theme === 'light' ? ' light' : ''), onmousedown: (e) => { if (e.target === ov) closeUI(); } },
       h('div', { id: 'lsz-box', class: CFG.theme === 'light' ? 'light' : '', role: 'dialog', 'aria-label': 'Skriptzentrale' },
         h('header', null,
-          h('h3', null, 'Skriptzentrale ', h('span', { class: 'muted', style: { fontSize: '12px', fontWeight: 'normal' } }, 'v' + VERSION)),
-          // Übersichten (z. B. Personal-Übersicht) direkt aus der Skriptzentrale öffnen
-          MODULES.filter((m) => m.menuVisible && STATUS[m.id].state === 'running' && m.launchIds.length).map((m) =>
-            h('button', { class: 'lsz-btn', title: m.description, onclick: (e) => openModule(m, e.currentTarget) }, m.name)),
-          h('button', { class: 'lsz-x', title: 'Schließen', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
-        h('div', { id: 'lsz-tabs' },
+          h('h3', null, 'Skriptzentrale ', h('span', { class: 'muted lsz-sum', id: 'lsz-sum' })),
+          !TAB && h('a', { class: 'lsz-btn', href: tabUrl(tab), target: 'lssSkriptzentrale', title: 'Die Skriptzentrale in einem eigenen Browser-Tab öffnen. Das Spiel bleibt hier offen.',
+            onclick: (e) => { e.currentTarget.href = tabUrl(tab); setTimeout(closeUI, 0); } }, 'In neuem Tab öffnen ↗'),
+          !TAB && h('button', { class: 'lsz-x', title: 'Schließen (Esc)', 'aria-label': 'Schließen', onclick: closeUI }, '×')),
+        h('div', { id: 'lsz-tabs', role: 'tablist' },
           TABS.map(([k, l]) =>
-            h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; render(); } }, l))),
+            h('button', { role: 'tab', 'data-k': k, class: tab === k ? 'on' : '', onclick: () => setTab(k) }, l))),
         h('div', { id: 'lsz-body' }),
         h('div', { id: 'lsz-foot' })));
     document.body.append(ov);
@@ -13332,7 +13423,20 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     const box = document.getElementById('lsz-box');
     if (!box) return;
     box.className = CFG.theme === 'light' ? 'light' : '';
-    box.querySelectorAll('#lsz-tabs button').forEach((b, i) => b.classList.toggle('on', TABS[i][0] === tab));
+    const ov = document.getElementById('lsz-overlay');
+    if (ov) ov.classList.toggle('light', CFG.theme === 'light');
+    box.querySelectorAll('#lsz-tabs button').forEach((b) => {
+      const k = b.dataset.k, on = k === tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      // Zahl der ungelesenen Neuigkeiten am Reiter
+      const old = b.querySelector('.lsz-count');
+      if (old) old.remove();
+      const n = k === 'news' && !on ? unseenNews().length : 0;
+      if (n) b.append(h('span', { class: 'lsz-count', title: n + ' ungelesen' }, String(n)));
+    });
+    const sum = document.getElementById('lsz-sum');
+    if (sum) sum.textContent = 'v' + VERSION + ' · ' + runningCount() + ' von ' + MODULES.length + ' Modulen laufen';
     const body = document.getElementById('lsz-body');
     body.innerHTML = '';
     setFoot();
@@ -13346,9 +13450,11 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 
   function pendingReload() { return MODULES.some((m) => isOn(m) !== startedWith[m.id]); }
   function reloadBanner(text) {
+    // Im eigenen Tab laufen die Module im Spiel-Tab: den mit neu laden
+    const reload = () => { if (TAB && CHAN) CHAN.postMessage({ op: 'reload' }); location.reload(); };
     return h('div', { class: 'lsz-banner' },
-      h('span', null, text || 'Änderungen wirken erst nach dem Neuladen der Seite.'),
-      h('button', { class: 'lsz-btn primary', onclick: () => location.reload() }, 'Jetzt neu laden'));
+      h('span', null, (text || 'Änderungen wirken erst nach dem Neuladen der Seite.') + (TAB ? ' Gilt auch für den Tab mit dem Spiel.' : '')),
+      h('button', { class: 'lsz-btn primary', onclick: reload }, TAB ? 'Spiel und Tab neu laden' : 'Jetzt neu laden'));
   }
 
   function statusChip(m) {
@@ -13360,43 +13466,124 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     return h('span', { class: 'lsz-chip' }, 'aus');
   }
 
+  // Suche und Filter im Reiter „Module“ (bleiben beim Umschalten der Reiter erhalten)
+  let modQ = '', modShow = 'all';
+  const norm = (t) => String(t || '').toLowerCase();
+  function hl(text) {
+    const q = modQ.trim();
+    if (!q) return text;
+    const i = norm(text).indexOf(norm(q));
+    if (i < 0) return text;
+    return [text.slice(0, i), h('mark', { class: 'lsz-hit' }, text.slice(i, i + q.length)), text.slice(i + q.length)];
+  }
+  const isRunningNow = (m) => STATUS[m.id].state === 'running' && isOn(m) === startedWith[m.id];
+
+  // Knopf, der ein Modul öffnet. Im eigenen Tab öffnet er es im Tab mit dem Spiel.
+  function openBtn(m, label, primary) {
+    const run = isRunningNow(m);
+    return h('button', { class: 'lsz-btn' + (primary ? ' primary' : ''), disabled: !run,
+      title: !run ? 'Nur verfügbar, wenn das Modul läuft' : TAB ? 'Öffnet im Tab mit dem Spiel' : m.description,
+      onclick: (e) => openModule(m, e.currentTarget) }, label);
+  }
+  // Module mit eigenem Tab (z. B. Statistik) direkt dort öffnen
+  const tabLink = (m, label) => m.tabUrl && isRunningNow(m)
+    ? h('a', { class: 'lsz-btn', href: m.tabUrl, target: 'lss-' + m.id, title: m.name + ' in einem eigenen Tab öffnen' }, label || '↗')
+    : null;
+
+  function moduleCard(m) {
+    const on = isOn(m);
+    const cb = h('input', { type: 'checkbox', checked: on, 'aria-label': m.name + ' einschalten', onchange: () => {
+      CFG = loadCfg(); CFG.enabled[m.id] = cb.checked; saveCfg(); render();
+    } });
+    const hasData = m.storeKeys.some((k) => readRaw(k) != null);
+    let armed = null;
+    const reset = hasData && h('button', { class: 'lsz-link', title: 'Alle Einstellungen dieses Moduls löschen', onclick: () => {
+      if (!armed) {
+        reset.textContent = 'Wirklich alles löschen? Nochmal klicken';
+        reset.classList.add('armed');
+        armed = setTimeout(() => { armed = null; reset.textContent = 'Zurücksetzen'; reset.classList.remove('armed'); }, 4000);
+        return;
+      }
+      clearTimeout(armed);
+      m.storeKeys.forEach((k) => localStorage.removeItem(k));
+      render();
+      const b = document.getElementById('lsz-body');
+      if (b) b.prepend(reloadBanner(m.name + ' ist zurückgesetzt. Seite neu laden, damit das Modul die Grundeinstellungen nutzt.'));
+    } }, 'Zurücksetzen');
+    // Im eigenen Tab öffnet ein Modul mit eigenem Tab (z. B. Statistik) direkt dort, nicht im Spiel-Tab
+    const ownTab = TAB && m.tabUrl && isRunningNow(m);
+    const action = ownTab ? tabLink(m, 'Öffnen ↗')
+      : m.launchIds.length ? openBtn(m, (m.menuVisible ? 'Öffnen' : 'Einstellungen') + (TAB ? ' ↗' : ''))
+        : h('span', { class: 'muted', style: { fontSize: '12px' } }, 'Einstellungen direkt auf der Seite, auf der das Modul arbeitet.');
+    const desc = h('p', { class: 'muted lsz-desc' }, hl(m.description));
+    const more = h('button', { class: 'lsz-more', style: { display: 'none' }, onclick: () => {
+      const open = desc.classList.toggle('open');
+      more.textContent = open ? 'weniger' : 'mehr lesen';
+    } }, 'mehr lesen');
+    // „mehr lesen“ nur, wenn die Beschreibung wirklich abgeschnitten ist
+    requestAnimationFrame(() => { if (desc.scrollHeight > desc.clientHeight + 2) more.style.display = ''; });
+    if (modQ.trim() && norm(m.description).includes(norm(modQ.trim()))) desc.classList.add('open');
+    const size = sizeOf(m);
+    return h('div', { class: 'lsz-card' + (on ? '' : ' off'), 'data-id': m.id },
+      h('label', { class: 'lsz-sw', title: on ? 'Ausschalten' : 'Einschalten' }, cb, h('span')),
+      h('div', { class: 'lsz-main' },
+        h('h4', null, hl(m.name), h('span', { class: 'muted', style: { fontWeight: 'normal', fontSize: '12px' } }, 'v' + m.version), statusChip(m)),
+        desc, more,
+        h('div', { class: 'lsz-actions' }, action, !ownTab && tabLink(m, 'Eigener Tab ↗'),
+          h('span', { style: { marginLeft: 'auto' } }),
+          size ? h('span', { class: 'muted', style: { fontSize: '11px' } }, fmtBytes(size) + ' gespeichert') : null,
+          reset)));
+  }
+
   function renderModules(body) {
-    if (pendingReload()) body.append(reloadBanner());
+    const top = h('div', { class: 'lsz-sticky' });
+    if (pendingReload()) top.append(reloadBanner());
     if (MODULES.some((m) => STATUS[m.id].state === 'double')) {
-      body.append(h('div', { class: 'lsz-banner' }, h('span', null,
+      top.append(h('div', { class: 'lsz-banner' }, h('span', null,
         'Mindestens ein Modul ist zusätzlich als Einzelskript in Tampermonkey aktiv. Schalte die Einzelskripte dort aus, sonst laufen sie doppelt bzw. die Skriptzentrale überspringt sie.')));
     }
-    for (const m of MODULES) {
-      const on = isOn(m);
-      const running = STATUS[m.id].state === 'running' && on === startedWith[m.id];
-      const cb = h('input', { type: 'checkbox', checked: on, 'aria-label': m.name + ' einschalten', onchange: () => {
-        CFG.enabled[m.id] = cb.checked; saveCfg(); render();
-      } });
-      let resetArmed = null;
-      const resetBtn = h('button', { class: 'lsz-btn danger', disabled: !m.storeKeys.some((k) => readRaw(k) != null), onclick: () => {
-        if (!resetArmed) {
-          resetBtn.textContent = 'Wirklich zurücksetzen?';
-          resetArmed = setTimeout(() => { resetArmed = null; resetBtn.textContent = 'Zurücksetzen'; }, 4000);
-          return;
-        }
-        clearTimeout(resetArmed);
-        m.storeKeys.forEach((k) => localStorage.removeItem(k));
-        render();
-        const b = document.getElementById('lsz-body');
-        if (b) b.prepend(reloadBanner(m.name + ' ist zurückgesetzt. Seite neu laden, damit das Modul die Grundeinstellungen nutzt.'));
-      } }, 'Zurücksetzen');
-      const setBtn = m.launchIds.length
-        ? h('button', { class: 'lsz-btn', disabled: !running, title: running ? '' : 'Nur verfügbar, wenn das Modul läuft', onclick: (e) => openModule(m, e.currentTarget) }, m.menuVisible ? 'Öffnen' : 'Einstellungen')
-        : h('span', { class: 'muted' }, 'Einstellungen direkt auf der Seite, auf der das Modul arbeitet.');
-      body.append(h('div', { class: 'lsz-card' + (on ? '' : ' off') },
-        h('label', { class: 'lsz-sw', title: on ? 'Ausschalten' : 'Einschalten' }, cb, h('span')),
-        h('div', { class: 'lsz-main' },
-          h('h4', null, m.name, h('span', { class: 'muted', style: { fontWeight: 'normal', fontSize: '12px' } }, 'v' + m.version), statusChip(m)),
-          h('p', { class: 'muted' }, m.description),
-          h('div', { class: 'lsz-actions' }, setBtn, resetBtn,
-            h('span', { class: 'muted', style: { fontSize: '11px', marginLeft: 'auto' } }, 'Gespeichert: ' + fmtBytes(sizeOf(m)))))));
+    // Schnellstart: die Übersichten mit einem Klick
+    const quick = MODULES.filter((m) => m.menuVisible && m.launchIds.length && isRunningNow(m));
+    if (quick.length) {
+      body.append(h('div', { class: 'lsz-quick' }, h('span', { class: 'muted' }, 'Schnellstart:'),
+        quick.map((m) => {
+          if (TAB && m.tabUrl) return tabLink(m, m.name + ' ↗');
+          const b = openBtn(m, m.name + (TAB ? ' ↗' : ''));
+          const t = tabLink(m);
+          return t ? h('span', { class: 'lsz-pair' }, b, t) : b;
+        })));
     }
-    body.append(h('p', { class: 'muted', style: { fontSize: '12px' } },
+    const count = (f) => MODULES.filter(f).length;
+    const seg = h('div', { class: 'lsz-seg', role: 'group', 'aria-label': 'Anzeigen' },
+      [['all', 'Alle', count(() => true)], ['on', 'An', count(isOn)], ['off', 'Aus', count((m) => !isOn(m))]].map(([k, l, n]) =>
+        h('button', { class: modShow === k ? 'on' : '', 'aria-pressed': modShow === k ? 'true' : 'false', onclick: () => {
+          modShow = k;
+          seg.querySelectorAll('button').forEach((x, i) => { const on = ['all', 'on', 'off'][i] === k; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+          fill();
+        } }, l + ' (' + n + ')')));
+    const q = h('input', { type: 'search', id: 'lsz-q', value: modQ, placeholder: 'Modul suchen, z. B. „Namen“ oder „Krankenhaus“ …', 'aria-label': 'Modul suchen',
+      oninput: () => { modQ = q.value; fill(); } });
+    top.append(h('div', { class: 'lsz-tools' }, q, seg));
+    const list = h('div');
+    function fill() {
+      const t = norm(modQ.trim());
+      const pick = MODULES.filter((m) => (modShow === 'all' || (modShow === 'on') === isOn(m)) &&
+        (!t || norm(m.name).includes(t) || norm(m.description).includes(t)));
+      list.replaceChildren();
+      if (!pick.length) {
+        list.append(h('p', { class: 'muted lsz-empty' }, 'Kein Modul passt' + (t ? ' zu „' + modQ.trim() + '“' : '') + '. ',
+          h('button', { class: 'lsz-link', onclick: () => { modQ = ''; modShow = 'all'; render(); } }, 'Alle zeigen')));
+        return;
+      }
+      for (const [title, f] of [['Übersichten', (m) => m.menuVisible], ['Helfer im Spiel', (m) => !m.menuVisible]]) {
+        const g = pick.filter(f);
+        if (!g.length) continue;
+        list.append(h('h5', { class: 'lsz-group' }, title + ' (' + g.length + ')'), ...g.map(moduleCard));
+      }
+    }
+    fill();
+    body.prepend(top);
+    body.append(list, h('p', { class: 'muted', style: { fontSize: '12px' } },
       'Ausgeschaltete Module werden beim nächsten Laden gar nicht gestartet. Ihre Einstellungen bleiben erhalten.'));
   }
 
@@ -13619,6 +13806,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     return { name, stat: x.stat };
   }
   function checkRemind() {
+    if (TAB) return;
     const r = remind(), now = Date.now(), old = document.getElementById('lsz-ask');
     const due = r.days > 0 && now >= r.at + r.days * DAY && now >= r.later;
     if (document.getElementById('lsz-hello') || document.getElementById('lsz-news')) return;   // erst Einrichtung und Neuigkeiten
@@ -13641,8 +13829,10 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
         h('button', { class: 'lsz-btn', onclick: () => { box.remove(); setRemind({ later: Date.now() + DAY }); openUI('backup'); } }, 'Einstellen')));
     document.body.append(box);
   }
-  setTimeout(checkRemind, 5000);
-  setInterval(checkRemind, 10 * 60 * 1000);
+  if (!TAB) {
+    setTimeout(checkRemind, 5000);
+    setInterval(checkRemind, 10 * 60 * 1000);
+  }
   window.addEventListener('storage', (e) => { if (e.key === REMIND_KEY) checkRemind(); });   // in einem anderen Tab beantwortet
 
   function renderBackup(body) {
@@ -13928,6 +14118,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     }
     saveNewsSeen(NEWS);
     closeNews();
+    const nb = document.querySelector('#lsz-tabs button[data-k="news"] .lsz-count');
+    if (nb) nb.remove();
   }
 
   /* ---------- Darstellung ---------- */
@@ -13975,8 +14167,30 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       document.body.append(h('button', { id: 'lsz-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '8px', zIndex: 9999 }, onclick: () => openUI() }, 'Skriptzentrale'));
     }
   }
-  addProfileEntry();
-  setTimeout(() => checkSetup().then(checkNews), 2500);
+  // Einstellungen in einem anderen Tab geändert (z. B. Modul ein-/ausgeschaltet): Anzeige nachziehen
+  window.addEventListener('storage', (e) => {
+    if (e.key !== CFG_KEY) return;
+    CFG = loadCfg();
+    const q = document.activeElement;
+    if (document.getElementById('lsz-overlay') && !(q && q.id === 'lsz-q')) render();
+  });
+  if (TAB) {
+    document.title = 'Skriptzentrale – Leitstellenspiel';
+    document.documentElement.style.overflow = 'hidden';   // nur die Skriptzentrale scrollt, nicht die Seite darunter
+    const want = location.hash.split('/')[1];
+    openUI(tabOk(want) ? want : null);
+  } else {
+    addProfileEntry();
+    // Aus dem eigenen Tab angefordert, als kein Spiel-Tab offen war: /#lsz-oeffnen=<modul>
+    if (location.hash.startsWith(OPEN_HASH)) {
+      const m = MODULES.find((x) => x.id === decodeURIComponent(location.hash.slice(OPEN_HASH.length)));
+      history.replaceState(null, '', location.pathname + location.search);
+      if (m && STATUS[m.id].state === 'running') setTimeout(() => openModule(m, null), 300);
+    }
+    // Einrichtung, Neuigkeiten und Erinnerung nur im Spiel-Tab, nicht doppelt im eigenen Tab
+    setTimeout(() => checkSetup().then(checkNews), 2500);
+  }
   window.__lssSkriptzentrale.open = openUI;
+  window.__lssSkriptzentrale.tabUrl = TAB_URL;
   console.log('[Skriptzentrale] v' + VERSION + ': ' + MODULES.map((m) => m.name + ' ' + STATUS[m.id].state).join(', '));
 })();

@@ -2,6 +2,10 @@
   { "datum": "2026-12-29", "modul": "sprechwunsch-assistent", "version": "0.4.0", "text": [
     "Gefangene: Bei einem Sprechwunsch mit Gefangenen markiert der Assistent jetzt die passende Zelle. Erst zählt die Abgabe, dann die Entfernung: Die nächste freie Zelle wird genommen; hat sie Abgabe, wird eine günstigere bis 5 km weiter gewählt.",
     "Anfahren wie gewohnt mit Enter, n wechselt zum nächsten Vorschlag. Die Regeln für Gefangene lassen sich in den Einstellungen getrennt einstellen."] },
+  { "datum": "2026-12-29", "modul": "skriptzentrale", "version": "1.2.0", "text": [
+    "Die Skriptzentrale lässt sich in einem eigenen Browser-Tab öffnen: oben auf „In neuem Tab öffnen ↗“. Das Spiel bleibt dabei im alten Tab offen. „Einstellungen“ eines Moduls öffnet sich dann im Tab mit dem Spiel.",
+    "Übersichtlicher: Suche nach Modulen, Filter „An“/„Aus“, Gruppen „Übersichten“ und „Helfer im Spiel“, ein Schnellstart für die Übersichten und kürzere Beschreibungen mit „mehr lesen“.",
+    "Die Skriptzentrale merkt sich den zuletzt benutzten Reiter. Am Reiter „Neuigkeiten“ steht, wie viele ungelesen sind."] },
   { "datum": "2026-12-28", "modul": "ausbildungs-filter", "version": "0.4.1", "text": [
     "Behoben: Bei Lehrgängen mit Klammer im Namen, z. B. „Hundeführer (Schutzhund)“, „Hundertschaftsführer (FüKw)“ oder „Zugführer (leBefKw)“, wurde der Lehrgang nicht erkannt. Der Filter wollte dann an fast jeder Wache das ganze Personal ausbilden. Jetzt gilt auch dort der Bedarf aus der Personal-Übersicht."] },
   { "datum": "2026-12-28", "modul": "personal-uebersicht", "version": "0.15.2", "text": [
