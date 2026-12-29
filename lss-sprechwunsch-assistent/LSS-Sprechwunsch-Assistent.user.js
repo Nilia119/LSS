@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         LSS Sprechwunsch-Assistent
 // @namespace    lss-sprechwunsch-assistent
-// @version      0.3.1
-// @description  Markiert im Sprechwunsch-Fenster (Patiententransport) das passende Krankenhaus nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.
+// @version      0.4.0
+// @description  Markiert im Sprechwunsch-Fenster das passende Krankenhaus bzw. bei Gefangenen die passende Zelle nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.3.1';
+  const VERSION = '0.4.0';
 
   /*
    * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
@@ -36,6 +36,7 @@
     profiles: {
       itw: { on: true, deptExtraKm: 60, deptRequired: true, taxRadiusKm: 10, taxMinPercent: 1, maxTaxPercent: 50, useAlliance: true },
       air: { on: true, deptExtraKm: 150, deptRequired: true, taxRadiusKm: 25, taxMinPercent: 1, maxTaxPercent: 50, useAlliance: true },
+      prison: { on: true, deptExtraKm: 0, deptRequired: false, taxRadiusKm: 5, taxMinPercent: 1, maxTaxPercent: 50, useAlliance: true },
     },
     hotkey: 'Enter',       // Taste: Vorschlag anfahren (leer = aus)
     hotkeyNext: 'n',       // Taste: zum nächsten Vorschlag wechseln
@@ -54,7 +55,7 @@
   const RULE_KEYS = ['deptExtraKm', 'deptRequired', 'taxRadiusKm', 'taxMinPercent', 'maxTaxPercent', 'useAlliance'];
   // Fahrzeugtypen: ITW = 97; RTH = 31, RTH Winde = 157, ITH = 193
   const PROFILE_TYPES = { itw: [97], air: [31, 157, 193] };
-  const PROFILE_NAMES = { std: 'RTW / Standard', itw: 'ITW', air: 'RTH / ITH' };
+  const PROFILE_NAMES = { std: 'RTW / Standard', itw: 'ITW', air: 'RTH / ITH', prison: 'Gefangene' };
   let S = loadSettings();
   function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
 
@@ -102,6 +103,40 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Zellen für Gefangene: Knöpfe wie
+   * „POL 0014 | Wache(Freie Zellen: 2, Entfernung: 1,2 km)“ bzw. mit „, Abgabe an Besitzer: 10%“
+   * ------------------------------------------------------------------ */
+  const CELL_TEXT = /^(.*?)\s*\(\s*Freie Zellen:\s*(\d+)\s*,\s*Entfernung:\s*([\d.,]+)\s*km(?:\s*,\s*Abgabe an Besitzer:\s*(\d+(?:[.,]\d+)?)\s*%)?\s*\)/i;
+  function isHidden(el) {
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      if (e.hidden || /\bhidden\b/.test(e.className || '') || /display\s*:\s*none/i.test(e.getAttribute('style') || '')) return true;
+    }
+    return false;
+  }
+  function cellButtons(root) {
+    return Array.from((root || document).querySelectorAll('a, button')).filter((b) => !b.closest('#lsa-panel') && CELL_TEXT.test(b.textContent.replace(/\s+/g, ' ').trim()));
+  }
+  function readCells(root) {
+    const list = [];
+    cellButtons(root).forEach((b) => {
+      const m = b.textContent.replace(/\s+/g, ' ').trim().match(CELL_TEXT);
+      if (b.classList.contains('disabled') || b.hasAttribute('disabled') || b.classList.contains('btn-danger') || isHidden(b)) return;
+      const free = Number(m[2]);
+      if (!(free > 0)) return;
+      // Verband: Abgabe angegeben oder unter einer Überschrift „Verband…“
+      let alliance = m[4] != null;
+      if (!alliance) {
+        for (let e = b.previousElementSibling || b.parentElement; e && !alliance; e = e.previousElementSibling || null) {
+          if (/^H[1-6]$/.test(e.tagName) && /verband/i.test(e.textContent)) alliance = true;
+          if (/^H[1-6]$/.test(e.tagName)) break;
+        }
+      }
+      list.push({ row: b, link: b, alliance, dept: null, name: m[1].trim(), dist: num(m[3]), free, tax: alliance && m[4] != null ? num(m[4]) : 0, cell: true });
+    });
+    return list;
+  }
+
+  /* ------------------------------------------------------------------ *
    * Regeln: Fachabteilung > Abgabe (Verband) > Entfernung
    * ------------------------------------------------------------------ */
   function choose(all, s) {
@@ -110,7 +145,7 @@
     const dist = (h) => (isFinite(h.dist) ? h.dist : 1e9);
     const byDist = (a, b) => dist(a) - dist(b) || (a.alliance - b.alliance);
     let pool = all.filter((h) => (h.free == null || h.free > 0) && (s.useAlliance || !h.alliance) && !(h.alliance && h.tax > s.maxTaxPercent));
-    if (!pool.length) return { pick: null, ranked: [], why: ['Kein Krankenhaus mit freien Betten (unter deinen Grenzen) gefunden.'] };
+    if (!pool.length) return { pick: null, ranked: [], why: [s.cells ? 'Keine freie Zelle (unter deinen Grenzen) gefunden.' : 'Kein Krankenhaus mit freien Betten (unter deinen Grenzen) gefunden.'] };
     pool.sort(byDist);
     const nearest = pool[0];
 
@@ -139,7 +174,7 @@
         pick = better;
         why.push('Erster Treffer hat ' + first.tax + ' % Abgabe, ' + (better.tax ? better.tax + ' % ' : 'ohne Abgabe ') + 'nur ' + fmtKm(dist(better) - dist(first)) + ' weiter.');
       } else why.push('Erster Treffer hat ' + first.tax + ' % Abgabe, aber innerhalb von ' + s.taxRadiusKm + ' km gibt es nichts Günstigeres.');
-    } else why.push('Nächstgelegenes passendes Krankenhaus.');
+    } else why.push(s.cells ? 'Nächstgelegene freie Zelle.' : 'Nächstgelegenes passendes Krankenhaus.');
 
     const rest = group.filter((h) => h !== pick);
     const others = pool.filter((h) => group.indexOf(h) < 0);
@@ -170,6 +205,7 @@
   tr.lsa-best td{box-shadow:inset 0 2px 0 #2ea043,inset 0 -2px 0 #2ea043;background:rgba(46,160,67,.15) !important}
   tr.lsa-best td:first-child{box-shadow:inset 3px 2px 0 #2ea043,inset 0 -2px 0 #2ea043}
   tr.lsa-best a.btn[href*="/patient/"]{outline:2px solid #2ea043;outline-offset:1px}
+  a.lsa-best,button.lsa-best{outline:3px solid #ffd33d !important;outline-offset:2px;box-shadow:0 0 10px #ffd33d !important;font-weight:700}
   #lsa-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
   #lsa-box{background:var(--bg);color:var(--fg);width:min(640px,96vw);max-height:92vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
   #lsa-box *{box-sizing:border-box}
@@ -225,9 +261,9 @@
   function keyName(k) { return k === ' ' ? 'Leertaste' : k; }
 
   function describe(hh) {
-    return hh.name + ' · ' + fmtKm(hh.dist) + (hh.free != null ? ' · ' + hh.free + ' frei' : '') +
+    return hh.name + ' · ' + fmtKm(hh.dist) + (hh.free != null ? ' · ' + hh.free + (hh.cell ? ' Zellen frei' : ' frei') : '') +
       (hh.dept === true ? ' · Fachabt. ✓' : hh.dept === false ? ' · ohne Fachabt.' : '') +
-      (hh.alliance ? ' · Verband ' + hh.tax + ' %' : ' · eigenes');
+      (hh.alliance ? ' · Verband ' + hh.tax + ' %' : ' · eigen');
   }
 
   function mark() {
@@ -318,10 +354,12 @@
     return r;
   }
 
+  let mode = 'hospital';
   function evaluate() {
-    const list = readHospitals(document);
-    const res = choose(list, rules());
-    const tag = profile !== 'std' && S.profiles[profile] && S.profiles[profile].on ? 'Sonderregel ' + PROFILE_NAMES[profile] + ': ' : '';
+    const list = mode === 'cells' ? readCells(document) : readHospitals(document);
+    const r = rules(); r.cells = mode === 'cells';
+    const res = choose(list, r);
+    const tag = profile !== 'std' && S.profiles[profile] && S.profiles[profile].on ? 'Sonderregel ' + PROFILE_NAMES[profile] + ':' : '';
     state = { ranked: res.ranked.slice(0, 8), idx: 0, why: tag ? [tag].concat(res.why) : res.why };
     mark();
   }
@@ -330,22 +368,31 @@
     const root = document.documentElement;
     if (root.hasAttribute('data-lsa-init')) return;
     // Krankenhaus-Tabellen erscheinen nur bei Sprechwunsch eines Patienten
-    let tables = [];
+    // … und die Zellen-Knöpfe nur bei Gefangenen
+    let tables = []; let cells = [];
     for (let i = 0; i < 15; i++) {
       tables = Array.from(document.querySelectorAll('table')).filter((t) => t.querySelector(LINK));
-      if (tables.length) break;
+      if (!tables.length) cells = cellButtons(document);
+      if (tables.length || cells.length) break;
       await new Promise((ok) => setTimeout(ok, 200));
     }
-    if (!tables.length) return;
+    if (!tables.length && !cells.length) return;
     root.setAttribute('data-lsa-init', '1');
     ensureStyle();
-    profile = await detectProfile();
+    mode = tables.length ? 'hospital' : 'cells';
+    profile = mode === 'cells' ? 'prison' : await detectProfile();
     const panel = h('div', { id: 'lsa-panel', class: themeClass() });
-    const firstTable = tables[0];
-    const anchor = (firstTable.closest('.table-responsive') || firstTable);
-    // Panel über der ersten Überschrift vor den Tabellen, sonst direkt über der Tabelle
-    const prev = anchor.previousElementSibling;
-    (prev && /^H[1-6]$/.test(prev.tagName) ? prev : anchor).before(panel);
+    if (mode === 'cells') {
+      // Panel direkt über den Zellen-Knöpfen (unter „Zelle wählen“)
+      cells[0].before(panel);
+      tables = [cells[0].parentElement];
+    } else {
+      const firstTable = tables[0];
+      const anchor = (firstTable.closest('.table-responsive') || firstTable);
+      // Panel über der ersten Überschrift vor den Tabellen, sonst direkt über der Tabelle
+      const prev = anchor.previousElementSibling;
+      (prev && /^H[1-6]$/.test(prev.tagName) ? prev : anchor).before(panel);
+    }
     evaluate();
     document.addEventListener('keydown', onKey, true);
     // Freie Betten werden vom Spiel nachgeladen: bei Änderungen neu bewerten (Auswahl bleibt, solange möglich)
@@ -388,6 +435,9 @@
             ruleRows(t)),
           profileSet('itw'),
           profileSet('air'),
+          h('fieldset', null, h('legend', null, 'Gefangene (Reihenfolge: Abgabe > Entfernung)'),
+            row('Eigene Regeln für Gefangene verwenden', check('on', t.profiles.prison), 'Aus = es gelten die Standard-Regeln (ohne Fachabteilung).'),
+            ruleRows(t.profiles.prison).slice(2)),
           h('fieldset', null, h('legend', null, 'Bedienung'),
             row('Hotkey: markiertes Krankenhaus anfahren', keyIn('hotkey'), 'Wirkt nur im geöffneten Fahrzeugfenster und nur, wenn du die Taste drückst.'),
             row('Hotkey: nächster Vorschlag', keyIn('hotkeyNext')),
@@ -437,5 +487,5 @@
   else if (window.top === window && (location.pathname === '/' || location.pathname === '')) { applyFms5Style(); addProfileEntry(); }
 
   // Für Tests ohne Spiel
-  window.__lssSprechwunschAssistent = { readHospitals, choose, loadSettings };
+  window.__lssSprechwunschAssistent = { readHospitals, readCells, choose, loadSettings };
 })();
