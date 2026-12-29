@@ -15,7 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const MANAGER_VERSION = '1.1.0';
+const MANAGER_VERSION = '1.2.0';
 // Reihenfolge im Menü (und beim Start). Unbekannte Module kommen alphabetisch danach.
 const ORDER = ['lss-namensgenerator', 'lss-wachen-namensgenerator', 'lss-alarm-assistent', 'lss-sprechwunsch-assistent', 'lss-ausbildungs-filter', 'lss-verbandsschul-lehrgaenge', 'lss-personal-uebersicht', 'lss-ausbau-planer', 'lss-krankenhaus-uebersicht', 'lss-statistik', 'lss-heatmap', 'lss-landkreise'];
 
@@ -60,6 +60,8 @@ for (const { dir, file } of found) {
   const usesTheme = storeKey && /\btheme:\s*'(dark|light)'/.test(body);
   // Module mit `const LSZ_MENU_VISIBLE = true` behalten ihren Menüeintrag (z. B. Übersichten)
   const menuVisible = /\bLSZ_MENU_VISIBLE\s*=\s*true\b/.test(body);
+  // Module mit eigenem Tab (`const TAB_URL = '/…#lss-…'`) bekommen in der Skriptzentrale einen Knopf dafür
+  const tabUrl = (body.match(/const\s+TAB_URL\s*=\s*'([^']+)'/) || [])[1] || null;
   const info = {
     id: dir.replace(/^lss-/, ''),
     name: meta(src, 'name').replace(/^LSS\s+/, ''),
@@ -70,6 +72,7 @@ for (const { dir, file } of found) {
     launchIds,
     hook,
     menuVisible,
+    tabUrl,
     source: path.relative(root, file),
   };
   mods.push({ info, body });
