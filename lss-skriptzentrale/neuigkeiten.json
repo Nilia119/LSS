@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-29", "modul": "alarm-assistent", "version": "1.12.2", "text": [
+    "Behoben: Wenn ein verlangter ELW 2 auch als ELW 1 zählt, wurde er doppelt abgezogen. Bei 4 ELW 1 und 1 ELW 2 kamen nur 2 ELW 1 statt 3. Dasselbe galt für die DGL bei „FuStW oder Krad“.",
+    "Nimmt das Spiel den Haken bei einem Fahrzeug nicht an, nimmt der Assistent das nächste freie.",
+    "„Betreuungs- und Verpflegungsausstattung“ wird jetzt erkannt und lässt sich unter ⚙ → Zuordnung einer AAO zuweisen (z. B. „SEG BT“)."] },
   { "datum": "2026-12-29", "modul": "sprechwunsch-assistent", "version": "0.4.0", "text": [
     "Gefangene: Bei einem Sprechwunsch mit Gefangenen markiert der Assistent jetzt die passende Zelle. Erst zählt die Abgabe, dann die Entfernung: Die nächste freie Zelle wird genommen; hat sie Abgabe, wird eine günstigere bis 5 km weiter gewählt.",
     "Anfahren wie gewohnt mit Enter, n wechselt zum nächsten Vorschlag. Die Regeln für Gefangene lassen sich in den Einstellungen getrennt einstellen."] },

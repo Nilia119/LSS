@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.12.1
+// @version      1.12.2
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.12.1';
+  const VERSION = '1.12.2';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -28,6 +28,7 @@
    * plus Muster, an denen eine AAO mit passendem Namen erkannt wird.
    * ------------------------------------------------------------------ */
   const GUESS = [
+    ['Betreuungs- und Verpflegungsausstattung', /^Betreuungs-?\s*und\s*Verpflegungsausstattung$/i],
     ['Löschfahrzeuge', /^(H?LF|LF[ -]?\d.*|HLF[ -]?\d.*|Löschfahrzeug.*|TSF.*|MLF|KLF)$/i],
     ['Löschfahrzeuge oder Rüstwagen', /^(H?LF|Löschfahrzeug.*)$/i],
     ['Löschfahrzeuge, Rüstwagen oder Gerätewagen Öl', /^(H?LF|Löschfahrzeug.*)$/i],
@@ -286,6 +287,7 @@
     'TLF-W': ['t:187,188', 't:187', 't:188'],
     'Drohneneinheiten': ['drone'],
     'Bahnrettungsfahrzeuge': ['railway_fire'],
+    'Betreuungs- und Verpflegungsausstattung': ['care_service_equipment'],
     'GW-Tierrettung': ['animal_rescue'],
     'RTW': ['rtw'],
     'GW-San': ['gw_san'],
@@ -1062,7 +1064,8 @@
             label: nn + '× ' + r.label + (have ? ' (' + have + ' kommen schon mit)' : '') + ', schnellstes aus ' + st.length + ' Typen',
             title: st.map((t) => LSS_TYPES[t]).join(', '), how: 'Ersatzliste',
             // beim Klicken mitzählen, was schon angehakt ist (z. B. HLF Schiene aus „Schiene“ zählt als LF)
-            subst: { n: r.n, types: (findReplace(parseReplace(S.replace), r.label) || st).map(String) } });
+            // ohne Typen, die schon über eine engere Anforderung angerechnet sind (sonst doppelt abgezogen)
+            subst: { n: r.n, types: (findReplace(parseReplace(S.replace), r.label) || st).map(String).filter((t) => !((plan.credited || {})[r.label] || new Set()).has(t)) } });
           return;
         }
       }
@@ -1070,7 +1073,7 @@
       // Einzel-AAO: beim Klicken mitzählen, was schon angehakt ist (auch durch andere AAO, z. B. HLF Schiene als LF)
       const reqTypes = m.aao.single ? findReplace(parseReplace(S.replace), r.label) : null;
       plan.steps.push({ aao: m.aao, clicks, label: (r.n - have) + '× ' + r.label + (have ? ' (' + have + ' kommen schon mit)' : ''), how: m.how,
-        req: reqTypes ? { label: r.label, n: r.n, types: reqTypes.map(String) } : null });
+        req: reqTypes ? { label: r.label, n: r.n, types: reqTypes.map(String).filter((t) => !((plan.credited || {})[r.label] || new Set()).has(t)) } : null });
       addSupply(m.aao, clicks);
     });
     if (water > 0) {
@@ -1292,6 +1295,7 @@
     return clickAao(a.id);
   }
 
+  const REFUSED = new WeakSet(); // Fahrzeuge, deren Haken das Spiel nicht angenommen hat
   async function clickPlan(plan) {
     let want = 0;
     const planAaoIds = new Set(plan.steps.filter((s) => s.kind !== 'fastest').map((s) => s.aao.id));
@@ -1332,9 +1336,25 @@
           const caps = plan.caps || {};
           const allowed = step.opts.map((o) => String(o.type)).filter((t) => !CAP_TYPES.includes(t) ||
             document.querySelectorAll('.vehicle_checkbox:checked[vehicle_type_id="' + t + '"]').length < (caps[t] || 0));
-          const free = fastestFree(allowed);
+          const free = fastestFree(allowed).filter((x) => !REFUSED.has(x));
           if (!free.length) { want = want == null ? null : want + 1; step.short = true; continue; }
-          const c = free[0];
+          let c = free[0];
+          // Direkt anhaken und prüfen, ob das Spiel den Haken annimmt (z. B. ELW Drohne ohne Drohne an Bord nicht).
+          // Sonst das nächste freie Fahrzeug nehmen.
+          const optOf = (x) => step.opts.find((o) => String(o.type) === String(x.getAttribute('vehicle_type_id')));
+          if (!(optOf(c) && optOf(c).aao)) {
+            let ok = false;
+            for (const cand of free.slice(0, 8)) {
+              c = cand;
+              if (optOf(c) && optOf(c).aao) { ok = true; break; }
+              c.click();
+              await sleep(80);
+              if (c.checked) { ok = true; c.__laaDone = true; break; }
+              REFUSED.add(c);
+              step.refused = (step.refused || 0) + 1;
+            }
+            if (!ok) { want = want == null ? null : want + 1; step.short = true; continue; }
+          }
           const opt = step.opts.find((o) => String(o.type) === String(c.getAttribute('vehicle_type_id')));
           if (opt && opt.aao) {
             step.picked.push(LSS_TYPES[opt.type] + ' → ' + opt.aao.caption);
@@ -1346,8 +1366,8 @@
             if (!(await clickAao(opt.aao.id))) step.missing = true;
           } else {
             step.picked.push(LSS_TYPES[opt ? opt.type : ''] || 'Fahrzeug');
-            c.click();
-            await sleep(60);
+            if (!c.__laaDone) { c.click(); await sleep(60); }
+            delete c.__laaDone;
             want = want == null ? null : want + 1;
           }
         }
