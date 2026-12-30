@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-30", "modul": "alarm-assistent", "version": "1.14.3", "text": [
+    "Der Knopf „RD“ ist jetzt standardmäßig aus. Er erscheint erst, wenn du unter ⚙ → Einstellungen → Knopf „RD“ den Haken „Knopf „RD“ anzeigen“ setzt und speicherst."] },
   { "datum": "2026-12-30", "modul": "alarm-assistent", "version": "1.14.2", "text": [
     "„AAO hinzufügen …“ ist jetzt ein Suchfeld mit eigener Liste im Feld des Assistenten. Die Liste ragt nicht mehr über den Fensterrand und ist im dunklen Schema lesbar. Eintippen filtert, Enter nimmt den ersten Treffer.",
     "Der Knopf „Rettungsdienst“ heißt jetzt „RD“ und steht links neben „Vorauswählen“."] },

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.14.2
+// @version      1.14.3
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.14.2';
+  const VERSION = '1.14.3';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -158,7 +158,7 @@
     rdHeli: true,            // Hubschrauber (RTH, RTH Winde, ITH) trotz „Rettungsdienst nie vorwählen“ erlauben
     aaoSwap: 'RTH: RTHI',    // AAO durch andere AAO ersetzen, wenn deren Fahrzeug schneller ist („AAO: Ersatz-AAO, …“)    // gemerkte Einzel-AAO: schnellstes gleichwertiges Fahrzeug nehmen (auch anderer Organisationen)
     maxPerAlarm: 100,        // höchstens so viele Fahrzeuge auf einmal vorwählen (0 = unbegrenzt), Rest per „Rest vorwählen“
-    rdButton: true,          // Knopf „Rettungsdienst“ im Einsatzfenster
+    rdButton: false,         // Knopf „RD“ im Einsatzfenster (nur wenn in den Einstellungen eingeschaltet)
     rdRules: DEFAULT_RD_RULES, // Regeln für den Knopf „Rettungsdienst“
     hotkey: 'Enter',         // Taste für „Vorauswählen“ im Einsatzfenster ('' = aus)
     suppressAlert: true,     // Spiel-Popups „Es fehlen: …“ im Einsatzfenster unterdrücken (stehen im Feld)
@@ -2119,8 +2119,8 @@
         '✓ ' + r.label + ': ' + (r.kind === 'pct' ? r.a + ' % der Patienten' : r.kind === 'per' ? r.a + ' je ' + r.b + ' Patienten' : r.kind === 'fix' ? r.a + ' fest' : 'Wahrscheinlichkeit laut Einsatz') + (r.min ? ', ab ' + r.min + ' Patienten' : ''))));
     };
     setTimeout(showRdCheck, 0);
-    body.append(h('fieldset', null, h('legend', null, 'Knopf „Rettungsdienst“'),
-      field('Im Einsatzfenster', chk('rdButton', 'Knopf „Rettungsdienst“ anzeigen (wählt auch vor, wenn „Rettungsdienst nie automatisch“ an ist, aber nur auf Klick)')),
+    body.append(h('fieldset', null, h('legend', null, 'Knopf „RD“ (Rettungsdienst)'),
+      field('Im Einsatzfenster', chk('rdButton', 'Knopf „RD“ anzeigen (aus = kein Knopf). Wählt auch vor, wenn „Rettungsdienst nie automatisch“ an ist, aber nur auf Klick.')),
       h('p', { class: 'muted' }, 'Je Zeile „Fahrzeug: Menge“, Fahrzeug wie unter Zuordnung (RTW, NEF, RTH, KdoW-LNA, KdoW-OrgL, ELW 1 (SEG), GRTW …). Menge: „100 %“ = Anteil der Patienten (aufgerundet), „2“ = feste Anzahl, „1 je 10“ = eins je 10 Patienten, „Einsatz“ = Wahrscheinlichkeit laut Einsatz (z. B. NEF 20 %). Dahinter optional „ab 10“ = erst ab 10 Patienten. Fahrzeuge auf Anfahrt und vor Ort werden abgezogen. Was ein Patient ausdrücklich braucht („Wir benötigen: NEF, LNA“), kommt immer mindestens dazu. Beispiel: „ELW 1 (SEG): 1 ab 10“, „NEF: 30 %“, „KdoW-OrgL: 1 ab 20“.'),
       h('textarea', { rows: 4, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace', whiteSpace: 'pre' }, value: t.rdRules, oninput: (e) => { t.rdRules = e.target.value; showRdCheck(); } }),
       rdCheck,
