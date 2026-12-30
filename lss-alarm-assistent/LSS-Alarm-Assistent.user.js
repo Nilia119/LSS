@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.14.0
+// @version      1.14.1
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.14.0';
+  const VERSION = '1.14.1';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1149,11 +1149,17 @@
     return veh.reduce((n, [, v]) => n + v, 0);
   };
   const checkedIds = () => new Set(Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).map((c) => c.value || c.id));
+  let UNIT_SEQ = 0;
   const clickAao = async (id) => {
     const btn = document.getElementById('aao_' + id);
     if (!btn) return false;
+    const pre = new Set(document.querySelectorAll('.vehicle_checkbox:checked'));
     btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await sleep(120);
+    // Was dieser eine Klick angehakt hat, gehört zusammen (z. B. THW-Zug, SEG BT): bei der Höchstzahl je Alarm
+    // nur gemeinsam zurückstellen
+    const unit = 'aao' + id + ':' + (++UNIT_SEQ);
+    document.querySelectorAll('.vehicle_checkbox:checked').forEach((c) => { if (!pre.has(c) && !c.__laaUnit) { c.__laaUnit = unit; c.__laaUnitAao = id; } });
     return true;
   };
   // Freie Fahrzeuge der Typen, schnellstes zuerst (Liste im Spiel ist nach Zeit sortiert; sortvalue falls vorhanden)
@@ -1553,19 +1559,27 @@
     if (all.length <= lim) return null;
     const fresh = all.filter((c) => !before.has(c.value || c.id));
     let excess = all.length - lim;
+    const byUnit = {};
+    fresh.forEach((c) => { if (c.__laaUnit) (byUnit[c.__laaUnit] = byUnit[c.__laaUnit] || []).push(c); });
     const byVal = new Map(fresh.map((c) => [c.value, c]));
     const seen = new Set(); const units = [];
     fresh.forEach((c) => {
       if (seen.has(c)) return;
-      const u = [c]; seen.add(c);
-      const tr = c.getAttribute('tractive_vehicle_id');
-      if (tr && tr !== '0' && byVal.has(tr) && !seen.has(byVal.get(tr))) { u.push(byVal.get(tr)); seen.add(byVal.get(tr)); }
-      fresh.forEach((o) => { if (!seen.has(o) && o.getAttribute('tractive_vehicle_id') === c.value) { u.push(o); seen.add(o); } });
+      const u = c.__laaUnit ? byUnit[c.__laaUnit].slice() : [c];
+      u.forEach((x) => seen.add(x));
+      // Anhänger und Zugfahrzeug zusammenhalten, auch über AAO-Klicks hinweg
+      for (let i = 0; i < u.length; i++) {
+        const x = u[i];
+        const tr = x.getAttribute('tractive_vehicle_id');
+        const add = (o) => { if (o && !seen.has(o)) { (o.__laaUnit ? byUnit[o.__laaUnit] : [o]).forEach((y) => { if (!seen.has(y)) { seen.add(y); u.push(y); } }); } };
+        if (tr && tr !== '0') add(byVal.get(tr));
+        fresh.forEach((o) => { if (o.getAttribute('tractive_vehicle_id') === x.value) add(o); });
+      }
       units.push(u);
     });
     const groups = {};
-    units.forEach((u) => { const t = u[0].getAttribute('vehicle_type_id') || '?'; (groups[t] = groups[t] || { all: 0, keep: [] }).keep.push(u); groups[t].all += u.length; });
-    const drop = [];
+    units.forEach((u) => { const t = u.length > 1 && u[0].__laaUnitAao ? 'aao' + u[0].__laaUnitAao : (u[0].getAttribute('vehicle_type_id') || '?'); (groups[t] = groups[t] || { all: 0, keep: [] }).keep.push(u); groups[t].all += u.length; });
+    const drop = []; const dropUnits = [];
     while (excess > 0) {
       const g = Object.values(groups).filter((x) => x.keep.length)
         // Gruppe, die nach dem Zurückstellen anteilig am meisten behält; Einzelstücke (ELW SEG, LNA) zuletzt
@@ -1573,8 +1587,13 @@
         .sort((a, b) => b.after - a.after || b.x.all - a.x.all).map((y) => y.x)[0];
       if (!g) break;
       const u = g.keep.pop();
-      drop.push(...u); excess -= u.length;
+      dropUnits.push(u); excess -= u.length;
     }
+    // Zu viel zurückgestellt (große Gruppe): kleinere Einheiten wieder mitnehmen, solange sie passen
+    dropUnits.slice().sort((x, y) => x.length - y.length).forEach((u) => {
+      if (excess < 0 && u.length <= -excess) { dropUnits.splice(dropUnits.indexOf(u), 1); excess += u.length; }
+    });
+    dropUnits.forEach((u) => drop.push(...u));
     drop.forEach((c) => { if (c.checked) c.click(); });
     const ids = drop.map((c) => c.value).filter(Boolean);
     writeRest(ids);
