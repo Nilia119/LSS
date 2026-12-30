@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-30", "modul": "alarm-assistent", "version": "1.14.2", "text": [
+    "„AAO hinzufügen …“ ist jetzt ein Suchfeld mit eigener Liste im Feld des Assistenten. Die Liste ragt nicht mehr über den Fensterrand und ist im dunklen Schema lesbar. Eintippen filtert, Enter nimmt den ersten Treffer.",
+    "Der Knopf „Rettungsdienst“ heißt jetzt „RD“ und steht links neben „Vorauswählen“."] },
   { "datum": "2026-12-30", "modul": "alarm-assistent", "version": "1.14.1", "text": [
     "Höchstzahl je Alarm: Was ein einzelner AAO-Klick zusammen anhakt (z. B. ein THW-Zug, „SEG BT“ oder „A10 RTW“), wird nur gemeinsam zurückgestellt und nie auseinandergerissen. Anhänger und ihr Zugfahrzeug bleiben ebenfalls zusammen.",
     "Bleibt dadurch Platz unter der Höchstzahl, kommen kleinere zurückgestellte Einheiten wieder in den ersten Alarm."] },

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.14.1
+// @version      1.14.2
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.14.1';
+  const VERSION = '1.14.2';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1680,7 +1680,10 @@
   .laa-mini{padding:0 5px;margin-left:3px;font-size:11px;line-height:16px}
   .laa-edit{margin-left:6px;opacity:.55}
   li:hover>.laa-edit{opacity:1}
-  .laa-mini-sel{font-size:11px;padding:1px 4px;background:var(--in-bg);color:var(--in-fg);border:1px solid var(--in-line);border-radius:4px}
+  .laa-mini-sel{font-size:11px;padding:1px 6px;width:170px;max-width:100%;margin:0;background:var(--in-bg);color:var(--in-fg);border:1px solid var(--in-line);border-radius:4px}
+  .laa-pick{max-height:180px;overflow-y:auto;width:260px;max-width:100%;margin-top:2px;background:var(--in-bg);color:var(--in-fg);border:1px solid var(--in-line);border-radius:4px}
+  .laa-pick-i{padding:2px 6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .laa-pick-i:hover{background:var(--hover)}
   .laa-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:2px 8px;cursor:pointer;color:var(--fg);font:inherit}
   .laa-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   .laa-btn:disabled{opacity:.5;cursor:default}
@@ -1768,12 +1771,12 @@
     const learnBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Merkt sich die AAO-Knöpfe, die du in diesem Fenster selbst geklickt hast, für alle Einsätze dieser Art.' }, 'Für diese Einsatzart merken');
     const forgetBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' } }, 'Gemerktes löschen');
     const missBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Liest die fehlenden Fahrzeuge aus dem Einsatzfenster (sonst die Anforderungen der Einsatzart) und wählt sie über deine AAO-Knöpfe und Gruppen vor. Alarmieren musst du selbst.' }, 'Fehlende vorwählen');
-    const rdBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Wählt Rettungsdienst nach Patientenzahl vor: RTW je Patient und was unter ⚙ → Rettungsdienst eingestellt ist (z. B. NEF, RTH, ELW SEG). Fahrzeuge auf Anfahrt und vor Ort werden abgezogen.' }, 'Rettungsdienst');
+    const rdBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Wählt Rettungsdienst nach Patientenzahl vor: RTW je Patient und was unter ⚙ → Rettungsdienst eingestellt ist (z. B. NEF, RTH, ELW SEG). Fahrzeuge auf Anfahrt und vor Ort werden abgezogen.' }, 'RD');
     const restBtn = h('button', { type: 'button', class: 'laa-btn primary', style: { display: 'none' }, title: 'Wählt die Fahrzeuge vor, die wegen der Höchstzahl je Alarm zurückgestellt wurden.' }, 'Rest vorwählen');
     const panel = h('div', { id: 'laa-panel', class: themeClass(), 'data-version': VERSION },
       h('div', { class: 'laa-head' },
         h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key)),
-        restBtn, runBtn, missBtn, S.rdButton ? rdBtn : null, S.learnHint ? learnBtn : null, forgetBtn,
+        restBtn, S.rdButton ? rdBtn : null, runBtn, missBtn, S.learnHint ? learnBtn : null, forgetBtn,
         h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
       listEl, statusEl);
     panel.status = (t, cls) => { statusEl.className = cls || 'muted'; statusEl.textContent = t; };
@@ -1872,12 +1875,29 @@
           h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'aus der Merkung entfernen', onclick: () => editLearned(s.learnedId, null) }, '✕')) : null))));
       if (plan.learnedKey) {
         // Weiteren AAO-Knopf zur Merkung hinzufügen, ohne alles neu zu klicken
-        const sel = h('select', { class: 'laa-mini-sel' }, h('option', { value: '' }, 'AAO hinzufügen …'),
-          aaoButtons().map((b) => ({ id: b.id.slice(4), cap: captionOf(b) })).filter((x) => /^\d+$/.test(x.id))
-            .sort((a, b) => a.cap.localeCompare(b.cap, 'de')).map((x) => h('option', { value: x.id }, x.cap)));
-        sel.onchange = () => { if (sel.value) editLearned(sel.value, +1); };
-        listEl.append(h('div', { class: 'row', style: { marginTop: '4px' } }, sel,
-          h('span', { class: 'muted' }, plan.learnedVariant ? ' Änderungen werden für diese Variante (' + info.key + ') gemerkt.' : ' Mit − + ✕ die Merkung direkt ändern.')));
+        // Eigene Auswahlliste im Feld statt <select>: die Liste des Browsers ragt im Einsatzfenster über den Rand
+        // und ist im dunklen Schema kaum lesbar. Eintippen filtert.
+        const all = aaoButtons().map((b) => ({ id: b.id.slice(4), cap: captionOf(b) })).filter((x) => /^\d+$/.test(x.id) && x.cap)
+          .sort((a, b) => a.cap.localeCompare(b.cap, 'de', { numeric: true }));
+        const pick = h('div', { class: 'laa-pick', style: { display: 'none' } });
+        const inp = h('input', { type: 'text', class: 'laa-mini-sel', placeholder: 'AAO hinzufügen …', autocomplete: 'off' });
+        const fill = () => {
+          const q = norm(inp.value);
+          pick.innerHTML = '';
+          const hits = all.filter((x) => !q || norm(x.cap).includes(q));
+          hits.forEach((x) => pick.append(h('div', { class: 'laa-pick-i', onmousedown: (e) => { e.preventDefault(); pick.style.display = 'none'; editLearned(x.id, +1); } }, x.cap)));
+          if (!hits.length) pick.append(h('div', { class: 'muted', style: { padding: '2px 6px' } }, 'keine AAO gefunden'));
+        };
+        inp.onfocus = () => { fill(); pick.style.display = ''; };
+        inp.oninput = fill;
+        inp.onblur = () => { setTimeout(() => { pick.style.display = 'none'; }, 150); };
+        inp.onkeydown = (e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') { inp.blur(); }
+          if (e.key === 'Enter') { e.preventDefault(); const f = pick.querySelector('.laa-pick-i'); if (f) f.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }
+        };
+        listEl.append(h('div', { style: { marginTop: '4px' } }, h('div', { class: 'row' }, inp,
+          h('span', { class: 'muted' }, plan.learnedVariant ? ' Änderungen werden für diese Variante (' + info.key + ') gemerkt.' : ' Mit − + ✕ die Merkung direkt ändern.')), pick));
       }
       if (plan.unmapped.length) listEl.append(h('div', { class: 'warn' }, 'Ohne AAO-Zuordnung: ' + plan.unmapped.join(', ') + ' (⚙ → Zuordnung)'));
       if (plan.replaced && plan.replaced.length) listEl.append(h('div', { class: 'muted' }, 'Ersatzfahrzeuge angerechnet: ' + plan.replaced.join('; ')));
