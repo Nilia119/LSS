@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-30", "modul": "alarm-assistent", "version": "1.14.0", "text": [
+    "Höchstzahl je Alarm (Vorgabe 100, einstellbar unter ⚙): Wählt der Assistent mehr Fahrzeuge vor, stellt er anteilig von jedem Fahrzeugtyp die am weitesten entfernten zurück. Einzelne Sonderfahrzeuge bleiben dabei im ersten Alarm. Nach dem Alarmieren erscheint „Rest vorwählen“, auch per Enter.",
+    "Neuer Knopf „Rettungsdienst“: Er wählt RTW je Patient vor und zieht RTW, NAW, RTH, ITH und GRTW auf Anfahrt oder vor Ort ab. Weitere Fahrzeuge stellst du unter ⚙ → Knopf „Rettungsdienst“ ein, je Zeile zum Beispiel „NEF: 30 %“, „NEF: Einsatz“ (Wahrscheinlichkeit laut Einsatz), „RTH: 1“, „ELW 1 (SEG): 1 ab 10“ oder „KdoW-OrgL: 1 je 20“.",
+    "Was ein Patient ausdrücklich meldet („Wir benötigen: NEF, LNA“), wird immer mindestens vorgewählt. Der Knopf funktioniert auch, wenn „Rettungsdienst nie automatisch vorwählen“ an ist, aber nur auf Klick."] },
   { "datum": "2026-12-30", "modul": "alarm-assistent", "version": "1.13.0", "text": [
     "Gemerkte Einsatzarten lassen sich jetzt direkt im Alarmfenster ändern: Jede gemerkte Zeile hat die Knöpfe − (einmal weniger), + (einmal mehr) und ✕ (entfernen). Über „AAO hinzufügen …“ kommt ein weiterer Knopf dazu. Alles neu klicken und neu merken ist nicht mehr nötig.",
     "Stammt die Merkung von einer anderen Variante, werden die Änderungen als eigene Merkung für genau diese Variante gespeichert."] },

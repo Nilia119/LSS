@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.13.0
+// @version      1.14.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.13.0';
+  const VERSION = '1.14.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -140,6 +140,10 @@
   // 4 FuStW + 1 FuStW (DGL) der DGL auf die FuStW angerechnet: 3 FuStW + 1 DGL.
   const DEFAULT_REPLACE = "Löschfahrzeuge: LF 20, LF 10, TLF 2000, TLF 3000, TLF 8/8, TLF 8/18, TLF 16/24-Tr, TLF 16/25, TLF 16/45, TLF 20/40, TLF 20/40-SL, TLF 16, HLF 20, TSF-W, LF 8/6, LF 20/16, LF 10/6, TLF 4000, KLF, MLF, LF 16-TS, HLF 10, LF-L, AB-Lösch, GTLF, HLF Schiene, TLF 3000 W, TLF 5000 W, GTLF 10000 W, PTLF 4000, SLF\nFeuerlöschpumpen (z. B. LF): LF 20, LF 10, TLF 2000, TLF 3000, TLF 8/8, TLF 8/18, TLF 16/24-Tr, TLF 16/25, TLF 16/45, TLF 20/40, TLF 20/40-SL, TLF 16, HLF 20, TSF-W, LF 8/6, LF 20/16, LF 10/6, TLF 4000, KLF, MLF, LF 16-TS, HLF 10, LF-L, AB-Lösch, GTLF, HLF Schiene, TLF 3000 W, TLF 5000 W, GTLF 10000 W, Anh SwPu, Anh 7\nLöschfahrzeuge oder Rüstwagen: LF 20, LF 10, TLF 2000, TLF 3000, TLF 8/8, TLF 8/18, TLF 16/24-Tr, TLF 16/25, TLF 16/45, TLF 20/40, TLF 20/40-SL, TLF 16, HLF 20, TSF-W, LF 8/6, LF 20/16, LF 10/6, TLF 4000, KLF, MLF, LF 16-TS, HLF 10, LF-L, AB-Lösch, GTLF, HLF Schiene, TLF 3000 W, TLF 5000 W, GTLF 10000 W, RW, AB-Rüst, RW-Schiene\nLöschfahrzeuge, Rüstwagen oder Gerätewagen Öl: LF 20, LF 10, TLF 2000, TLF 3000, TLF 8/8, TLF 8/18, TLF 16/24-Tr, TLF 16/25, TLF 16/45, TLF 20/40, TLF 20/40-SL, TLF 16, HLF 20, TSF-W, LF 8/6, LF 20/16, LF 10/6, TLF 4000, KLF, MLF, LF 16-TS, HLF 10, LF-L, AB-Lösch, GTLF, HLF Schiene, TLF 3000 W, TLF 5000 W, GTLF 10000 W, RW, AB-Rüst, RW-Schiene, GW-Öl, AB-Öl\nRüstwagen: RW, HLF 20, HLF 10, GKW, AB-Rüst, RW-Schiene, HLF Schiene\nELW 1: ELW 1, ELW 2, AB-Einsatzleitung, ELW Drohne, ELW 2 Drohne\nELW 2: ELW 2, AB-Einsatzleitung, ELW 2 Drohne\nDrehleitern: DLK 23, TM 50\nTeleskopmasten: TM 50\nFunkstreifenwagen: FuStW, FuStW (DGL), FuStW (AP)\nFunkstreifenwagen (Dienstgruppenleitung): FuStW (DGL)\nFuStW (AP): FuStW (AP)\nFunkstreifenwagen oder Polizeimotorräder: FuStW, FuStW (DGL), FuStW (AP), Polizeimotorrad\nFunkstreifenwagen oder Zivilstreifenwagen: FuStW, FuStW (DGL), FuStW (AP), Zivilstreifenwagen\nFunkstreifenwagen oder Zivilstreifenwagen oder Polizeimotorrad: FuStW, FuStW (DGL), FuStW (AP), Zivilstreifenwagen, Polizeimotorrad\nPolizeimotorräder: Polizeimotorrad\nZivilstreifenwagen: Zivilstreifenwagen\nPolizeihubschrauber: Polizeihubschrauber, Polizeihubschrauber mit verbauter Winde\nGW-A: GW-A, AB-Atemschutz\nGW-Öl: GW-Öl, AB-Öl\nGW-Mess: GW-Messtechnik\nGW-Gefahrgut: GW-Gefahrgut, AB-Gefahrgut\nDekon-P: Dekon-P, AB-Dekon-P\nGW-Höhenrettung: GW-Höhenrettung, Anh Höhenrettung (Bergrettung), GW-Höhenrettung (Bergrettung)\nHöhenrettung (Bergrettung): Anh Höhenrettung (Bergrettung), GW-Höhenrettung (Bergrettung)\nFeuerwehrkräne (FwK): FwK, Mobilkran\nMobilkräne: FwK, Mobilkran\nSchlauchwagen (GW-L2 Wasser, SW 1000, SW 2000 oder Ähnliches): GW-L2-Wasser, SW 1000, SW 2000, SW 2000-Tr, SW-Kats, AB-Schlauch, Anh SwPu, Anh 7, Anh Schlauch, GW-Waldbrand, Anh Waldbrand, AB-Waldbrand\nSchmutzwasserpumpen: Anh SwPu, Anh 7\nGW-Waldbrand: GW-Waldbrand, Anh Waldbrand, AB-Waldbrand\nTLF-W: TLF 3000 W, TLF 5000 W, GTLF 10000 W\nGW-Taucher: GW-Taucher, Tauchkraftwagen\nBoote: Anh MzB, Anh SchlB, Anh MzAB, MZB, AB-MZB\nLüfter: GW-Lüfter, Anh Lüfter, AB-Lüfter\nDrohneneinheiten: MTW-Tr UL, MTF Drohne, GW-UAS, ELW Drohne, ELW 2 Drohne\nNEA50: NEA50 (THW), NEA50 (FW), NEA200 (THW), NEA200 (FW), Anh NEA 50, AB-NEA50\nNEA200: NEA200 (THW), NEA200 (FW), AB-NEA200\nBahnrettungsfahrzeuge: RW-Schiene, HLF Schiene, AB-Schiene\nRettungshundestaffeln: Rettungshundefahrzeug, Anh Hund\nGW-Tierrettung: GW-Tierrettung, Anh Tierrettung\nHubschrauber mit Winde: Polizeihubschrauber mit verbauter Winde, RTH Winde\nBergrettungsfahrzeuge: GW-Bergrettung (NEF), GW-Bergrettung, ELW Bergrettung, ATV, GW-Höhenrettung (Bergrettung), RTH Winde\nGW-Bergrettung: GW-Bergrettung (NEF), GW-Bergrettung\nSeenotrettungsboote oder Seenotrettungskreuzer: Seenotrettungskreuzer, Seenotrettungsboot\nSeenotrettungskreuzer: Seenotrettungskreuzer";
 
+  // Knopf „Rettungsdienst“: je Zeile „Fahrzeug: Menge“. Menge: 100 % (der Patienten), 3 (fest), 1 je 5 (Patienten),
+  // Einsatz (Wahrscheinlichkeit laut Einsatz, z. B. NEF 20 %), dahinter optional „ab 10“ (erst ab 10 Patienten).
+  const DEFAULT_RD_RULES = 'RTW: 100 %\nNEF: Einsatz';
+
   /* ------------------------------------------------------------------ *
    * Einstellungen
    * ------------------------------------------------------------------ */
@@ -153,6 +157,9 @@
     noSubst: null,           // null = Vorgabe DEFAULT_NO_SUBST
     rdHeli: true,            // Hubschrauber (RTH, RTH Winde, ITH) trotz „Rettungsdienst nie vorwählen“ erlauben
     aaoSwap: 'RTH: RTHI',    // AAO durch andere AAO ersetzen, wenn deren Fahrzeug schneller ist („AAO: Ersatz-AAO, …“)    // gemerkte Einzel-AAO: schnellstes gleichwertiges Fahrzeug nehmen (auch anderer Organisationen)
+    maxPerAlarm: 100,        // höchstens so viele Fahrzeuge auf einmal vorwählen (0 = unbegrenzt), Rest per „Rest vorwählen“
+    rdButton: true,          // Knopf „Rettungsdienst“ im Einsatzfenster
+    rdRules: DEFAULT_RD_RULES, // Regeln für den Knopf „Rettungsdienst“
     hotkey: 'Enter',         // Taste für „Vorauswählen“ im Einsatzfenster ('' = aus)
     suppressAlert: true,     // Spiel-Popups „Es fehlen: …“ im Einsatzfenster unterdrücken (stehen im Feld)
     chanceMin: 101,          // Wahrscheinliche Anforderungen ab X % mitnehmen (101 = nie)
@@ -206,6 +213,8 @@
   // Gemeinsame Datenbasis der Skriptzentrale nutzen (lädt Wachen/Fahrzeuge nur einmal für alle Module), sonst selbst laden
   const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
   let AAOS = null;
+  let ALLOW_RD = false; // Knopf „Rettungsdienst“: Rettungsdienst ausnahmsweise erlauben
+  const noRdOn = () => S.noRd && !ALLOW_RD;
   let aaosLoaded = false;     // erneutes Laden (AAOS = null) holt frisch vom Spiel
   async function loadAaos() {
     if (AAOS) return AAOS;
@@ -290,6 +299,14 @@
     'Betreuungs- und Verpflegungsausstattung': ['care_service_equipment'],
     'GW-Tierrettung': ['animal_rescue'],
     'RTW': ['rtw'],
+    'NEF': ['nef'],
+    'RTH': ['rth_only'],
+    'NAW': ['t:74'],
+    'GRTW': ['grtw'],
+    'KTW Typ B': ['ktw_b'],
+    'KdoW-LNA': ['kdow_lna'],
+    'KdoW-OrgL': ['kdow_orgl'],
+    'ELW 1 (SEG)': ['seg_elw'],
     'GW-San': ['gw_san'],
     'NEA50': ['energy_supply'],
     'NEA200': ['energy_supply_2'],
@@ -364,11 +381,11 @@
       }));
       c.sort((x, y) => (x.named - y.named) || (x.over - y.over) || (x.clicks - y.clicks) || (x.ki - y.ki) || (x.a.caption.length - y.a.caption.length));
       if (c.length) aao = c[0].a;
-      if (aao && S.noRd && aaoHasRd(aao)) aao = null;
+      if (aao && noRdOn() && aaoHasRd(aao)) aao = null;
       // 1b) kleine Gruppen-AAO, die das Fahrzeug enthält (z. B. „Tesi“ = GW-TeSi + MTW-TeSi + Anh TeSi)
       if (!aao && keys.length) {
         const size = (a) => Object.entries(a.entries || {}).filter(([k, v]) => v > 0 && !NON_VEHICLE_KEYS.test(k)).reduce((n, [, v]) => n + v, 0);
-        const g = aaos.filter((a) => !a.single && keys.some((k) => (a.entries || {})[k] > 0) && size(a) <= 5 && !(S.noRd && aaoHasRd(a)))
+        const g = aaos.filter((a) => !a.single && keys.some((k) => (a.entries || {})[k] > 0) && size(a) <= 5 && !(noRdOn() && aaoHasRd(a)))
           .sort((x, y) => size(x) - size(y) || x.caption.length - y.caption.length);
         if (g.length) aao = Object.assign({}, g[0], { per: keys.reduce((n, k) => Math.max(n, Number((g[0].entries || {})[k]) || 0), 0) || 1 });
       }
@@ -696,6 +713,7 @@
         if (!n) return;
         const ch = a.match(/^(.*?)\s*Anforderungswahrscheinlichkeit$/i);
         if (ch) { chances.push([ch[1], n]); return; }
+        if (/^Wahrscheinlichkeit, dass ein Patient transportiert/i.test(a)) { chances.push(['Transport', n]); return; }
         if (/^Wasserbedarf/i.test(a)) { water = n; return; }
         if (NOT_VEHICLE.test(a.replace(/^Benötigte\s+/i, ''))) return;
         req.push({ label: a.replace(/^Benötigte\s+/i, ''), n });
@@ -707,17 +725,17 @@
       const hit = req.find((r) => norm(r.label) === nl) || req.filter((r) => norm(r.label).startsWith(nl) || nl.startsWith(norm(r.label))).sort((x, y) => x.label.length - y.label.length)[0];
       if (hit) hit.chance = p;
     });
-    return { name, req, water };
+    return { name, req, water, chances: Object.fromEntries(chances) };
   }
 
-  async function loadRequirements(info) {
+  async function loadRequirements(info, needChances) {
     const cache = readReqCache();
     const hit = cache[info.key];
-    if (hit && Date.now() - hit.t < REQ_TTL) return hit;
+    if (hit && Date.now() - hit.t < REQ_TTL && (!needChances || hit.chances)) return hit;
     const res = await fetch(info.helpUrl, { credentials: 'same-origin' });
     if (!res.ok) throw new Error('Einsatz-Hilfeseite: HTTP ' + res.status);
     const parsed = parseHelpPage(await res.text());
-    const entry = { t: Date.now(), name: parsed.name || info.name, req: parsed.req, water: parsed.water };
+    const entry = { t: Date.now(), name: parsed.name || info.name, req: parsed.req, water: parsed.water, chances: parsed.chances };
     cache[info.key] = entry;
     writeReqCache(cache);
     return entry;
@@ -904,7 +922,7 @@
       } catch (e) { /* ohne Anforderungen keine Höchstzahl */ }
       Object.entries(learned.picks).forEach(([id, n]) => {
         const aao = byId(id);
-        if (S.noRd && aaoHasRd(aao)) { plan.skipped.push(aao.caption + ' (enthält Rettungsdienst)'); return; }
+        if (noRdOn() && aaoHasRd(aao)) { plan.skipped.push(aao.caption + ' (enthält Rettungsdienst)'); return; }
         const alt = S.learnedFastest !== false ? equivalentOpts(aao, fast, aaos) : null;
         if (alt) {
           const cnt = n * Math.max(1, aao.per || 1);
@@ -951,7 +969,7 @@
     // 2) AAO, die genau so heißt wie der Einsatz
     if (S.useNameAao && name) {
       const same = aaos.find((a) => !a.single && nameKey(a.caption) === nameKey(name)) || aaos.find((a) => nameKey(a.caption) === nameKey(name));
-      if (same && S.noRd && aaoHasRd(same)) plan.note = 'AAO „' + same.caption + '“ enthält Rettungsdienst und wird deshalb nicht benutzt.';
+      if (same && noRdOn() && aaoHasRd(same)) plan.note = 'AAO „' + same.caption + '“ enthält Rettungsdienst und wird deshalb nicht benutzt.';
       else if (same) { plan.source = 'AAO „' + same.caption + '“ (gleicher Name wie der Einsatz)'; plan.steps.push({ aao: same, clicks: 1, label: name }); return plan; }
     }
 
@@ -1032,7 +1050,7 @@
     mapped.sort((a, b) => (isGroup(b) - isGroup(a)) || (a.i - b.i));
     mapped.forEach(({ r: r0, m: pre }) => {
       let r = r0;
-      if (S.noRd && isRdLabel(r.label)) { plan.skipped.push(r.n + '× ' + r.label + ' (Rettungsdienst)'); return; }
+      if (noRdOn() && isRdLabel(r.label)) { plan.skipped.push(r.n + '× ' + r.label + ' (Rettungsdienst)'); return; }
       const rule = findRule(fast, r.label);
       if (rule) {
         // Bringt eine schon geplante AAO ein passendes Ersatzfahrzeug mit (z. B. GKW im THW-Zug), zählt es mit
@@ -1282,7 +1300,7 @@
     let best = aao; let bestT = freeTime(own);
     alts.forEach((name) => {
       const a = AAOS.find((x) => nameKey(x.caption) === nameKey(name));
-      if (!a || !document.getElementById('aao_' + a.id) || (S.noRd && aaoHasRd(a))) return;
+      if (!a || !document.getElementById('aao_' + a.id) || (noRdOn() && aaoHasRd(a))) return;
       const ty = aaoTypes(a);
       if (!ty) return;
       const t = freeTime(ty);
@@ -1401,6 +1419,171 @@
   }
 
   let applying = false;
+  /* ---------- Knopf „Rettungsdienst“ ---------- */
+  // Patienten im Einsatzfenster. Jeder Patient braucht ein RTW (oder NAW, RTH, ITH; GRTW = 3).
+  // „Wir benötigen: NEF, LNA, RTW“ je Patient zählt zusätzlich als Mindestbedarf.
+  const PATIENT_TOKEN = { LNA: 'KdoW-LNA', OrgL: 'KdoW-OrgL' };
+  const PER_PATIENT = /^(RTW|NEF|RTH|ITH|ITW|KTW|NAW|KTW Typ B)$/i;
+  function readPatients(doc) {
+    doc = doc || document;
+    const ps = Array.from(doc.querySelectorAll('.mission_patient'));
+    let n = ps.length;
+    if (!n) { const m = ((doc.getElementById('patient_button_text') || {}).textContent || '').match(/(\d+)\s+Patient/); if (m) n = Number(m[1]); }
+    const demand = {};
+    ps.forEach((p) => {
+      const a = p.querySelector('.alert');
+      const m = a && a.textContent.match(/ben(?:ö|oe)tigen:\s*(.+)/i);
+      if (!m) return;
+      new Set(m[1].split(',').map((x) => x.trim()).filter(Boolean)).forEach((tok) => {
+        const lab = PATIENT_TOKEN[tok] || tok;
+        const d = demand[lab] = demand[lab] || { n: 0, per: PER_PATIENT.test(tok) };
+        d.n += 1;
+      });
+    });
+    Object.values(demand).forEach((d) => { if (!d.per) d.n = 1; }); // LNA, OrgL: einer für den ganzen Einsatz
+    return { n, demand };
+  }
+  // Fahrzeugtypen unterwegs / vor Ort, gezählt je Typ-ID
+  function missionTypeCount(sel) {
+    const c = {};
+    document.querySelectorAll(sel + ' tbody tr a[vehicle_type_id]').forEach((a) => { const t = a.getAttribute('vehicle_type_id'); c[t] = (c[t] || 0) + 1; });
+    return c;
+  }
+  // Fahrzeuge, die einen Patienten wie ein RTW übernehmen (GRTW mit Notarzt bis zu 3)
+  const TRANSPORT_WEIGHT = { RTW: 1, NAW: 1, RTH: 1, 'RTH Winde': 1, ITH: 1, GRTW: 3 };
+  function rdTypeWeights(label) {
+    if (norm(label) === norm('RTW')) {
+      const w = {}; Object.keys(LSS_TYPES).forEach((id) => { if (TRANSPORT_WEIGHT[LSS_TYPES[id]]) w[id] = TRANSPORT_WEIGHT[LSS_TYPES[id]]; });
+      return w;
+    }
+    const w = {}; typesForLabel(label).forEach((t) => { w[t] = 1; });
+    return w;
+  }
+  const countTypes = (cnt, w) => Object.entries(cnt).reduce((n, [t, k]) => n + (w[t] || 0) * k, 0);
+  function parseRdRule(line) {
+    const m = String(line).match(/^\s*([^:]+?)\s*:\s*(.+?)\s*$/);
+    if (!m) return { label: '', raw: String(line).trim(), bad: true };
+    let expr = m[2]; let min = 0;
+    const ab = expr.match(/^(.*?)\s+ab\s+(\d+)(?:\s*Patient\w*)?$/i);
+    if (ab) { expr = ab[1]; min = Number(ab[2]); }
+    const r = { label: m[1], min, raw: line.trim() };
+    let x;
+    if ((x = expr.match(/^(\d+(?:[.,]\d+)?)\s*%(?:\s*(?:der|aller)?\s*Patient\w*)?$/i))) { r.kind = 'pct'; r.a = Number(x[1].replace(',', '.')); }
+    else if (/^(laut\s+)?Einsatz|^Wahrscheinlich/i.test(expr)) r.kind = 'chance';
+    else if ((x = expr.match(/^(\d+)\s*(?:je|pro|\/)\s*(\d+)(?:\s*Patient\w*)?$/i))) { r.kind = 'per'; r.a = Number(x[1]); r.b = Math.max(1, Number(x[2])); }
+    else if ((x = expr.match(/^(\d+)$/))) { r.kind = 'fix'; r.a = Number(x[1]); }
+    else return Object.assign(r, { bad: true });
+    return r;
+  }
+  const parseRdRules = (text) => String(text || '').split(/\n/).filter((l) => l.trim() && !/^\s*(#|\/\/)/.test(l)).map(parseRdRule).filter(Boolean);
+  function rdChance(chances, label) {
+    const c = chances || {}; const nl = norm(label);
+    const k = Object.keys(c).find((x) => norm(x) === nl) || Object.keys(c).find((x) => nl.startsWith(norm(x)) || norm(x).startsWith(nl));
+    return k ? c[k] : null;
+  }
+  async function buildRdPlan(info) {
+    const aaos = await loadAaos();
+    const plan = { source: '', steps: [], unmapped: [], skipped: [], note: '' };
+    const pat = readPatients();
+    const P = pat.n;
+    let chances = {};
+    try { chances = (await loadRequirements(info, true)).chances || {}; } catch (e) { /* ohne Wahrscheinlichkeiten */ }
+    const drv = missionTypeCount('#mission_vehicle_driving');
+    const atm = missionTypeCount('#mission_vehicle_at_mission');
+    plan.source = 'Rettungsdienst: ' + P + ' Patient' + (P === 1 ? '' : 'en');
+    const need = new Map(); // norm(label) -> { label, n }
+    const why = [];
+    const put = (label, n, text) => {
+      const k = norm(label); const cur = need.get(k);
+      if (!cur || n > cur.n) need.set(k, { label: cur ? cur.label : label, n });
+      if (text) why.push(text);
+    };
+    parseRdRules(S.rdRules).forEach((r) => {
+      if (r.bad) { why.push('Regel nicht verstanden: „' + r.raw + '“'); return; }
+      if (P < r.min) return;
+      let want = 0; let how = '';
+      if (r.kind === 'pct') { want = Math.ceil(P * r.a / 100 - 1e-9); how = r.a + ' % von ' + P; }
+      else if (r.kind === 'per') { want = Math.ceil(P / r.b) * r.a; how = r.a + ' je ' + r.b + ' Patienten'; }
+      else if (r.kind === 'fix') { want = r.a; how = 'fest'; }
+      else {
+        const ch = rdChance(chances, r.label);
+        if (ch == null) { why.push(r.label + ': keine Wahrscheinlichkeit laut Einsatz'); return; }
+        want = Math.ceil(P * ch / 100 - 1e-9); how = ch + ' % von ' + P + ' laut Einsatz';
+      }
+      const w = rdTypeWeights(r.label);
+      const have = countTypes(drv, w) + countTypes(atm, w);
+      const n = Math.max(0, want - have);
+      put(r.label, n, r.label + ': ' + want + ' (' + how + ')' + (have ? ' − ' + have + ' unterwegs/vor Ort' : '') + ' = ' + n);
+    });
+    // Was Patienten ausdrücklich melden („Wir benötigen: …“), abzüglich Fahrzeuge auf Anfahrt
+    Object.entries(pat.demand).forEach(([label, d]) => {
+      const onWay = countTypes(drv, rdTypeWeights(label));
+      const n = Math.max(0, d.n - onWay);
+      const k = norm(label);
+      if (!need.has(k) || need.get(k).n < n) put(label, n, label + ': ' + d.n + ' laut Patienten' + (onWay ? ' − ' + onWay + ' unterwegs' : '') + ' = ' + n);
+    });
+    const list = Array.from(need.values()).filter((r) => r.n > 0);
+    if (!P && !list.length) { plan.note = 'Keine Patienten im Einsatzfenster.'; return plan; }
+    plan.note = why.join('; ');
+    if (list.length) addNeedSteps(plan, list, 0, aaos);
+    plan.rd = true;
+    return plan;
+  }
+
+  /* ---------- Höchstzahl je Alarm und „Rest vorwählen“ ---------- */
+  const missionIdOf = () => (location.pathname.match(/\/missions\/(\d+)/) || [])[1] || '';
+  const REST_KEY = () => 'lssAlarmAssistent.rest.' + missionIdOf();
+  function readRest() {
+    try {
+      const r = JSON.parse(sessionStorage.getItem(REST_KEY()));
+      if (!r || Date.now() - r.t > 30 * 60 * 1000) return null;
+      const ids = r.ids.filter((id) => { const c = document.getElementById('vehicle_checkbox_' + id) || document.querySelector('.vehicle_checkbox[value="' + id + '"]'); return c && !c.disabled; });
+      return ids.length ? ids : null;
+    } catch (e) { return null; }
+  }
+  function writeRest(ids) {
+    try { if (ids && ids.length) sessionStorage.setItem(REST_KEY(), JSON.stringify({ ids, t: Date.now() })); else sessionStorage.removeItem(REST_KEY()); } catch (e) { /* egal */ }
+  }
+  // Zu viele angehakt: von jedem Fahrzeugtyp anteilig die am weitesten entfernten zurückstellen
+  // (Liste des Spiels ist nach Entfernung sortiert). Anhänger und ihr Zugfahrzeug bleiben zusammen.
+  function limitSelection(before) {
+    const lim = Number(S.maxPerAlarm) || 0;
+    if (lim <= 0) return null;
+    const all = Array.from(document.querySelectorAll('.vehicle_checkbox:checked'));
+    if (all.length <= lim) return null;
+    const fresh = all.filter((c) => !before.has(c.value || c.id));
+    let excess = all.length - lim;
+    const byVal = new Map(fresh.map((c) => [c.value, c]));
+    const seen = new Set(); const units = [];
+    fresh.forEach((c) => {
+      if (seen.has(c)) return;
+      const u = [c]; seen.add(c);
+      const tr = c.getAttribute('tractive_vehicle_id');
+      if (tr && tr !== '0' && byVal.has(tr) && !seen.has(byVal.get(tr))) { u.push(byVal.get(tr)); seen.add(byVal.get(tr)); }
+      fresh.forEach((o) => { if (!seen.has(o) && o.getAttribute('tractive_vehicle_id') === c.value) { u.push(o); seen.add(o); } });
+      units.push(u);
+    });
+    const groups = {};
+    units.forEach((u) => { const t = u[0].getAttribute('vehicle_type_id') || '?'; (groups[t] = groups[t] || { all: 0, keep: [] }).keep.push(u); groups[t].all += u.length; });
+    const drop = [];
+    while (excess > 0) {
+      const g = Object.values(groups).filter((x) => x.keep.length)
+        // Gruppe, die nach dem Zurückstellen anteilig am meisten behält; Einzelstücke (ELW SEG, LNA) zuletzt
+        .map((x) => ({ x, after: (x.keep.reduce((n, u) => n + u.length, 0) - x.keep[x.keep.length - 1].length) / x.all }))
+        .sort((a, b) => b.after - a.after || b.x.all - a.x.all).map((y) => y.x)[0];
+      if (!g) break;
+      const u = g.keep.pop();
+      drop.push(...u); excess -= u.length;
+    }
+    drop.forEach((c) => { if (c.checked) c.click(); });
+    const ids = drop.map((c) => c.value).filter(Boolean);
+    writeRest(ids);
+    return { kept: document.querySelectorAll('.vehicle_checkbox:checked').length, rest: ids.length };
+  }
+  function limitText(l) {
+    return l ? ' Höchstens ' + S.maxPerAlarm + ' je Alarm: ' + l.rest + ' Fahrzeug(e) zurückgestellt. Nach dem Alarmieren „Rest vorwählen“' + (S.hotkey ? ' (' + keyLabel(S.hotkey) + ')' : '') + '.' : '';
+  }
+
   async function applyPlan(plan, panel) {
     if (applying) return;
     applying = true;
@@ -1446,14 +1629,17 @@
         reloaded = true;
       }
       const short = want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
+      const limited = limitSelection(before);
+      if (limited) got = checkedIds().size - before.size;
       const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => (s.aao.base || s.label.replace(/^\d+× /, '').replace(/,\s*schnellstes aus \d+ Typen$/, '')) + ': ' + s.picked.join(', '));
       if (gameMsgs.length) plan.gameMsgs = gameMsgs;
       const swapTxt = plan.steps.filter((s) => s.swapped).map((s) => Object.entries(s.swapped).map(([k, v]) => v + '× ' + k + ' statt ' + s.aao.caption + ' (schneller)').join(', '));
       const trimTxt = (swapTxt.length ? swapTxt.join('; ') + '. ' : '') + (plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '');
-      panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + (plan.capped ? plan.capped.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + ' Prüfen und selbst alarmieren.' +
+      panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + (plan.capped ? plan.capped.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + limitText(limited) + ' Prüfen und selbst alarmieren.' +
         (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), (short || gameMsgs.length) ? 'warn' : 'muted');
-    } finally { GAME_MSGS = null; applying = false; }
+    } finally { GAME_MSGS = null; applying = false; if (typeof onApplied === 'function') onApplied(); }
   }
+  let onApplied = null;
 
   /* ------------------------------------------------------------------ *
    * Oberfläche
@@ -1563,10 +1749,12 @@
     const learnBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Merkt sich die AAO-Knöpfe, die du in diesem Fenster selbst geklickt hast, für alle Einsätze dieser Art.' }, 'Für diese Einsatzart merken');
     const forgetBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' } }, 'Gemerktes löschen');
     const missBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Liest die fehlenden Fahrzeuge aus dem Einsatzfenster (sonst die Anforderungen der Einsatzart) und wählt sie über deine AAO-Knöpfe und Gruppen vor. Alarmieren musst du selbst.' }, 'Fehlende vorwählen');
+    const rdBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Wählt Rettungsdienst nach Patientenzahl vor: RTW je Patient und was unter ⚙ → Rettungsdienst eingestellt ist (z. B. NEF, RTH, ELW SEG). Fahrzeuge auf Anfahrt und vor Ort werden abgezogen.' }, 'Rettungsdienst');
+    const restBtn = h('button', { type: 'button', class: 'laa-btn primary', style: { display: 'none' }, title: 'Wählt die Fahrzeuge vor, die wegen der Höchstzahl je Alarm zurückgestellt wurden.' }, 'Rest vorwählen');
     const panel = h('div', { id: 'laa-panel', class: themeClass(), 'data-version': VERSION },
       h('div', { class: 'laa-head' },
         h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key)),
-        runBtn, missBtn, S.learnHint ? learnBtn : null, forgetBtn,
+        restBtn, runBtn, missBtn, S.rdButton ? rdBtn : null, S.learnHint ? learnBtn : null, forgetBtn,
         h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
       listEl, statusEl);
     panel.status = (t, cls) => { statusEl.className = cls || 'muted'; statusEl.textContent = t; };
@@ -1618,6 +1806,39 @@
       } catch (e) { panel.status('Fehler: ' + e.message, 'warn'); }
       missBtn.disabled = false;
     };
+    const showRest = () => {
+      const r = readRest();
+      restBtn.style.display = r ? '' : 'none';
+      restBtn.textContent = 'Rest vorwählen' + (r ? ' (' + r.length + ')' : '');
+      if (S.hotkey) restBtn.title = 'Taste: ' + keyLabel(S.hotkey) + '. ' + restBtn.title.replace(/^Taste: [^.]*\. /, '');
+      return r;
+    };
+    onApplied = showRest;
+    restBtn.onclick = () => {
+      if (applying) return;
+      const ids = readRest();
+      if (!ids) { showRest(); return; }
+      const before = checkedIds();
+      ids.forEach((id) => { const c = document.getElementById('vehicle_checkbox_' + id) || document.querySelector('.vehicle_checkbox[value="' + id + '"]'); if (c && !c.checked && !c.disabled) c.click(); });
+      writeRest(null);
+      const l = limitSelection(before);
+      showRest();
+      panel.status((checkedIds().size - before.size) + ' zurückgestellte(s) Fahrzeug(e) vorgewählt.' + limitText(l) + ' Prüfen und selbst alarmieren.', 'muted');
+    };
+    rdBtn.onclick = async () => {
+      if (applying) return;
+      rdBtn.disabled = true;
+      ALLOW_RD = true;
+      try {
+        AAOS = null;
+        const rp = await buildRdPlan(info);
+        showPlan(rp);
+        if (!rp.steps.length) panel.status('Kein Rettungsdienst vorzuwählen.' + (rp.note ? ' ' + rp.note : ''), 'warn');
+        else await applyPlan(rp, panel);
+      } catch (e) { panel.status('Fehler: ' + e.message, 'warn'); }
+      ALLOW_RD = false;
+      rdBtn.disabled = false;
+    };
     const refresh = async () => {
       AAOS = null;
       plan = await buildPlan(info);
@@ -1668,6 +1889,7 @@
     // Ist beim Öffnen nichts zu tun gewesen (Meldung des Spiels kam evtl. erst später), neu einlesen
     hotkeyRun = async () => {
       if (applying) return;
+      if (readRest()) { restBtn.click(); return; }
       if (runBtn.disabled) { try { await refresh(); } catch (e) { /* Status zeigt refresh */ } }
       if (!runBtn.disabled) runBtn.click();
     };
@@ -1688,7 +1910,8 @@
 
     try {
       await refresh();
-      if (S.autoSelect && plan.steps.length && (!S.onlyIfEmpty || checkedCount() === 0)) await applyPlan(plan, panel);
+      if (showRest()) panel.status('Vom letzten Alarm sind noch Fahrzeuge zurückgestellt: „Rest vorwählen“' + (S.hotkey ? ' (' + keyLabel(S.hotkey) + ')' : '') + '.', 'warn');
+      else if (S.autoSelect && plan.steps.length && (!S.onlyIfEmpty || checkedCount() === 0)) await applyPlan(plan, panel);
     } catch (e) {
       panel.status('Fehler: ' + e.message, 'warn');
     }
@@ -1813,6 +2036,8 @@
       field('Vorschläge', chk('onlyLearned', 'nur gemerkte Einsatzarten vorwählen (keine eigenen Vorschläge aus Einsatz-AAO oder Anforderungen)')),
       field('Einsatz-AAO', chk('useNameAao', 'AAO mit genau dem Einsatznamen hat Vorrang')),
       field('Rettungsdienst', chk('noRd', 'nie automatisch vorwählen (RTW, NEF, KTW, NAW …), auch nicht über Einsatz-AAO')),
+      field('Höchstzahl je Alarm', h('span', null, h('input', { type: 'number', min: 0, max: 999, style: { width: '70px' }, value: t.maxPerAlarm, oninput: (e) => { t.maxPerAlarm = Number(e.target.value) || 0; } }),
+        h('span', { class: 'muted' }, ' Fahrzeuge (0 = unbegrenzt). Darüber wird anteilig zurückgestellt, nach dem Alarmieren „Rest vorwählen“.'))),
       field('Fahrzeugliste', chk('loadAll', 'weitere Fahrzeuge nachladen, wenn die geladenen nicht reichen')),
       field('Wahrscheinliche Fahrzeuge', h('span', null, 'mitnehmen ab ', h('input', { type: 'number', min: 0, max: 101, style: { width: '70px' }, value: t.chanceMin, oninput: (e) => { t.chanceMin = Number(e.target.value); } }), ' %  ', h('span', { class: 'muted' }, '(101 = nie, 0 = immer)'))),
       field('Knopf „merken“', chk('learnHint', 'im Einsatzfenster anzeigen'))));
@@ -1848,6 +2073,19 @@
     body.append(h('fieldset', null, h('legend', null, 'AAO durch schnellere AAO ersetzen'),
       h('p', { class: 'muted' }, 'Je Zeile „AAO: Ersatz-AAO, …“. Beispiel „RTH: RTHI“: Wo sonst „RTH“ geklickt wird, nimmt der Assistent „RTHI“, wenn dessen Fahrzeug schneller da ist. Nur in diese Richtung, auch bei gemerkten Einsatzarten. Geht nur für AAO mit festen Fahrzeugtypen oder der Klasse RTH. Eine Winde ist damit nicht garantiert.'),
       h('textarea', { rows: 3, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace', whiteSpace: 'pre' }, value: t.aaoSwap || '', oninput: (e) => { t.aaoSwap = e.target.value; } })));
+    const rdCheck = h('div', { style: { marginTop: '6px', fontSize: '12px' } });
+    const showRdCheck = () => {
+      rdCheck.innerHTML = '';
+      parseRdRules(t.rdRules).forEach((r) => rdCheck.append(h('div', { style: { color: r.bad ? '#f0b44c' : '#6fcf73' } }, r.bad ? '⚠ „' + r.raw + '“ nicht verstanden' :
+        '✓ ' + r.label + ': ' + (r.kind === 'pct' ? r.a + ' % der Patienten' : r.kind === 'per' ? r.a + ' je ' + r.b + ' Patienten' : r.kind === 'fix' ? r.a + ' fest' : 'Wahrscheinlichkeit laut Einsatz') + (r.min ? ', ab ' + r.min + ' Patienten' : ''))));
+    };
+    setTimeout(showRdCheck, 0);
+    body.append(h('fieldset', null, h('legend', null, 'Knopf „Rettungsdienst“'),
+      field('Im Einsatzfenster', chk('rdButton', 'Knopf „Rettungsdienst“ anzeigen (wählt auch vor, wenn „Rettungsdienst nie automatisch“ an ist, aber nur auf Klick)')),
+      h('p', { class: 'muted' }, 'Je Zeile „Fahrzeug: Menge“, Fahrzeug wie unter Zuordnung (RTW, NEF, RTH, KdoW-LNA, KdoW-OrgL, ELW 1 (SEG), GRTW …). Menge: „100 %“ = Anteil der Patienten (aufgerundet), „2“ = feste Anzahl, „1 je 10“ = eins je 10 Patienten, „Einsatz“ = Wahrscheinlichkeit laut Einsatz (z. B. NEF 20 %). Dahinter optional „ab 10“ = erst ab 10 Patienten. Fahrzeuge auf Anfahrt und vor Ort werden abgezogen. Was ein Patient ausdrücklich braucht („Wir benötigen: NEF, LNA“), kommt immer mindestens dazu. Beispiel: „ELW 1 (SEG): 1 ab 10“, „NEF: 30 %“, „KdoW-OrgL: 1 ab 20“.'),
+      h('textarea', { rows: 4, class: 'w-full', style: { fontFamily: 'Consolas,Menlo,monospace', whiteSpace: 'pre' }, value: t.rdRules, oninput: (e) => { t.rdRules = e.target.value; showRdCheck(); } }),
+      rdCheck,
+      h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'laa-btn', onclick: (e) => { t.rdRules = DEFAULT_RD_RULES; e.target.closest('fieldset').querySelector('textarea').value = DEFAULT_RD_RULES; showRdCheck(); } }, 'Vorgabe wiederherstellen'))));
     body.append(h('fieldset', null, h('legend', null, 'Darstellung'),
       field('Farbschema', h('select', { onchange: (e) => { t.theme = e.target.value; } },
         [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: t.theme === v }, l))))));
@@ -1867,7 +2105,7 @@
           localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
         } }, 'Alles zurücksetzen'))));
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
-      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'learnedFastest', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace', 'rdHeli', 'aaoSwap', 'noSubst'];
+      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'learnedFastest', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace', 'rdHeli', 'aaoSwap', 'noSubst', 'maxPerAlarm', 'rdButton', 'rdRules'];
       saveSettings((f) => { keys.forEach((k) => { f[k] = t[k]; }); });
       const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
       setFoot(h('span', null, 'Gespeichert.'));
