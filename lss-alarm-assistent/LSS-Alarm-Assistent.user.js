@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.12.2
+// @version      1.13.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.12.2';
+  const VERSION = '1.13.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -908,13 +908,14 @@
         const alt = S.learnedFastest !== false ? equivalentOpts(aao, fast, aaos) : null;
         if (alt) {
           const cnt = n * Math.max(1, aao.per || 1);
-          plan.steps.push({ kind: 'fastest', n: cnt, opts: alt.opts, clicks: cnt,
+          plan.steps.push({ kind: 'fastest', learnedId: id, learnedN: n, n: cnt, opts: alt.opts, clicks: cnt,
             aao: { id: 'fast:learned:' + aao.id, caption: aao.caption + ' oder gleichwertig', base: aao.caption },
             label: 'gemerkt, schnellstes aus ' + alt.opts.length + ' Typen', how: 'gemerkt',
             title: alt.opts.map((o) => LSS_TYPES[o.type]).join(', ') });
-        } else plan.steps.push({ aao, clicks: n, label: 'gemerkt' });
+        } else plan.steps.push({ aao, clicks: n, label: 'gemerkt', learnedId: id, learnedN: n });
       });
       // Gemerkt nur für eine andere Variante: mit den Anforderungen genau dieser Variante abgleichen
+      plan.learnedKey = lf.key; plan.learnedVariant = !!lf.variant;
       if (lf.variant) {
         try {
           const url = helpUrlOf(lf.key);
@@ -1471,6 +1472,10 @@
   #laa-panel .muted{color:var(--fg2)}
   #laa-panel .warn{color:var(--warn)}
   #laa-panel .ok{color:var(--ok)}
+  .laa-mini{padding:0 5px;margin-left:3px;font-size:11px;line-height:16px}
+  .laa-edit{margin-left:6px;opacity:.55}
+  li:hover>.laa-edit{opacity:1}
+  .laa-mini-sel{font-size:11px;padding:1px 4px;background:var(--in-bg);color:var(--in-fg);border:1px solid var(--in-line);border-radius:4px}
   .laa-btn{border:1px solid var(--in-line);background:var(--btn);border-radius:4px;padding:2px 8px;cursor:pointer;color:var(--fg);font:inherit}
   .laa-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   .laa-btn:disabled{opacity:.5;cursor:default}
@@ -1620,7 +1625,20 @@
       const learned = findLearned(info);
       forgetBtn.style.display = learned ? '' : 'none';
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
-      if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', s.title ? { title: 'Gleichwertig: ' + s.title } : null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : ''))))));
+      if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', s.title ? { title: 'Gleichwertig: ' + s.title } : null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : '')),
+        s.learnedId ? h('span', { class: 'laa-edit' },
+          h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'einmal weniger', onclick: () => editLearned(s.learnedId, -1) }, '−'),
+          h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'einmal mehr', onclick: () => editLearned(s.learnedId, +1) }, '+'),
+          h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'aus der Merkung entfernen', onclick: () => editLearned(s.learnedId, null) }, '✕')) : null))));
+      if (plan.learnedKey) {
+        // Weiteren AAO-Knopf zur Merkung hinzufügen, ohne alles neu zu klicken
+        const sel = h('select', { class: 'laa-mini-sel' }, h('option', { value: '' }, 'AAO hinzufügen …'),
+          aaoButtons().map((b) => ({ id: b.id.slice(4), cap: captionOf(b) })).filter((x) => /^\d+$/.test(x.id))
+            .sort((a, b) => a.cap.localeCompare(b.cap, 'de')).map((x) => h('option', { value: x.id }, x.cap)));
+        sel.onchange = () => { if (sel.value) editLearned(sel.value, +1); };
+        listEl.append(h('div', { class: 'row', style: { marginTop: '4px' } }, sel,
+          h('span', { class: 'muted' }, plan.learnedVariant ? ' Änderungen werden für diese Variante (' + info.key + ') gemerkt.' : ' Mit − + ✕ die Merkung direkt ändern.')));
+      }
       if (plan.unmapped.length) listEl.append(h('div', { class: 'warn' }, 'Ohne AAO-Zuordnung: ' + plan.unmapped.join(', ') + ' (⚙ → Zuordnung)'));
       if (plan.replaced && plan.replaced.length) listEl.append(h('div', { class: 'muted' }, 'Ersatzfahrzeuge angerechnet: ' + plan.replaced.join('; ')));
       if (plan.skipped.length) listEl.append(h('div', { class: 'muted' }, 'Nicht vorgewählt: ' + plan.skipped.join(', ')));
@@ -1629,6 +1647,23 @@
       panel.status(plan.steps.length ? 'Bereit. Der Alarm wird nie automatisch ausgelöst.' : 'Nichts vorzuwählen.');
     };
 
+    // Gemerkte Zuordnung direkt ändern: delta +1/−1, null = entfernen. Bei übernommener Variante als eigene Merkung
+    // für genau diese Variante speichern.
+    const editLearned = (aaoId, delta) => {
+      if (!plan || !plan.learnedKey) return;
+      const from = plan.learnedVariant ? plan.learnedKey : plan.learnedKey;
+      const target = plan.learnedVariant ? info.key : plan.learnedKey;
+      saveSettings((f) => {
+        f.learned = Object.assign({}, f.learned);
+        const src = f.learned[from] || { picks: {} };
+        const e = { name: src.name || info.name, picks: Object.assign({}, src.picks), t: Date.now() };
+        const id = String(aaoId);
+        if (delta == null) delete e.picks[id];
+        else { e.picks[id] = Math.max(0, (e.picks[id] || 0) + delta); if (!e.picks[id]) delete e.picks[id]; }
+        f.learned[target] = e;
+      });
+      refresh().then(() => panel.status('Merkung geändert (' + (plan.learnedVariant ? info.key : target) + ').', 'ok'));
+    };
     runBtn.onclick = () => plan && applyPlan(plan, panel);
     // Ist beim Öffnen nichts zu tun gewesen (Meldung des Spiels kam evtl. erst später), neu einlesen
     hotkeyRun = async () => {
