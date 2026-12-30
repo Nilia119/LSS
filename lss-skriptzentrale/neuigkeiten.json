@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-30", "modul": "alarm-assistent", "version": "1.14.4", "text": [
+    "„AAO hinzufügen“ ragt nicht mehr links über den Rand. Ursache war die Bootstrap-Klasse „row“ des Spiels mit ihren negativen Außenabständen; das Feld nutzt jetzt eine eigene Klasse.",
+    "Das Suchfeld erscheint erst nach einem Klick auf den neuen Knopf „+“ links neben dem Zahnrad. Der Knopf ist nur bei gemerkten Einsatzarten zu sehen, ein zweiter Klick blendet das Feld wieder aus."] },
   { "datum": "2026-12-30", "modul": "alarm-assistent", "version": "1.14.3", "text": [
     "Der Knopf „RD“ ist jetzt standardmäßig aus. Er erscheint erst, wenn du unter ⚙ → Einstellungen → Knopf „RD“ den Haken „Knopf „RD“ anzeigen“ setzt und speicherst."] },
   { "datum": "2026-12-30", "modul": "alarm-assistent", "version": "1.14.2", "text": [

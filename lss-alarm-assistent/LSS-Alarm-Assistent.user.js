@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.14.3
+// @version      1.14.4
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.14.3';
+  const VERSION = '1.14.4';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1706,7 +1706,9 @@
   #laa-box .muted,#laa-box td.muted{color:var(--fg2) !important}
   #laa-box input[type=text],#laa-box input[type=number],#laa-box select,#laa-box textarea{border:1px solid var(--in-line);border-radius:3px;padding:3px 5px;font:inherit;color:var(--in-fg);background:var(--in-bg)}
   #laa-box option{color:var(--in-fg);background:var(--in-bg)}
-  #laa-box .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  #laa-box .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px 0}
+  #laa-panel .laa-addrow{margin:4px 0 0 0;padding:0}
+  #laa-panel .laa-flex{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0;padding:0}
   #laa-box fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 12px}
   #laa-box legend{font-weight:600;padding:0 4px;width:auto;border:0;margin:0;font-size:13px}
   #laa-box .w-full{width:100%}
@@ -1772,12 +1774,14 @@
     const forgetBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' } }, 'Gemerktes löschen');
     const missBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Liest die fehlenden Fahrzeuge aus dem Einsatzfenster (sonst die Anforderungen der Einsatzart) und wählt sie über deine AAO-Knöpfe und Gruppen vor. Alarmieren musst du selbst.' }, 'Fehlende vorwählen');
     const rdBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Wählt Rettungsdienst nach Patientenzahl vor: RTW je Patient und was unter ⚙ → Rettungsdienst eingestellt ist (z. B. NEF, RTH, ELW SEG). Fahrzeuge auf Anfahrt und vor Ort werden abgezogen.' }, 'RD');
+    let addOpen = false;
+    const addBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' }, title: 'Weitere AAO zur gemerkten Einsatzart hinzufügen' }, '+');
     const restBtn = h('button', { type: 'button', class: 'laa-btn primary', style: { display: 'none' }, title: 'Wählt die Fahrzeuge vor, die wegen der Höchstzahl je Alarm zurückgestellt wurden.' }, 'Rest vorwählen');
     const panel = h('div', { id: 'laa-panel', class: themeClass(), 'data-version': VERSION },
       h('div', { class: 'laa-head' },
         h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key)),
         restBtn, S.rdButton ? rdBtn : null, runBtn, missBtn, S.learnHint ? learnBtn : null, forgetBtn,
-        h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
+        addBtn, h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
       listEl, statusEl);
     panel.status = (t, cls) => { statusEl.className = cls || 'muted'; statusEl.textContent = t; };
     alertPanel = panel;
@@ -1836,6 +1840,7 @@
       return r;
     };
     onApplied = showRest;
+    addBtn.onclick = () => { addOpen = !addOpen; refresh(); };
     restBtn.onclick = () => {
       if (applying) return;
       const ids = readRest();
@@ -1867,6 +1872,7 @@
       listEl.innerHTML = '';
       const learned = findLearned(info);
       forgetBtn.style.display = learned ? '' : 'none';
+      addBtn.style.display = learned ? '' : 'none';
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
       if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', s.title ? { title: 'Gleichwertig: ' + s.title } : null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : '')),
         s.learnedId ? h('span', { class: 'laa-edit' },
@@ -1896,8 +1902,12 @@
           if (e.key === 'Escape') { inp.blur(); }
           if (e.key === 'Enter') { e.preventDefault(); const f = pick.querySelector('.laa-pick-i'); if (f) f.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }
         };
-        listEl.append(h('div', { style: { marginTop: '4px' } }, h('div', { class: 'row' }, inp,
-          h('span', { class: 'muted' }, plan.learnedVariant ? ' Änderungen werden für diese Variante (' + info.key + ') gemerkt.' : ' Mit − + ✕ die Merkung direkt ändern.')), pick));
+        // eigene Klasse statt „row“: Bootstrap im Spiel gibt .row negative Außenabstände (ragte links über den Rand)
+        if (addOpen) {
+          listEl.append(h('div', { class: 'laa-addrow' }, h('div', { class: 'laa-flex' }, inp,
+            h('span', { class: 'muted' }, plan.learnedVariant ? ' Wird für diese Variante (' + info.key + ') gemerkt.' : ' Klick übernimmt die AAO in die Merkung.')), pick));
+          setTimeout(() => inp.focus(), 0);
+        }
       }
       if (plan.unmapped.length) listEl.append(h('div', { class: 'warn' }, 'Ohne AAO-Zuordnung: ' + plan.unmapped.join(', ') + ' (⚙ → Zuordnung)'));
       if (plan.replaced && plan.replaced.length) listEl.append(h('div', { class: 'muted' }, 'Ersatzfahrzeuge angerechnet: ' + plan.replaced.join('; ')));
