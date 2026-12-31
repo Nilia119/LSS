@@ -3,7 +3,7 @@
     "Neue Erweiterung für die Seiten der Wachen: Fahrzeugtyp, zugewiesenes Personal und Wechsel zwischen Status 2 und 6 direkt in der Fahrzeugliste.",
     "Bei der Personalzuweisung lassen sich passende freie Leute anzeigen und mit einem Klick zuweisen.",
     "Dazu Ausbildungen auf einen Blick, Leitstelle direkt umstellen, Nachfrage vor dem Ausbau und Filter in Schulen."] },
-  { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.1", "text": [
+  { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.3", "text": [
     "Gemeinsame Liste aller Fahrzeugtypen für die Erweiterungen."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.1.0", "text": [
     "Neue Erweiterung: Der Einsatzhelfer zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht, mit Wahrscheinlichkeiten, Patienten, Wasser und Personal.",
