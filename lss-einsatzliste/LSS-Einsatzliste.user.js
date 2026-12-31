@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.1.2
+// @version      0.2.0
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -17,6 +17,8 @@
     { "k": "time", "t": "bool", "d": true, "l": "Restzeit des Einsatzes", "s": "Restzeiten" },
     { "k": "patTime", "t": "bool", "d": true, "l": "Restzeit je Patient" },
     { "k": "pumpTime", "t": "bool", "d": true, "l": "Restzeit beim Abpumpen" },
+    { "k": "compact", "t": "bool", "d": true, "l": "Patienten platzsparend anzeigen", "s": "Patienten" },
+    { "k": "patMax", "t": "num", "d": 5, "m": 5, "l": "Einzeln anzeigen bis zu so vielen Patienten, darüber zusammengefasst", "h": "Ab 6 fasst das Spiel sie immer zusammen." },
     { "k": "credits", "t": "bool", "d": true, "l": "Credits im Durchschnitt", "s": "Angaben" },
     { "k": "patients", "t": "bool", "d": true, "l": "Zahl der Patienten" },
     { "k": "prisoners", "t": "bool", "d": false, "l": "Zahl der Gefangenen" },
@@ -62,6 +64,15 @@
   .lel-pat .glyphicon{margin-right:5px;top:2px}
   .lel-pat[hidden]{display:none}
   .lel-time{font-size:11px;font-variant-numeric:tabular-nums}
+  .lel-sum>[id^=patient_]{display:none!important}
+  .lel-compact [id^=mission_patients_]{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 12px;margin:0}
+  .lel-compact [id^=mission_patients_]::before,.lel-compact [id^=mission_patients_]::after{display:none}
+  .lel-compact [id^=mission_patients_]>div{width:auto;max-width:none!important;padding:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:5px;line-height:16px}
+  .lel-compact [id^=mission_patients_]>.col-md-12{grid-column:1/-1;font-size:12px}
+  .lel-compact .patient_progress{order:3;flex:0 0 100%;margin:0 0 3px}
+  .lel-compact .lel-ptime{order:2;margin-left:auto}
+  .lel-compact [id^=mission_patients_] .alert{margin:1px 0;padding:0 5px;font-size:11px;line-height:14px;font-weight:700;border-radius:3px}
+  .lel-compact .mission_list_patient_icon{max-height:14px}
   .lel-ptime{float:right;font-variant-numeric:tabular-nums;opacity:.85}` + (S.alarm ? `
   #missions_outer .mission-alarm-button{background:#2e9e3f none;border-color:#23802f;color:#fff;font-size:12px;font-weight:700;line-height:1.5;padding:1px 17px;vertical-align:middle;text-shadow:none}
   #missions_outer .mission-alarm-button:hover,#missions_outer .mission-alarm-button:focus{background:#37b54a none;color:#fff}` : '');
@@ -175,6 +186,33 @@
     return !!p && !p.classList.contains('panel-success') && (d.average_credits || 0) >= (+S.shareMin || 0);
   }
 
+  /* Patienten: ab einer einstellbaren Zahl zusammenfassen, Hinweise wie „Wir benötigen: NEF“ kürzen.
+   * Das Spiel schreibt Texte bei jeder Änderung neu, danach läuft das hier wieder. */
+  const short = (t) => t.replace(/Wir benötigen:\s*/, '');
+  function patients(id) {
+    const box = document.getElementById('mission_patients_' + id);
+    if (!box) return;
+    const single = [...box.children].filter((x) => /^patient_\d+$/.test(x.id));
+    const group = single.length > Math.min(5, +S.patMax >= 0 ? +S.patMax : 5);
+    let sum = box.querySelector(':scope>.lel-psum');
+    box.classList.toggle('lel-sum', group);
+    if (!group && sum) { sum.remove(); sum = null; }
+    if (group) {
+      const need = {};
+      single.forEach((x) => { const m = x.querySelector('.alert'); const t = m && m.textContent.trim(); if (t) need[t] = (need[t] || 0) + 1; });
+      const key = JSON.stringify([single.length, need]);
+      if (!sum) { sum = el('div', 'col-md-12 lel-psum'); box.append(sum); }
+      if (sum.lelKey !== key) {
+        sum.lelKey = key;
+        sum.replaceChildren(el('strong', '', single.length + (single.length === 1 ? ' Patient' : ' Patienten')), ...Object.entries(need).map(([t, n]) => el('div', 'alert alert-danger', n + 'x ' + t)));
+      }
+    }
+    if (S.compact) box.querySelectorAll('.alert').forEach((a) => {
+      const n = a.lastChild;
+      if (n && n.nodeType === 3 && n.data.includes('Wir benötigen:')) { a.title = a.textContent; n.data = short(n.data); }
+    });
+  }
+
   function decorate(e) {
     const id = e.getAttribute('mission_id');
     const head = document.getElementById('mission_panel_heading_' + id);
@@ -232,6 +270,7 @@
       L.btns.append(b);
     } else if (!may && L.share) { L.share.remove(); L.share = null; }
     if (L.cr) setText(L.cr, d.average_credits ? '~ ' + num.format(d.average_credits) : '');
+    patients(id);
     const pat = now0(d.patients_count)[0], pris = now0(d.prisoners_count)[0];
     setText(L.patN, num.format(pat));
     L.pat.hidden = !(S.patients && pat);
@@ -286,6 +325,8 @@
     redo();
   });
   wrap('patientMarkerAddCombined', redo);
+  wrap('patientDelete', redo);
+  if (S.compact) outer.classList.add('lel-compact');
   outer.querySelectorAll('[id^=mission_list]').forEach((l) => new MutationObserver(redo).observe(l, { childList: true }));
   redo();
   setInterval(tick, 1000);
