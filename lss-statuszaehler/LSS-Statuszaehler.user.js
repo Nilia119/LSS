@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statuszähler
 // @namespace    lss-statuszaehler
-// @version      0.1.2
+// @version      0.1.3
 // @description  Zeigt über dem Funk, wie viele deiner Fahrzeuge in welchem Status sind. Ein Klick blendet die Funksprüche dieses Status aus oder ein.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -84,11 +84,35 @@
   showFilter();
 
   // Das Spiel zählt selbst. Nach Funksprüchen wird höchstens alle 10 Sekunden neu gefragt, sonst alle 5 Minuten.
+  // Dabei übersieht es die Dienstzeiten: Fahrzeuge, die gerade nicht im Dienst sind, zählt es als Status 2 statt 6.
+  // Welche das sind, steht in der Fahrzeugliste (höchstens 15 Minuten alt).
+  let own = null, ownAt = 0;
+  function vehicles() {
+    if (window.__lssData) return window.__lssData.vehicles();
+    if (!own || Date.now() - ownAt > 15 * 60 * 1000) {
+      ownAt = Date.now();
+      own = fetch('/api/vehicles', { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))));
+      own.catch(() => { own = null; });
+    }
+    return own;
+  }
+  function offDuty(v, h) {
+    const a = +v.working_hour_start || 0, b = +v.working_hour_end || 0;
+    if (a === b || (v.fms_real !== 2 && v.fms_real !== 6)) return false;   // ohne Dienstzeit oder noch unterwegs
+    return a < b ? h < a || h >= b : h >= b && h < a;                       // zweite Form: Dienst über Mitternacht
+  }
   let last = 0, timer = null;
   function load() {
     timer = null;
     last = Date.now();
-    fetch('/api/vehicle_states', { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))).then((d) => {
+    Promise.all([
+      fetch('/api/vehicle_states', { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))),
+      vehicles().catch(() => [])
+    ]).then(([d, list]) => {
+      const h = new Date().getHours();
+      const off = Math.min(d[2] || 0, list.filter((v) => offDuty(v, h)).length);
+      d[2] = (d[2] || 0) - off;
+      d[6] = (d[6] || 0) + off;
       const all = Object.values(d).reduce((a, b) => a + b, 0);
       for (const n of STATES) {
         const c = d[n] || 0;
