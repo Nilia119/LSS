@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statuszähler
 // @namespace    lss-statuszaehler
-// @version      0.1.0
+// @version      0.1.1
 // @description  Zeigt über dem Funk, wie viele deiner Fahrzeuge in welchem Status sind. Ein Klick blendet die Funksprüche dieses Status aus oder ein.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -23,8 +23,7 @@
     { "k": "s7", "t": "bool", "d": true, "l": "Status 7 (Patient oder Gefangener an Bord)" },
     { "k": "s9", "t": "bool", "d": true, "l": "Status 9 (wartet auf Zuweisung)" },
     { "k": "percent", "t": "bool", "d": true, "l": "Anteil in Prozent anzeigen", "s": "Darstellung" },
-    { "k": "digits", "t": "num", "d": 0, "l": "Nachkommastellen" },
-    { "k": "blink", "t": "bool", "d": true, "l": "Status 5 hervorheben, solange ein Sprechwunsch offen ist" }
+    { "k": "digits", "t": "num", "d": 0, "l": "Nachkommastellen" }
   ];
   if (window.__lssStatuszaehler || window.top !== window || location.pathname !== '/') return;
   window.__lssStatuszaehler = { kind: LSZ_KIND };
@@ -45,8 +44,8 @@
   style.textContent = '#lss-sz{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:12px;font-weight:normal}' +
     '#lss-sz button{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;color:inherit;font-variant-numeric:tabular-nums}' +
     '#lss-sz button[aria-pressed=false]{opacity:.45;text-decoration:line-through}' +
-    '#lss-sz .building_list_fms{background-image:none!important;animation:none!important}' +   // das Spiel lässt die 5 blinken
-    '#lss-sz .alarm{outline:2px solid #f0b44c;outline-offset:2px;border-radius:3px}';
+    // Status 5 ruhig und kräftig rot, genau wie in der Funkliste mit dem Sprechwunsch-Assistenten
+    '#lss-sz .building_list_fms_5{animation:none!important;background:#f00 none!important;color:#fff!important;font-weight:bold;border:1px solid #fff;box-shadow:0 0 6px 2px rgba(255,0,0,.9)}';
   document.head.append(style, rules);
 
   const bar = document.createElement('div');
@@ -96,7 +95,6 @@
         const c = d[n] || 0;
         cells[n].text.textContent = num.format(c) + (S.percent && all ? ' (' + pct.format(c / all * 100) + ' %)' : '');
       }
-      if (cells[5]) cells[5].b.classList.toggle('alarm', !!S.blink && d[5] > 0);
     }).catch((e) => console.warn('[Statuszähler]', e));
   }
   function soon() { if (!timer) timer = setTimeout(load, Math.max(1500, last + 10000 - Date.now())); }
