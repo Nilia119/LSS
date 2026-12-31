@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.3.2
+// @version      0.4.0
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -19,6 +19,7 @@
     { "k": "pumpTime", "t": "bool", "d": true, "l": "Restzeit beim Abpumpen" },
     { "k": "compact", "t": "bool", "d": true, "l": "Patienten platzsparend anzeigen", "s": "Patienten" },
     { "k": "patMax", "t": "num", "d": 20, "m": 20, "l": "Einzeln anzeigen bis zu so vielen Patienten, darüber zusammengefasst", "h": "Höchstens 20. Bei größeren Einsätzen werden die Patienten nachgeladen, sobald der Einsatz zu sehen ist." },
+    { "k": "needSum", "t": "bool", "d": true, "l": "Bedarf aller Patienten als Summe darunter anzeigen (z. B. 9x LNA, 1x RTW)" },
     { "k": "credits", "t": "bool", "d": true, "l": "Credits im Durchschnitt", "s": "Angaben" },
     { "k": "patients", "t": "bool", "d": true, "l": "Zahl der Patienten" },
     { "k": "prisoners", "t": "bool", "d": false, "l": "Zahl der Gefangenen" },
@@ -241,6 +242,31 @@
 
   /* Patienten: ab einer einstellbaren Zahl zusammenfassen, Hinweise wie „Wir benötigen: NEF“ kürzen.
    * Das Spiel schreibt Texte bei jeder Änderung neu, danach läuft das hier wieder. */
+  // Bedarf aller Patienten nach Fahrzeug: „30x OrgL, RTW“ zählt für beide. Fehlt, wenn die Zeile nichts Neues sagen würde.
+  function needSum(id, box, single, group) {
+    const all = {};
+    let mixed = false;
+    const add = (text, times) => {
+      const parts = short(text).split(',').map((x) => x.trim()).filter(Boolean);
+      if (parts.length > 1) mixed = true;
+      parts.forEach((x) => { const m = /^(\d+)x?\s+(.+)$/.exec(x); const k = m ? m[2] : x; all[k] = (all[k] || 0) + times * (m ? +m[1] : 1); });
+    };
+    const sum = document.getElementById('mission_patient_summary_' + id);
+    if (single.length) single.forEach((x) => { const a = x.querySelector('.alert'); if (a) add(a.textContent, 1); });
+    else if (sum) sum.querySelectorAll('.alert').forEach((a) => { const m = /^\s*([\d.]+)x\s*(.*)$/s.exec(a.textContent); if (m) add(m[2], +m[1].replace(/\./g, '')); });
+    const show = single.length && !group ? single.length > 1 : mixed;
+    const text = show ? Object.entries(all).sort((a, b) => b[1] - a[1]).map(([k, n]) => num.format(n) + 'x ' + k).join(', ') : '';
+    let x = box.querySelector(':scope>.lel-need');
+    if (!text) { if (x) x.remove(); return; }
+    if (!x) {
+      x = el('div', 'col-md-12 lel-need');
+      const a = el('div', 'alert alert-danger');
+      a.append(el('span', '', 'Summe Patienten: '), el('b'));
+      x.append(a);
+    }
+    setText(x.querySelector('b'), text);
+    if (box.lastElementChild !== x) box.append(x);
+  }
   const short = (t) => t.replace(/Wir benötigen:\s*/, '');
   function patients(id) {
     const box = document.getElementById('mission_patients_' + id);
@@ -261,6 +287,7 @@
         sum.replaceChildren(el('strong', '', single.length + (single.length === 1 ? ' Patient' : ' Patienten')), ...Object.entries(need).map(([t, n]) => el('div', 'alert alert-danger', n + 'x ' + t)));
       }
     }
+    if (S.needSum) needSum(id, box, single, group);
     if (S.compact) box.querySelectorAll('.alert').forEach((a) => {
       const n = a.lastChild;
       if (n && n.nodeType === 3 && n.data.includes('Wir benötigen:')) { a.title = a.textContent; n.data = short(n.data); }

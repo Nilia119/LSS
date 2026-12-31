@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.4.0", "text": [
+    "Unter den Patienten steht jetzt der Bedarf aller zusammen, nach Fahrzeug gezählt (z. B. 9x LNA, 1x RTW). Abschaltbar."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.15.2", "text": [
     "Fehlende „Wasserwerfer“ wurden als Wassermenge gelesen („Ohne AAO-Zuordnung: 3 l Wasser“) und nicht nachgewählt. Jetzt werden sie als Fahrzeuge erkannt.",
     "Bringt eine kleine Gruppen-AAO Fahrzeuge mit, die gerade nicht gebraucht werden, wählt der Assistent das fehlende Fahrzeug direkt als schnellstes freies aus. Beispiel: „1 Zug Bepol“ für einen fehlenden leBefKw hätte 3 GruKw mitgebracht.",
