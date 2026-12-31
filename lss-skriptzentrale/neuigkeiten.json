@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "schnellknoepfe", "version": "0.2.1", "text": [
+    "Erweiterungen „Einsatzbereit“ schalten: Lehnt das Spiel die Anfrage im Hintergrund ab, wird automatisch normal geklickt, mit Neuladen der Seite."] },
   { "datum": "2026-12-31", "modul": "schnellknoepfe", "version": "0.2.0", "text": [
     "Gefangene aus dem Einsatz abtransportieren: Die Seite bleibt stehen, nur Anzahl, freie Zellen und Fahrzeuge werden im Hintergrund erneuert."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.6", "text": [
