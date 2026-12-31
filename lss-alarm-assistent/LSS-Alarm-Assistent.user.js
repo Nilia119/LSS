@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.15.1
+// @version      1.15.2
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.15.1';
+  const VERSION = '1.15.2';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -389,7 +389,7 @@
         const size = (a) => Object.entries(a.entries || {}).filter(([k, v]) => v > 0 && !NON_VEHICLE_KEYS.test(k)).reduce((n, [, v]) => n + v, 0);
         const g = aaos.filter((a) => !a.single && keys.some((k) => (a.entries || {})[k] > 0) && size(a) <= 5 && !(noRdOn() && aaoHasRd(a)))
           .sort((x, y) => size(x) - size(y) || x.caption.length - y.caption.length);
-        if (g.length) aao = Object.assign({}, g[0], { per: keys.reduce((n, k) => Math.max(n, Number((g[0].entries || {})[k]) || 0), 0) || 1 });
+        if (g.length) { aao = Object.assign({}, g[0], { per: keys.reduce((n, k) => Math.max(n, Number((g[0].entries || {})[k]) || 0), 0) || 1 }); how = 'kleine Gruppe'; }
       }
       // 2) passender Name
       if (!aao) {
@@ -765,7 +765,8 @@
         const name = cells[0];
         const n = Number(String(cells[col]).replace(/\./g, '').replace(',', '.'));
         if (!name || !Number.isFinite(n) || n <= 0) return;
-        if (/wasser/i.test(name) && !/(GW|SW|wagen|fahrzeug|tank)/i.test(name)) { water += n; return; }
+        // Wassermenge, aber nicht Fahrzeuge wie „Wasserwerfer“ oder „GW-L2 Wasser“
+        if (/wasser/i.test(name) && !/(GW|SW|wagen|fahrzeug|tank|werfer|WaWe|rettung)/i.test(name)) { water += n; return; }
         if (/sonderl(ö|oe)schmittel$|schaum|personal|^\d/i.test(name) && !/(fahrzeug|wagen|anh|ab-|tlf|lf)/i.test(name.replace(/sonderl(ö|oe)schmittel/i, ''))) return;
         const lab = matchMissingLabel(name, known);
         if (lab) out.push({ label: lab, n }); else unknown.push(n + ' ' + name);
@@ -1074,7 +1075,10 @@
     // Gruppen-AAO zuerst einplanen, damit ihre Mitfahrer bei den übrigen Anforderungen angerechnet werden
     const mapped = need.map((r, i) => ({ r, i, m: findRule(fast, r.label) ? null : resolveMapping(r.label, aaos, r.n) }));
     const isGroup = (x) => x.m && !x.m.aao.single && Object.keys(x.m.aao.entries || {}).length > 1;
-    mapped.sort((a, b) => (isGroup(b) - isGroup(a)) || (a.i - b.i));
+    // Gruppen, die nur Benötigtes bringen (z. B. „1 Zug Wasserwerfer“ = leBefKw + 3 WaWe), vor solchen mit Überschuss
+    const allKeys = new Set(); need.forEach((x) => (CLASS_MAP[x.label] || []).forEach((k) => allKeys.add(k)));
+    const pure = (x) => (isGroup(x) && Object.entries(x.m.aao.entries || {}).every(([k, v]) => !(v > 0) || NON_VEHICLE_KEYS.test(k) || allKeys.has(k)) ? 1 : 0);
+    mapped.sort((a, b) => (isGroup(b) - isGroup(a)) || (pure(b) - pure(a)) || (a.i - b.i));
     mapped.forEach(({ r: r0, m: pre }) => {
       let r = r0;
       if (noRdOn() && isRdLabel(r.label)) { plan.skipped.push(r.n + '× ' + r.label + ' (Rettungsdienst)'); return; }
@@ -1088,7 +1092,22 @@
         plan.steps.push({ kind: 'fastest', n: r.n, opts, clicks: r.n, aao: { id: 'fast:' + r.label, caption: opts.map((o) => LSS_TYPES[o.type]).join('/') + ' (schnellste)' }, label: r.n + '× ' + r.label, how: 'Regel' });
         return;
       }
-      const m = pre;
+      let m = pre;
+      // Kleine Gruppen-AAO (z. B. „1 Zug Bepol“ für 1 leBefKw) bringt Fahrzeuge mit, die gerade niemand braucht
+      // (3 GruKw): dann das Fahrzeug lieber direkt als schnellstes freies anhaken
+      if (m && m.how === 'kleine Gruppe') {
+        const neededKeys = new Set(); need.forEach((x) => (CLASS_MAP[x.label] || []).forEach((k) => neededKeys.add(k)));
+        const extra = Object.entries(m.aao.entries || {}).filter(([k, v]) => v > 0 && !NON_VEHICLE_KEYS.test(k) && !neededKeys.has(k));
+        const types = typesForLabel(r.label);
+        if (extra.length && types.length) {
+          const nn = r.n - covered(r.label);
+          if (nn <= 0) { plan.skipped.push(r.n + '× ' + r.label + ' (kommt schon mit einer anderen AAO mit)'); return; }
+          plan.steps.push({ kind: 'fastest', n: nn, clicks: nn, opts: types.map((type) => ({ type, aaoName: '', aao: null })),
+            aao: { id: 'fast:direct:' + r.label, caption: types.map((t) => LSS_TYPES[t]).join('/') + ' (schnellste)' },
+            label: nn + '× ' + r.label + ' (direkt statt „' + m.aao.caption + '“, das brächte nicht benötigte Fahrzeuge mit)', how: 'direkt' });
+          return;
+        }
+      }
       if (!m) { plan.unmapped.push(r.n + '× ' + r.label); return; }
       const ex = plan.steps.find((s) => s.aao.id === m.aao.id);
       if (ex) { // gleiche AAO für mehrere Anforderungen: nicht doppelt
