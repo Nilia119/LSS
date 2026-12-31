@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.6", "text": [
+    "Wie oft eine AAO angeklickt wurde, steht jetzt vor dem Namen, zum Beispiel „2x FuStW“, statt als blaue Zahl. Die Anzeige ist wieder an und abschaltbar."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.5", "text": [
     "Der Knopf „Mehr Fahrzeuge laden“ oben geht über die ganze Breite, wie der über der Fahrzeugliste."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.0", "text": [

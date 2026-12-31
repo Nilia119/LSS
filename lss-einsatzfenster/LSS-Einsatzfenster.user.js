@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.3.5
+// @version      0.3.6
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -21,7 +21,7 @@
     { "k": "patients", "t": "bool", "d": true, "l": "Zusammenfassung, was die Patienten brauchen", "s": "Patienten" },
     { "k": "patTime", "t": "bool", "d": true, "l": "Restzeit je Patient" },
     { "k": "patFold", "t": "num", "d": 12, "l": "Patienten einklappen ab dieser Zahl (0 = nie)" },
-    { "k": "aaoCount", "t": "bool", "d": false, "l": "Zählen, wie oft eine AAO angeklickt wurde", "s": "AAO und Auswahl" },
+    { "k": "aaoCount", "t": "bool", "d": true, "l": "Vor den Namen schreiben, wie oft eine AAO angeklickt wurde (2x FuStW)", "s": "AAO und Auswahl" },
     { "k": "aaoMark", "t": "bool", "d": true, "l": "Angeklickte AAO umranden" },
     { "k": "aaoColor", "t": "color", "d": "#7d026b", "l": "Farbe der Umrandung" },
     { "k": "aaoWidth", "t": "num", "d": 2, "l": "Breite der Umrandung in Pixel" },
@@ -174,7 +174,7 @@
   #lef-wrap tbody tr{color:#fff;font-weight:700}
   #lef-wrap tbody tr.lef-ok{color:#35e36b}
   .lef-hide{display:none!important}
-  .lef-n{margin-left:4px}
+  [data-lef-n]::before{content:attr(data-lef-n) 'x ';font-weight:700}
   .lef-age{display:inline-block;margin-left:8px;padding:0 5px;border:2px solid transparent;border-radius:3px;white-space:nowrap}.lef-age.lef-day1{border-color:#ff0}.lef-age.lef-day2{border-color:#f00}
   .lef-aao{outline:${Math.min(8, Math.max(1, +S.aaoWidth || 2))}px solid ${/^#[0-9a-f]{6}$/i.test(S.aaoColor) ? S.aaoColor : '#7d026b'}}
   #lef-time{margin-left:5px;font-variant-numeric:tabular-nums}#lef-time:empty{display:none}
@@ -390,14 +390,14 @@
       const b = ev.target.closest && ev.target.closest('a.aao, a.vehicle_group');
       if (!b || b.hasAttribute('disabled')) return;
       if (b.getAttribute('reset') === 'true') {
-        document.querySelectorAll('.lef-n').forEach((x) => x.remove());
+        document.querySelectorAll('[data-lef-n]').forEach((x) => x.removeAttribute('data-lef-n'));
         document.querySelectorAll('.lef-aao').forEach((x) => x.classList.remove('lef-aao'));
       }
       if (S.aaoMark) b.classList.add('lef-aao');
-      if (S.aaoCount) {
-        let n = b.querySelector('.lef-n');
-        if (!n) { n = el('span', { className: 'label label-primary lef-n', textContent: '0', title: 'So oft angeklickt' }); b.append(n); }
-        n.textContent = String(+n.textContent + 1);
+      // Der Zähler kommt aus dem CSS: So bleibt der Name der AAO für andere Module unverändert
+      if (S.aaoCount && b.getAttribute('reset') !== 'true') {
+        const name = [...b.children].find((x) => x.tagName === 'SPAN' && !x.id && !x.className) || b;
+        name.dataset.lefN = String((+name.dataset.lefN || 0) + 1);
       }
     }, true);
   }
