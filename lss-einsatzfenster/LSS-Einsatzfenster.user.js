@@ -1,0 +1,345 @@
+// ==UserScript==
+// @name         LSS Einsatzfenster
+// @namespace    lss-einsatzfenster
+// @version      0.1.0
+// @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
+// @include      https://www.leitstellenspiel.de/*
+// @include      https://leitstellenspiel.de/*
+// @run-at       document-idle
+// @grant        none
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  const LSZ_KIND = 'erweiterung';
+  const STORE_KEY = 'lssEinsatzfenster.v1';
+  const LSZ_OPTIONS = [
+    { "k": "missing", "t": "bool", "d": true, "l": "Fehlende Fahrzeuge als Tabelle mit Anfahrt, Auswahl und Rest", "s": "Kopf des Einsatzes" },
+    { "k": "age", "t": "bool", "d": true, "l": "Eingang und Alter des Einsatzes" },
+    { "k": "ageHours", "t": "num", "d": 24, "l": "Roter Rahmen ab diesem Alter in Stunden (0 = nie)" },
+    { "k": "loadMore", "t": "bool", "d": true, "l": "Knopf „Mehr Fahrzeuge laden“ auch oben" },
+    { "k": "patients", "t": "bool", "d": true, "l": "Zusammenfassung, was die Patienten brauchen", "s": "Patienten" },
+    { "k": "patTime", "t": "bool", "d": true, "l": "Restzeit je Patient" },
+    { "k": "patFold", "t": "num", "d": 12, "l": "Patienten einklappen ab dieser Zahl (0 = nie)" },
+    { "k": "aaoCount", "t": "bool", "d": true, "l": "Zählen, wie oft eine AAO angeklickt wurde", "s": "AAO und Auswahl" },
+    { "k": "aaoMark", "t": "bool", "d": true, "l": "Angeklickte AAO umranden" },
+    { "k": "aaoColor", "t": "color", "d": "#7d026b", "l": "Farbe der Umrandung" },
+    { "k": "aaoWidth", "t": "num", "d": 2, "l": "Breite der Umrandung in Pixel" },
+    { "k": "time", "t": "bool", "d": true, "l": "Längste Anfahrtszeit der Auswahl neben „Alarmieren“" },
+    { "k": "staging", "t": "bool", "d": true, "l": "Ausgewählte Fahrzeuge aus dem Bereitstellungsraum zählen" }
+  ];
+  if (window.__lssEinsatzfenster || !/^\/missions\/\d+\/?$/.test(location.pathname)) return;
+  const info = document.getElementById('mission_general_info');
+  if (!info) return;
+  window.__lssEinsatzfenster = { kind: LSZ_KIND };
+  const S = {};
+  LSZ_OPTIONS.forEach((o) => { S[o.k] = o.d; });
+  try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* Vorgaben gelten */ }
+
+  /* ---------- Welche Fahrzeugtypen zählen für welche Anforderung ----------
+   * [Wortlaut der Anforderung, Typnummern]. Die erste passende Zeile gilt.
+   * Die Nummer steht in der Adresse des Fahrzeugs im Fahrzeugmarkt. Neue Fahrzeuge hier von Hand eintragen.
+   */
+  const LF = [0, 1, 6, 7, 8, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 30, 37, 87, 88, 89, 90, 107, 119, 121, 163, 166, 167, 187, 188, 189];
+  const RW = [4, 47, 162], OEL = [10, 49], FUSTW = [32, 103, 184];
+  const NEEDS = [
+    [/Löschfahrzeug.*Rüstwagen.*Öl/i, [...LF, ...RW, ...OEL]],
+    [/Löschfahrzeug.*Rüstwagen/i, [...LF, ...RW]],
+    [/^Feuerlöschpumpe/i, [...LF, 101, 102]],
+    [/^Löschfahrzeug|^LF$/i, LF],
+    [/Schmutzwasserpumpe/i, [101, 102]],
+    [/^ELW ?2/i, [34, 78, 129]],
+    [/^ELW ?1 \(SEG\)/i, [59]],
+    [/^ELW Bergrettung/i, [151]],
+    [/^ELW ?1/i, [3, 34, 78, 128, 129]],
+    [/Teleskopmast|^TM/i, [85]],
+    [/Drehleiter|^DLK/i, [2, 85]],
+    [/RW.?Schiene|Bahnrettung/i, [162, 163, 164]],
+    [/^Rüstwagen|^RW$/i, [...RW, 30, 90, 39, 163]],
+    [/^GW-?A\b|Atemschutz/i, [5, 48]],
+    [/^GW-?Öl|Gerätewagen Öl/i, OEL],
+    [/^GW-?Mess/i, [12]],
+    [/^GW-?Gefahrgut/i, [27, 77]],
+    [/^Dekon/i, [53, 54]],
+    [/Schlauchwagen/i, [11, 13, 14, 15, 16, 62, 101, 102, 143, 190, 191, 192]],
+    [/Höhenrettung \(Berg/i, [155, 158]],
+    [/Höhenrettung/i, [33, 155, 158]],
+    [/Feuerwehrkr[aä]n|FwK|Mobilkr[aä]n/i, [57, 182]],
+    [/Lüfter/i, [114, 115, 116]],
+    [/Turbolöscher/i, [86]],
+    [/^ULF/i, [84]],
+    [/Werkfeuerwehr/i, [83]],
+    [/Flugfeld|^FLF/i, [75]],
+    [/Rettungstreppe/i, [76]],
+    [/Taucher/i, [63, 69]],
+    [/Seenotrettungsboot/i, [159, 160]],
+    [/Seenotrettungskreuzer/i, [159]],
+    [/Hubschrauber \(Seenot/i, [161]],
+    [/^Boot/i, [66, 67, 68, 70, 71]],
+    [/GW-?Waldbrand/i, [190, 191, 192]],
+    [/^TLF-?W/i, [187, 188, 189]],
+    [/Drohne/i, [125, 126, 127, 128, 129]],
+    [/Tierrettung/i, [185, 186]],
+    [/^NEA ?200/i, [112, 113, 180]],
+    [/^NEA ?50/i, [110, 111, 112, 113, 175, 179]],
+    [/Rettungshund/i, [91, 92]],
+    [/Funkstreifenwagen \(Dienst|\(DGL\)/i, [103]],
+    [/\(AP\)/i, [184]],
+    [/Funkstreifenwagen.*Zivil.*rad/i, [...FUSTW, 98, 95]],
+    [/Funkstreifenwagen.*Zivil/i, [...FUSTW, 98]],
+    [/Funkstreifenwagen.*rad/i, [...FUSTW, 95]],
+    [/Funkstreifenwagen|^FuStW/i, FUSTW],
+    [/Zivilstreife/i, [98]],
+    [/Polizeimotorr/i, [95]],
+    [/Polizeihubschrauber/i, [61, 156]],
+    [/DHuFüKW/i, [94]],
+    [/GruKw/i, [50]],
+    [/leBefKw/i, [35]],
+    [/GefKw/i, [52]],
+    [/LauKw/i, [165]],
+    [/Wasserwerfer|WaWe/i, [72]],
+    [/Polizeipferd/i, [134, 135, 136, 137]],
+    [/^SEK/i, [79, 80]],
+    [/^MEK/i, [81, 82]],
+    [/^FüKW \(THW/i, [144]],
+    [/^FüKW/i, [51]],
+    [/^GKW/i, [39]],
+    [/^MTW-?TZ/i, [40]],
+    [/BrB\)/i, null],
+    [/^MzGW ?SB/i, [109]],
+    [/^MzGW/i, [41]],
+    [/LKW K ?9/i, [42]],
+    [/BRmG/i, [43]],
+    [/Drucklufterzeugung|Anh DLE/i, [44]],
+    [/FüKomKW/i, [145]],
+    [/Anh FüLa/i, [146]],
+    [/FmKW/i, [147]],
+    [/FGr K$/i, [148]],
+    [/^GW-?TeSi/i, [171]],
+    [/^LKW Technik/i, [172]],
+    [/^MTW-?TeSi/i, [173]],
+    [/^Anh ?TeSi/i, [174]],
+    [/GW-?Bergrettung/i, [149, 150]],
+    [/Bergrettungsfahrzeug/i, [149, 150, 151, 152, 157, 158]],
+    [/Schneefahrzeug/i, [154]],
+    [/^ATV/i, [152]],
+    [/mit Winde/i, [156, 157]],
+    [/Außenlast/i, [96]],
+    [/^GW-?San/i, [60]],
+    [/^LNA|KdoW-?LNA/i, [55]],
+    [/^OrgL|KdoW-?OrgL/i, [56]],
+    [/^RTW/i, [28, 73, 74]],
+    [/^NEF/i, [29, 31, 74, 149, 157, 193]]
+  ];
+  const BRB = [[/^MzGW/i, [181]], [/Plattform/i, [183]]];
+  function typesFor(name) {
+    const list = /BrB\)/i.test(name) ? BRB : NEEDS;
+    const hit = list.find((r) => r[0].test(name));
+    return hit && hit[1];
+  }
+
+  const $ = window.jQuery;
+  const style = document.createElement('style');
+  style.textContent = `
+  #lef-need{margin:0;background:rgba(0,0,0,.25);border-radius:4px}
+  #lef-need th,#lef-need td{padding:2px 10px;text-align:right;font-variant-numeric:tabular-nums;border:0}
+  #lef-need th:first-child,#lef-need td:first-child{text-align:left}
+  #lef-need tr.lef-ok{opacity:.55}
+  #lef-need td.lef-rest{font-weight:700}
+  #lef-wrap{display:inline-block;max-width:100%;overflow-x:auto;margin-bottom:6px}
+  .lef-hide{display:none!important}
+  .lef-n{margin-left:4px}
+  .lef-old{outline:3px solid #d9534f;outline-offset:-3px}
+  .lef-aao{outline:${Math.min(8, Math.max(1, +S.aaoWidth || 2))}px solid ${/^#[0-9a-f]{6}$/i.test(S.aaoColor) ? S.aaoColor : '#7d026b'}}
+  #lef-sel{color:#fff;margin:0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .lef-pt{float:right;font-variant-numeric:tabular-nums}`;
+  document.head.append(style);
+
+  function el(tag, props, ...kids) {
+    const e = Object.assign(document.createElement(tag), props || {});
+    e.append(...kids);
+    return e;
+  }
+  const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const p2 = (n) => String(n).padStart(2, '0');
+  function dur(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+    return (h ? h + ':' + p2(m) : m) + ':' + p2(sec % 60);
+  }
+
+  /* ---------- Auswahl und Anfahrt ---------- */
+  function selected() {
+    const m = new Map();   // ein Fahrzeug steht in mehreren Reitern, zählt aber nur einmal
+    document.querySelectorAll('.vehicle_checkbox:checked').forEach((c) => m.set(c.value, c));
+    return [...m.values()];
+  }
+  const driving = () => [...document.querySelectorAll('#mission_vehicle_driving tbody a[vehicle_type_id]')].map((a) => +a.getAttribute('vehicle_type_id'));
+
+  /* ---------- Fehlende Fahrzeuge ---------- */
+  let wrap = null, needs = [];
+  function readNeeds() {
+    const box = document.getElementById('missing_text');
+    const src = box && box.querySelector('[data-requirement-type="vehicles"]');
+    needs = [];
+    if (src) {
+      const t = clean(src.textContent).replace(/^[^:]*:\s*/, '');
+      const parts = t.split(/[,;]\s*(?=\d)/).filter(Boolean).map((x) => x.match(/^([\d.]+)\s*x?\s*(.+?)[.,;]?$/));
+      // Unerwarteter Text: dann bleibt die Meldung des Spiels stehen
+      if (parts.length && parts.every(Boolean)) needs = parts.map((m) => ({ n: +m[1].replace(/\./g, ''), name: m[2], types: typesFor(m[2]) }));
+    }
+    if (!wrap && needs.length) { wrap = el('div', { id: 'lef-wrap' }); box.before(wrap); }
+    if (wrap) wrap.classList.toggle('lef-hide', !needs.length);
+    if (box) {
+      if (src) src.classList.toggle('lef-hide', !!needs.length);
+      const rest = [...box.children].some((c) => !c.classList.contains('lef-hide') && clean(c.textContent));
+      box.classList.toggle('lef-hide', !!needs.length && !rest);
+    }
+    drawNeeds();
+  }
+  function drawNeeds() {
+    if (!wrap || !needs.length) return;
+    const drv = driving(), sel = selected().map((c) => +c.getAttribute('vehicle_type_id'));
+    const count = (list, types) => list.filter((t) => types.includes(t)).length;
+    const tb = el('tbody');
+    needs.forEach((r) => {
+      const d = r.types ? count(drv, r.types) : null, s = r.types ? count(sel, r.types) : null;
+      const rest = r.types ? Math.max(0, r.n - d - s) : r.n;
+      const show = (v) => (v == null ? '?' : String(v));
+      tb.append(el('tr', { className: rest ? '' : 'lef-ok', title: r.types ? '' : 'Für diese Anforderung ist kein Fahrzeugtyp hinterlegt, Anfahrt und Auswahl zählen hier nicht mit.' },
+        el('td', {}, r.name), el('td', {}, String(r.n)), el('td', {}, show(d)), el('td', {}, show(s)), el('td', { className: 'lef-rest' }, rest ? String(rest) : '✓')));
+    });
+    wrap.replaceChildren(el('table', { id: 'lef-need' },
+      el('thead', {}, el('tr', {}, ...['Fehlende Fahrzeuge', 'Fehlt', 'Anfahrt', 'Ausgewählt', 'Rest'].map((x) => el('th', {}, x)))), tb));
+  }
+
+  /* ---------- Fußleiste ---------- */
+  let out = null;
+  function drawSelection() {
+    if (S.missing) drawNeeds();
+    if (!S.time && !S.staging) return;
+    const btn = document.getElementById('mission_alarm_btn');
+    const holder = btn && btn.parentElement;
+    if (!holder) return;
+    if (!out) { out = el('span', { id: 'lef-sel' }); holder.after(out); }
+    const sel = selected(), parts = [];
+    if (S.time && sel.length) {
+      const times = sel.map((c) => { const x = document.getElementById('vehicle_sort_' + c.value); return x ? parseInt(x.getAttribute('timevalue'), 10) : NaN; }).filter((x) => x >= 0);
+      if (times.length) parts.push('⏱ ' + dur(Math.max(...times)));
+    }
+    if (S.staging) {
+      const n = sel.filter((c) => c.getAttribute('at_staging_area') === 'true').length;
+      if (n) parts.push(n + ' aus dem Bereitstellungsraum');
+    }
+    out.textContent = parts.join(' · ');
+    out.title = parts.length ? 'Längste Anfahrtszeit der ausgewählten Fahrzeuge' : '';
+  }
+  let queued = false;
+  function later() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; drawSelection(); }); }
+
+  /* ---------- Alter ---------- */
+  function drawAge() {
+    const gen = new Date(info.getAttribute('data-generation-time'));
+    if (isNaN(gen)) return;
+    const fmt = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const line = el('small', { title: 'Eingang des Einsatzes' });
+    info.append(el('br'), line);
+    const upd = () => {
+      const h = (Date.now() - gen) / 3600000;
+      const txt = h < 1 ? Math.max(0, Math.floor(h * 60)) + ' Min.' : h < 48 ? Math.floor(h) + ' Std.' : Math.floor(h / 24) + ' Tagen';
+      line.textContent = '🕒 ' + fmt.format(gen) + ' Uhr, vor ' + txt;
+      const old = +S.ageHours > 0 && h >= +S.ageHours;
+      (info.parentElement || info).classList.toggle('lef-old', old);
+    };
+    upd();
+    setInterval(upd, 60000);
+  }
+
+  /* ---------- Patienten ---------- */
+  function patients() {
+    const full = document.getElementById('patient_full_view');
+    const all = [...document.querySelectorAll('.mission_patient')];
+    if (!all.length) return;
+    const list = full || all[0].parentElement;
+    if (S.patients) {
+      const need = {};
+      all.forEach((p) => {
+        const a = p.querySelector('.alert');
+        const m = a && clean(a.textContent).match(/ben(?:ö|oe)tigen:\s*(.+)/i);
+        if (m) new Set(m[1].split(',').map((x) => x.trim()).filter(Boolean)).forEach((x) => { need[x] = (need[x] || 0) + 1; });
+      });
+      const keys = Object.keys(need).sort((a, b) => need[b] - need[a]);
+      if (keys.length) list.before(el('div', { className: 'alert alert-danger', title: 'So viele Patienten warten auf dieses Rettungsmittel' }, el('b', {}, 'Patienten brauchen: '), keys.map((k) => need[k] + ' × ' + k).join(', ')));
+    }
+    if (+S.patFold > 0 && all.length >= +S.patFold && list.style.display !== 'none') {
+      const btn = el('button', { type: 'button', className: 'btn btn-default btn-xs' });
+      const set = (hide) => { list.classList.toggle('lef-hide', hide); btn.textContent = hide ? all.length + ' Patienten zeigen' : 'Patienten einklappen'; };
+      btn.addEventListener('click', () => set(!list.classList.contains('lef-hide')));
+      list.before(btn);
+      set(true);
+    }
+    if (S.patTime) {
+      const ends = [];
+      all.forEach((p) => {
+        const s = p.querySelector('script');
+        const m = s && s.textContent.match(/patientBarColor\((\{[\s\S]*?\})\)/);
+        if (!m) return;
+        try {
+          const d = JSON.parse(m[1]);
+          if (!(d.miliseconds_by_percent > 0) || !(d.live_current_value > d.target_percent)) return;
+          const x = el('span', { className: 'lef-pt', title: 'Restzeit des Patienten' });
+          p.prepend(x);
+          ends.push([x, performance.timing.responseStart + (d.live_current_value - d.target_percent) * d.miliseconds_by_percent]);
+        } catch (e) { /* anderes Format */ }
+      });
+      const tick = () => ends.forEach(([x, t]) => { const s = (t - Date.now()) / 1000; x.textContent = s > 0 ? '⏱ ' + dur(s) : ''; });
+      if (ends.length) { tick(); setInterval(tick, 1000); }
+    }
+  }
+
+  /* ---------- AAO ---------- */
+  function aaoClicks() {
+    document.addEventListener('click', (ev) => {
+      const b = ev.target.closest && ev.target.closest('a.aao, a.vehicle_group');
+      if (!b || b.hasAttribute('disabled')) return;
+      if (b.getAttribute('reset') === 'true') {
+        document.querySelectorAll('.lef-n').forEach((x) => x.remove());
+        document.querySelectorAll('.lef-aao').forEach((x) => x.classList.remove('lef-aao'));
+      }
+      if (S.aaoMark) b.classList.add('lef-aao');
+      if (S.aaoCount) {
+        let n = b.querySelector('.lef-n');
+        if (!n) { n = el('span', { className: 'label label-primary lef-n', textContent: '0', title: 'So oft angeklickt' }); b.append(n); }
+        n.textContent = String(+n.textContent + 1);
+      }
+    }, true);
+  }
+
+  /* ---------- Mehr Fahrzeuge laden ---------- */
+  function loadMore() {
+    const orig = () => document.querySelector('.missing_vehicles_load:not(.lef-load)');
+    const at = document.getElementById('mission_progress_info');
+    if (!orig() || !at) return;
+    const b = el('button', { type: 'button', className: 'btn btn-xs btn-warning lef-load' }, 'Mehr Fahrzeuge laden');
+    b.addEventListener('click', () => { const o = orig(); if (o) { b.disabled = true; o.click(); } });
+    at.append(b);
+    const step = document.getElementById('vehicle_list_step');
+    if (step) new MutationObserver(() => { const o = orig(); b.disabled = false; b.classList.toggle('lef-hide', !o); later(); }).observe(step, { childList: true });
+  }
+
+  if (S.age) drawAge();
+  if (S.loadMore) loadMore();
+  patients();
+  if (S.aaoCount || S.aaoMark) aaoClicks();
+  if (S.missing) {
+    readNeeds();
+    const box = document.getElementById('missing_text');
+    if (box) new MutationObserver(readNeeds).observe(box, { childList: true });
+    const drv = document.querySelector('#mission_vehicle_driving tbody');
+    if (drv) new MutationObserver(later).observe(drv, { childList: true });
+  }
+  // Das Spiel schreibt nach jeder Änderung der Auswahl die Zahl am Knopf „Alarmieren“ neu
+  document.querySelectorAll('.vehicle_amount_selected').forEach((x) => new MutationObserver(later).observe(x, { childList: true, characterData: true, subtree: true }));
+  if ($) $(document).on('change', '.vehicle_checkbox', later);
+  later();
+})();
