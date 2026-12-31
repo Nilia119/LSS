@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.16.2", "text": [
+    "„Fehlend“ und „Spiel meldet“ funktionieren jetzt auch, wenn das Spiel mehrere Sätze in einer Meldung schickt („Es fehlen: 3 leBefKw. Es fehlen: 9 GruKw. …“). Bisher blieb so eine Meldung stehen, obwohl alles angehakt war.",
+    "Ist nach dem Nachladen alles da, steht nur noch „✓ Alles vorgewählt: N Fahrzeug(e)“, ohne Rückblick auf frühere Meldungen. Fehlt noch etwas, steht nur der Rest da, z. B. „2 GruKw“ statt „9 GruKw“."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.2", "text": [
     "Der gelbe oder rote Rahmen liegt nur noch um die Zeitangabe, und die steht jetzt neben der Adresse."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.2.0", "text": [
