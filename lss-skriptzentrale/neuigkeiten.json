@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "sprechwunsch-assistent", "version": "0.4.1", "text": [
+    "Status 5 blinkt jetzt auch in der Gebäudeleiste, in Wachen und in Einsätzen nicht mehr, sondern ist dauerhaft rot."] },
   { "datum": "2026-12-31", "modul": "schnellknoepfe", "version": "0.1.0", "text": [
     "Neue Erweiterung: Abgabe, Erweiterungen, Personalwerbung, AAO löschen, Rechte im Verband und Gefangene arbeiten im Hintergrund, ohne dass die Seite neu lädt."] },
   { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.2.0", "text": [
