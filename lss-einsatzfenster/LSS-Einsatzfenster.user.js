@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.3.8
+// @version      0.3.9
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -201,9 +201,29 @@
     document.querySelectorAll('.vehicle_checkbox:checked').forEach((c) => m.set(c.value, c));
     return [...m.values()];
   }
-  // Fahrzeuge als { id, type }: unterwegs und ausgewählt
-  const driving = () => [...document.querySelectorAll('#mission_vehicle_driving tbody a[vehicle_type_id]')].map((a) => ({ id: ((a.getAttribute('href') || '').match(/vehicles\/(\d+)/) || [])[1], type: +a.getAttribute('vehicle_type_id') }));
-  const chosen = () => selected().map((c) => ({ id: c.value, type: +c.getAttribute('vehicle_type_id') }));
+  /* Rollcontainer und andere Ausrüstung: Das Fahrzeug zählt damit auch für die Anforderung, die das Modul abdeckt. */
+  const MODULES = {
+    breathing_protection: /^GW-?A\b|Atemschutz/i, decon: /Dekon/i, hazmat: /Gefahrgut/i, hight_rescue: /Höhenrettung(?! \(Berg)/i,
+    hose_water: /Schlauchwagen|GW-?L2.?Wasser/i, oil: /GW-?Öl|Gerätewagen Öl/i, animal_rescue: /Tierrettung/i, railway_fire: /Schiene|Bahnrettung/i,
+    wildfire: /Waldbrand/i, rescue_lift: /Winde/i, police_lift: /Winde/i, mountain_drone: /Drohne/i
+  };
+  const MOD_KEY = 'lssEinsatzfenster.module';   // Ladung zuletzt ausgewählter Fahrzeuge, falls sie in der Liste „Anfahrt“ nicht dabeisteht
+  const loaded = (() => { try { return JSON.parse(sessionStorage.getItem(MOD_KEY)) || {}; } catch (e) { return {}; } })();
+  function remember(id, mods) {
+    if (String(loaded[id] || '') === String(mods)) return;
+    if (mods.length) loaded[id] = mods; else delete loaded[id];
+    try { sessionStorage.setItem(MOD_KEY, JSON.stringify(loaded)); } catch (e) { /* dann eben ohne */ }
+  }
+  // Fahrzeuge als { id, type, mods }: unterwegs und ausgewählt
+  const driving = () => [...document.querySelectorAll('#mission_vehicle_driving tbody a[vehicle_type_id]')].map((a) => {
+    const id = ((a.getAttribute('href') || '').match(/vehicles\/(\d+)/) || [])[1], shown = [...a.closest('tr').querySelectorAll('[data-equipment-type]')].map((x) => x.getAttribute('data-equipment-type'));
+    return { id, type: +a.getAttribute('vehicle_type_id'), mods: shown.length ? shown : loaded[id] || [] };
+  });
+  const chosen = () => selected().map((c) => {
+    const mods = (c.getAttribute('data-equipment-types') || '').split(',').filter(Boolean);
+    remember(c.value, mods);
+    return { id: c.value, type: +c.getAttribute('vehicle_type_id'), mods };
+  });
 
   /* ---------- Fehlende Fahrzeuge ---------- */
   let wrap = null, needs = [], more = false;   // more = das Spiel meldet etwas, das sich nicht zerlegen lässt
@@ -281,7 +301,7 @@
   function drawNeeds() {
     if (!wrap || !needs.length) return;
     const drv = driving(), sel = chosen();
-    const count = (list, r) => list.filter((v) => r.fits(v.type)).reduce((a, v) => a + (r.crew ? crewOf(v) : 1), 0);
+    const count = (list, r) => list.reduce((a, v) => a + (r.fits(v.type) ? (r.crew ? crewOf(v) : 1) : r.crew ? 0 : v.mods.filter((m) => MODULES[m] && MODULES[m].test(r.name)).length), 0);
     const show = (v) => (v == null ? '?' : v.toLocaleString('de-DE'));
     let open = 0;
     const rows = needs.map((r) => {
@@ -449,5 +469,8 @@
   // Das Spiel schreibt nach jeder Änderung der Auswahl die Zahl am Knopf „Alarmieren“ neu
   document.querySelectorAll('.vehicle_amount_selected').forEach((x) => new MutationObserver(later).observe(x, { childList: true, characterData: true, subtree: true }));
   if ($) $(document).on('change', '.vehicle_checkbox', later);
+  // Lädt man ein Modul auf oder ab, trägt das Spiel es kurz danach am Fahrzeug ein
+  const list = document.getElementById('vehicle_show_table_all') || document.getElementById('mission-form');
+  if (list && S.missing) new MutationObserver(later).observe(list, { attributes: true, attributeFilter: ['data-equipment-types'], subtree: true });
   later();
 })();
