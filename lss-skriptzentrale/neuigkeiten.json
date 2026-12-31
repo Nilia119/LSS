@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.8", "text": [
+    "Das Menü „Erweiterungen“ ist wieder eine einfache Liste. Gruppiert wird nur noch im Reiter „Erweiterungen“."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.5.2", "text": [
     "Die Typnummer steht jetzt im Kasten hinter dem Einsatznamen. Oben im Fenster gibt es sie weiterhin als Einstellung."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.4", "text": [

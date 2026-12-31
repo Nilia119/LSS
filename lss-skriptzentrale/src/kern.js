@@ -1372,7 +1372,7 @@
       h('a', { href: '#', role: 'button', class: 'dropdown-toggle', 'data-toggle': 'dropdown' }, 'Erweiterungen ', h('b', { class: 'caret' })),
       h('ul', { class: 'dropdown-menu', role: 'menu' },
         open.map((m) => go(m.name, () => openModule(m, null), m)), open.length ? h('li', { class: 'divider' }) : null,
-        extGroups(on).flatMap(([title, group]) => [h('li', { class: 'dropdown-header' }, title), ...group.map((m) => go(m.name, () => show(m), m))]), on.length ? h('li', { class: 'divider' }) : null,
+        on.map((m) => go(m.name, () => show(m), m)), on.length ? h('li', { class: 'divider' }) : null,
         go('Ein- und ausschalten', () => { extOpen = null; openUI('ext'); }))));
   }
   // Einstellungen in einem anderen Tab geändert (z. B. Modul ein-/ausgeschaltet): Anzeige nachziehen
