@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.2.1", "text": [
+    "Die Ausbildungen in der Personalliste stehen als farbige Kacheln nebeneinander: Rot = zu wenig, Grün = Bedarf gedeckt, Blau = kein Bedarf."] },
   { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.2.0", "text": [
     "Fahrzeugliste der Wache neu geordnet: eigene Spalte mit dem Fahrzeugtyp, und der Knopf zur Personalzuweisung sitzt bei den anderen Knöpfen neben dem Stift."] },
   { "datum": "2026-12-31", "modul": "heatmap", "version": "0.3.0", "text": [
