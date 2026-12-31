@@ -1,6 +1,8 @@
 [
   { "datum": "2026-12-31", "modul": "uhr", "version": "0.1.1", "text": [
     "Die Uhr steht jetzt links direkt neben dem Logo."] },
+  { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Über dem Funk steht, wie viele deiner Fahrzeuge in welchem Status sind. Ein Klick auf einen Status blendet seine Funksprüche aus oder ein."] },
   { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.0", "text": [
     "Neues Menü „Erweiterungen“ in der Leiste oben: Hier findest du kleine Ergänzungen der Spielseiten. Jede lässt sich einzeln einschalten und einstellen, neue sind zuerst aus.",
     "Deine bisherigen Module bleiben an ihrem Platz."] },
