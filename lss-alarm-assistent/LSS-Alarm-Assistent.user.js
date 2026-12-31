@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.6
+// @version      1.17.7
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.6';
+  const VERSION = '1.17.7';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -662,6 +662,8 @@
   }
   function equivalentOpts(aao, fast, aaos) {
     if (!aao || !aao.single || /^(t|c):/.test(aao.single)) return null;
+    // „Weist Ausrüstung automatisch zu“: Das Spiel nimmt auch Rollcontainer (AB-L mit Modul), nach Typ fänden wir die nicht
+    if ((aao.entries || {}).equipment_mode > 0) return null;
     const label = Object.keys(CLASS_MAP).find((l) => (CLASS_MAP[l] || []).includes(aao.single));
     if (!label) return null;
     const rule = findRule(fast, label);
@@ -857,6 +859,23 @@
   const checkboxMods = (c) => String(c.getAttribute('data-equipment-types') || '').split(',').map((x) => x.trim()).filter(Boolean);
   const apiMods = (v) => (Array.isArray(v && v.equipments) ? v.equipments : []).map((e) => (typeof e === 'string' ? e : e && (e.equipment_type || e.type || e.key || e.name))).filter(Boolean).map(String);
 
+  // Wasserbalken des Spiels: Bedarf, an der Einsatzstelle, auf Anfahrt, ausgewählt (mit allen Zuschlägen).
+  // Rückgabe: noch offene Liter ohne bzw. mit Auswahl, oder null, wenn es keinen Balken gibt
+  function waterBar() {
+    const h = document.querySelector('[id^="mission_water_holder_"]');
+    const any = h && h.querySelector('[data-need_water]');
+    if (!any) return null;
+    const num = (c) => { const x = h.querySelector('[class*="mission_water_bar_' + c + '_"]'); const m = x && x.textContent.match(/:\s*(-?[\d.]+)/); return m ? Math.max(0, Number(m[1].replace(/\./g, ''))) : 0; };
+    const open = Math.max(0, Number(any.getAttribute('data-need_water')) - num('at_mission') - num('driving'));
+    return { open, afterSel: Math.max(0, open - num('selected')) };
+  }
+  // Fehlendes Wasser laut Meldung um Wasser auf Anfahrt kürzen (die Meldung zählt nur, was schon vor Ort ist)
+  function waterLeft(w) {
+    if (!(w > 0)) return 0;
+    const b = waterBar();
+    return b ? Math.min(w, b.open) : w;
+  }
+
   async function subtractDriving(list, plan) {
     if (!S.subtractDriving) return list;
     const ids = Array.from(document.querySelectorAll('#mission_vehicle_driving tbody tr a[href*="/vehicles/"]'))
@@ -933,7 +952,7 @@
       }
       plan.source = 'nachalarmieren: fehlende Fahrzeuge laut Einsatz';
       if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
-      addNeedSteps(plan, miss.afterDriving ? miss.list : await subtractDriving(miss.list, plan), miss.water, aaos);
+      addNeedSteps(plan, miss.afterDriving ? miss.list : await subtractDriving(miss.list, plan), miss.afterDriving ? miss.water : waterLeft(miss.water), aaos);
       return plan;
     }
 
@@ -1177,7 +1196,7 @@
     let need; let water;
     if (miss && (miss.list.length || miss.water)) {
       plan.source = 'fehlende Fahrzeuge laut Einsatzfenster';
-      need = miss.afterDriving ? miss.list : await subtractDriving(miss.list, plan); water = miss.water;
+      need = miss.afterDriving ? miss.list : await subtractDriving(miss.list, plan); water = miss.afterDriving ? miss.water : waterLeft(miss.water);
       if (miss.unknown.length) plan.note = 'Nicht zugeordnet: ' + miss.unknown.join(', ');
     } else if (vehiclesAlreadyAssigned() > 0) {
       // Laufender Einsatz ohne Fehl-Meldung: nichts doppelt schicken
@@ -1217,7 +1236,7 @@
   let UNIT_SEQ = 0;
   // Laufende Anfragen des Spiels zählen. Beim Klick auf eine AAO mit Rollcontainer (z. B. „GW-A“ → AB-L mit
   // Modul Atemschutz) fragt das Spiel erst /vehicles/ID/aao_settings ab und hakt das Fahrzeug knapp 1 s später an.
-  let PENDING = 0;
+  let PENDING = 0; let MOD_GAIN = 0;
   (() => {
     const pw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
     try {
@@ -1249,9 +1268,19 @@
     const btn = document.getElementById('aao_' + id);
     if (!btn) return false;
     const pre = new Set(document.querySelectorAll('.vehicle_checkbox:checked'));
+    // Schlüssel des Knopfs (gwoel="1" …): Die Fahrzeug-Checkboxen tragen dieselben Attribute, auch für aufgeladene Module
+    const keys = Array.from(btn.attributes).filter((a) => /^\d+$/.test(a.value) && Number(a.value) > 0 && !/^(id|class|href|style|title|tabindex|reset|all_ok|equipment_mode|custom|vehicle_type_ids|.*amount.*|.*pump_value.*|police_horse_count|data-.*|aria-.*)$/i.test(a.name)).map((a) => a.name);
+    const keySum = () => Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).reduce((n, c) => n + keys.reduce((m, k) => m + (Number(c.getAttribute(k)) || 0), 0), 0);
+    const sum0 = keys.length ? keySum() : 0;
     btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await sleep(120);
     await waitRequests(3000);
+    // Modul auf ein schon angehaktes Fahrzeug geladen (AB-L mit Öl bekommt Höhenrettung dazu): erfüllt, ohne neuen Haken
+    if (keys.length) {
+      const added = Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => !pre.has(c)).length;
+      const gain = keySum() - sum0;
+      if (gain > added) MOD_GAIN += gain - added;
+    }
     // Was dieser eine Klick angehakt hat, gehört zusammen (z. B. THW-Zug, SEG BT): bei der Höchstzahl je Alarm
     // nur gemeinsam zurückstellen
     const unit = 'aao' + id + ':' + (++UNIT_SEQ);
@@ -1282,10 +1311,12 @@
   // Klickt den Plan ab. Rückgabe: erwartete Anzahl Fahrzeuge (null = nicht abschätzbar)
   // Angehakte Fahrzeuge, die eine Anforderung erfüllen (nach Typ)
   // Zugfahrzeuge angehakter Anhänger (z. B. LKW K 9 des BRmG R) zählen mit, wenn sie nicht selbst angehakt sind
-  const selectedOfTypes = (types) => {
+  // label: Anforderung; dann zählen auch Rollcontainer-Module an anderen Fahrzeugen (AB-L mit Öl und Höhenrettung = 2)
+  const selectedOfTypes = (types, label) => {
     const checked = Array.from(document.querySelectorAll('.vehicle_checkbox:checked'));
     const ids = new Set(checked.map((c) => String(c.value)));
-    let n = checked.filter((c) => types.includes(String(c.getAttribute('vehicle_type_id')))).length;
+    let n = checked.filter((c) => types.includes(String(c.getAttribute('vehicle_type_id'))) ||
+      (label && checkboxMods(c).some((m) => MODULES[m] && MODULES[m].test(label)))).length;
     checked.forEach((c) => {
       const tr = TRACTOR_OF[String(c.getAttribute('vehicle_type_id'))];
       const tv = c.getAttribute('tractive_vehicle_id');
@@ -1432,7 +1463,7 @@
       step.swapped = null;
       if (step.req) {
         const per = Math.max(1, step.aao.per || 1);
-        const start = selectedOfTypes(step.req.types);
+        const start = selectedOfTypes(step.req.types, step.req.label);
         step.lastTotal = document.querySelectorAll('.vehicle_checkbox:checked').length;
         const need = Math.max(0, step.req.n - start);
         step.done = 0;
@@ -1442,7 +1473,7 @@
           if (!(await clickChosen(step))) { step.missing = true; break; }
           step.done++;
           const total = document.querySelectorAll('.vehicle_checkbox:checked').length;
-          const now = selectedOfTypes(step.req.types);
+          const now = selectedOfTypes(step.req.types, step.req.label);
           if (now <= have && total <= (step.lastTotal || 0)) break; // Klick hat nichts mehr angehakt
           step.lastTotal = total;
           have = now;
@@ -1803,7 +1834,13 @@
         }));
         return Object.values(per).reduce((a, b) => a + b, 0);
       };
-      const wantNow = () => (want == null ? null : want - unneeded());
+      const wantNow = () => (want == null ? null : want - unneeded() - MOD_GAIN);
+      // Nur nachladen, wenn wirklich etwas fehlt: das Spiel hat „Es fehlen …“ gemeldet oder ein „schnellstes“-Schritt
+      // fand kein Fahrzeug. Sonst lädt das Script bei Rollcontainern unnötig nach (ein AB-L trägt mehrere Module,
+      // zählt aber als ein Fahrzeug).
+      const modsInPlay = () => Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).some((c) => checkboxMods(c).length);
+      const shortNow = () => !modsInPlay() || gameMsgs.some((m) => /fehl/i.test(String(m))) || plan.steps.some((st) => st.kind === 'fastest' && st.short) || plan.steps.some((st) => st.missing);
+      MOD_GAIN = 0;
       let want = await clickPlan(plan);
       plan.trimmed = null; plan.capped = null;
       let trimmed = await trimTrailers(plan, before);
@@ -1812,7 +1849,7 @@
       let got = checkedIds().size - before.size;
       let reloaded = false;
       // Nur nachladen, wenn die geladenen Fahrzeuge nicht gereicht haben, und nur so oft wie nötig (höchstens 3×)
-      for (let round = 1; round <= 3 && S.loadAll && want != null && got < wantNow() && hasLoadMore(); round++) {
+      for (let round = 1; round <= 3 && S.loadAll && want != null && got < wantNow() && shortNow() && hasLoadMore(); round++) {
         panel.status('Nicht genug Fahrzeuge geladen (' + got + ' von ' + wantNow() + '). Lade weitere (' + round + '. Mal) …');
         // Eigene Auswahl zurücknehmen, dann nachladen. Das Spiel wiederholt nach dem Nachladen
         // die zuvor geklickten AAO selbst; nur wenn danach nichts angehakt ist, wählt das Script neu.
@@ -1822,6 +1859,7 @@
         await settle();
         got = checkedIds().size - before.size;
         if (got === 0) {
+          MOD_GAIN = 0;
           want = await clickPlan(plan);
         } else {
           // Direkt angehakte Fahrzeuge („schnellstes Fahrzeug“) wiederholt das Spiel nicht: die neu wählen
@@ -1903,7 +1941,9 @@
           missing.push(left + ' ' + (st.aao.base || String(st.label).replace(/^.*?\d+× /, '').replace(/,\s*schnellstes aus \d+ Typen$/, '')));
         } else if (st.missing) missing.push((st.aao && st.aao.caption) + ' (kein Fahrzeug / Knopf)');
       });
-      (plan.unmapped || []).forEach((u) => missing.push(u + ' (ohne Zuordnung)'));
+      // Wasser: Ist der Bedarf laut Wasserbalken mit Anfahrt und Auswahl gedeckt, fehlt es nicht
+      const wb = waterBar();
+      (plan.unmapped || []).forEach((u) => { if (/ l Wasser$/.test(u) && wb && wb.afterSel <= 0) return; missing.push(u + ' (ohne Zuordnung)'); });
       if (panel.missing) panel.missing(missing);
       const short = !missing.length && want != null && got < wantNow() ? ' Es fehlen ' + (wantNow() - got) + ' Fahrzeug(e).' : '';
       const limited = limitSelection(before);

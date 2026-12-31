@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.7", "text": [
+    "AB-L mit Rollcontainern: AAOs mit „Weist Ausrüstung automatisch zu“ (z. B. GW-ÖL, GW-H, GW-A, GW-S) werden jetzt direkt geklickt, damit das Spiel auch einen AB-L mit Modul wählen kann. Bisher suchte der Assistent nur echte Gerätewagen und ließ z. B. die Höhenrettung aus.",
+    "Lädt das Spiel ein zweites Modul auf denselben AB-L (Öl und Höhenrettung), zählt das jetzt als erfüllt. Dadurch wird nicht mehr unnötig nachgeladen. Nachgeladen wird außerdem nur noch, wenn das Spiel etwas als fehlend meldet.",
+    "Wasser steht nicht mehr fälschlich unter „Fehlend“: Der Assistent liest den Wasserbalken des Spiels und zählt Wasser auf Anfahrt und in der Auswahl mit."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.10", "text": [
     "Fehlende Fahrzeuge: In der Tabelle steht jetzt „Wasser“ statt „l. Wasser“."] },
   { "datum": "2026-12-31", "modul": "schnellknoepfe", "version": "0.2.1", "text": [
