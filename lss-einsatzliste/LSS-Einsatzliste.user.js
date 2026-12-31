@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.2.0
+// @version      0.2.1
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -63,7 +63,10 @@
   .lel-pat{background:#c9302c;color:#fff;border-radius:9px;padding:1px 8px;font-weight:700;line-height:16px;opacity:1}
   .lel-pat .glyphicon{margin-right:5px;top:2px}
   .lel-pat[hidden]{display:none}
-  .lel-time{font-size:11px;font-variant-numeric:tabular-nums}
+  /* Restzeit links im Balken, dunkel hinterlegt: lesbar auf Rot, Gelb und dem leeren Teil */
+  .mission_progress:has(>.lel-time){position:relative}
+  .lel-time{position:absolute;left:3px;top:50%;transform:translateY(-50%);z-index:2;background:rgba(0,0,0,.78);color:#ffd84d;border-radius:3px;padding:0 6px;font-size:12px;line-height:16px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
+  .lel-time:empty{display:none}
   .lel-sum>[id^=patient_]{display:none!important}
   .lel-compact [id^=mission_patients_]{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 12px;margin:0}
   .lel-compact [id^=mission_patients_]::before,.lel-compact [id^=mission_patients_]::after{display:none}
@@ -238,13 +241,15 @@
       const alarm = document.getElementById('alarm_button_' + id);   // der wichtigste Knopf bleibt ganz links
       if (alarm && alarm.parentElement === head) alarm.after(btns); else head.prepend(btns);
       L.info = el('span', 'lel-info');
-      L.time = el('span', '', '', 'Restzeit');
+      L.time = el('span', 'lel-time', '');
       L.pat = el('span', 'lel-pat', null, 'Patienten');
       L.patN = el('span');
       L.pat.append(el('span', 'glyphicon glyphicon-bed'), L.patN);
       L.pris = el('span', '', '', 'Gefangene');
       L.ev = el('span', '', '', 'Zeitlich begrenzter Einsatz');
-      L.info.append(L.ev, L.pat, L.pris, L.time);
+      L.info.append(L.ev, L.pat, L.pris);
+      const bar = document.getElementById('mission_bar_outer_' + id);
+      (bar || L.info).append(L.time);
       head.prepend(L.info);   // steht rechts oben, die Beschriftung bricht daneben um
       const col = e.querySelector('.panel-body .col-xs-1');
       if (S.credits && col) { L.cr = el('div', 'lel-cr', '', 'Credits im Durchschnitt'); col.classList.add('lel-col'); col.append(L.cr); }
@@ -293,7 +298,7 @@
     if (S.time) entries().forEach((e) => {
       if (!e.lel) return;
       const end = ends[e.getAttribute('mission_id')];
-      setText(e.lel.time, end > t ? '⏱ ' + left(end - t) : '');
+      setText(e.lel.time, end > t ? left(end - t) : '');
     });
     if (S.patTime) for (const id of Object.keys(pats)) {
       const bar = document.getElementById('patient_bar_outer_' + id);
