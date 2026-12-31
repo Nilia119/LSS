@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.3.0.202612310916
-// @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Uhr, Statuszähler, Einsatzliste, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
+// @version      1.3.0.202612310922
+// @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Uhr, Statuszähler, Einsatzliste, Einsatzfenster, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T09:16:06.746Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T09:22:16.892Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.3.0.202612310916';
+  const VERSION = '1.3.0.202612310922';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -12706,6 +12706,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   style.textContent = '#lss-sz{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:12px;font-weight:normal}' +
     '#lss-sz button{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;color:inherit;font-variant-numeric:tabular-nums}' +
     '#lss-sz button[aria-pressed=false]{opacity:.45;text-decoration:line-through}' +
+    '#lss-sz .building_list_fms{background-image:none!important;animation:none!important}' +   // das Spiel lässt die 5 blinken
     '#lss-sz .alarm{outline:2px solid #f0b44c;outline-offset:2px;border-radius:3px}';
   document.head.append(style, rules);
 
@@ -13051,6 +13052,343 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     }).catch(() => { /* dann ohne Symbole */ });
   }
   window.__lssEinsatzliste = { kind: LSZ_KIND, ends, pats, pumps };
+})();
+    } }),
+    /* ===== Modul: Einsatzfenster 0.1.0 (lss-einsatzfenster/LSS-Einsatzfenster.user.js) ===== */
+    Object.assign({"id":"einsatzfenster","name":"Einsatzfenster","version":"0.1.0","description":"Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.","storeKeys":["lssEinsatzfenster.v1"],"themeKey":null,"launchIds":[],"hook":"__lssEinsatzfenster","menuVisible":false,"tabUrl":null,"ext":true,"options":[{"k":"missing","t":"bool","d":true,"l":"Fehlende Fahrzeuge als Tabelle mit Anfahrt, Auswahl und Rest","s":"Kopf des Einsatzes"},{"k":"age","t":"bool","d":true,"l":"Eingang und Alter des Einsatzes"},{"k":"ageHours","t":"num","d":24,"l":"Roter Rahmen ab diesem Alter in Stunden (0 = nie)"},{"k":"loadMore","t":"bool","d":true,"l":"Knopf „Mehr Fahrzeuge laden“ auch oben"},{"k":"patients","t":"bool","d":true,"l":"Zusammenfassung, was die Patienten brauchen","s":"Patienten"},{"k":"patTime","t":"bool","d":true,"l":"Restzeit je Patient"},{"k":"patFold","t":"num","d":12,"l":"Patienten einklappen ab dieser Zahl (0 = nie)"},{"k":"aaoCount","t":"bool","d":true,"l":"Zählen, wie oft eine AAO angeklickt wurde","s":"AAO und Auswahl"},{"k":"aaoMark","t":"bool","d":true,"l":"Angeklickte AAO umranden"},{"k":"aaoColor","t":"color","d":"#7d026b","l":"Farbe der Umrandung"},{"k":"aaoWidth","t":"num","d":2,"l":"Breite der Umrandung in Pixel"},{"k":"time","t":"bool","d":true,"l":"Längste Anfahrtszeit der Auswahl neben „Alarmieren“"},{"k":"staging","t":"bool","d":true,"l":"Ausgewählte Fahrzeuge aus dem Bereitstellungsraum zählen"}],"source":"lss-einsatzfenster/LSS-Einsatzfenster.user.js"}, { run: function () {
+(function () {
+  'use strict';
+  const LSZ_KIND = 'erweiterung';
+  const STORE_KEY = 'lssEinsatzfenster.v1';
+  const LSZ_OPTIONS = [
+    { "k": "missing", "t": "bool", "d": true, "l": "Fehlende Fahrzeuge als Tabelle mit Anfahrt, Auswahl und Rest", "s": "Kopf des Einsatzes" },
+    { "k": "age", "t": "bool", "d": true, "l": "Eingang und Alter des Einsatzes" },
+    { "k": "ageHours", "t": "num", "d": 24, "l": "Roter Rahmen ab diesem Alter in Stunden (0 = nie)" },
+    { "k": "loadMore", "t": "bool", "d": true, "l": "Knopf „Mehr Fahrzeuge laden“ auch oben" },
+    { "k": "patients", "t": "bool", "d": true, "l": "Zusammenfassung, was die Patienten brauchen", "s": "Patienten" },
+    { "k": "patTime", "t": "bool", "d": true, "l": "Restzeit je Patient" },
+    { "k": "patFold", "t": "num", "d": 12, "l": "Patienten einklappen ab dieser Zahl (0 = nie)" },
+    { "k": "aaoCount", "t": "bool", "d": true, "l": "Zählen, wie oft eine AAO angeklickt wurde", "s": "AAO und Auswahl" },
+    { "k": "aaoMark", "t": "bool", "d": true, "l": "Angeklickte AAO umranden" },
+    { "k": "aaoColor", "t": "color", "d": "#7d026b", "l": "Farbe der Umrandung" },
+    { "k": "aaoWidth", "t": "num", "d": 2, "l": "Breite der Umrandung in Pixel" },
+    { "k": "time", "t": "bool", "d": true, "l": "Längste Anfahrtszeit der Auswahl neben „Alarmieren“" },
+    { "k": "staging", "t": "bool", "d": true, "l": "Ausgewählte Fahrzeuge aus dem Bereitstellungsraum zählen" }
+  ];
+  if (window.__lssEinsatzfenster || !/^\/missions\/\d+\/?$/.test(location.pathname)) return;
+  const info = document.getElementById('mission_general_info');
+  if (!info) return;
+  window.__lssEinsatzfenster = { kind: LSZ_KIND };
+  const S = {};
+  LSZ_OPTIONS.forEach((o) => { S[o.k] = o.d; });
+  try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* Vorgaben gelten */ }
+
+  /* ---------- Welche Fahrzeugtypen zählen für welche Anforderung ----------
+   * [Wortlaut der Anforderung, Typnummern]. Die erste passende Zeile gilt.
+   * Die Nummer steht in der Adresse des Fahrzeugs im Fahrzeugmarkt. Neue Fahrzeuge hier von Hand eintragen.
+   */
+  const LF = [0, 1, 6, 7, 8, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 30, 37, 87, 88, 89, 90, 107, 119, 121, 163, 166, 167, 187, 188, 189];
+  const RW = [4, 47, 162], OEL = [10, 49], FUSTW = [32, 103, 184];
+  const NEEDS = [
+    [/Löschfahrzeug.*Rüstwagen.*Öl/i, [...LF, ...RW, ...OEL]],
+    [/Löschfahrzeug.*Rüstwagen/i, [...LF, ...RW]],
+    [/^Feuerlöschpumpe/i, [...LF, 101, 102]],
+    [/^Löschfahrzeug|^LF$/i, LF],
+    [/Schmutzwasserpumpe/i, [101, 102]],
+    [/^ELW ?2/i, [34, 78, 129]],
+    [/^ELW ?1 \(SEG\)/i, [59]],
+    [/^ELW Bergrettung/i, [151]],
+    [/^ELW ?1/i, [3, 34, 78, 128, 129]],
+    [/Teleskopmast|^TM/i, [85]],
+    [/Drehleiter|^DLK/i, [2, 85]],
+    [/RW.?Schiene|Bahnrettung/i, [162, 163, 164]],
+    [/^Rüstwagen|^RW$/i, [...RW, 30, 90, 39, 163]],
+    [/^GW-?A\b|Atemschutz/i, [5, 48]],
+    [/^GW-?Öl|Gerätewagen Öl/i, OEL],
+    [/^GW-?Mess/i, [12]],
+    [/^GW-?Gefahrgut/i, [27, 77]],
+    [/^Dekon/i, [53, 54]],
+    [/Schlauchwagen/i, [11, 13, 14, 15, 16, 62, 101, 102, 143, 190, 191, 192]],
+    [/Höhenrettung \(Berg/i, [155, 158]],
+    [/Höhenrettung/i, [33, 155, 158]],
+    [/Feuerwehrkr[aä]n|FwK|Mobilkr[aä]n/i, [57, 182]],
+    [/Lüfter/i, [114, 115, 116]],
+    [/Turbolöscher/i, [86]],
+    [/^ULF/i, [84]],
+    [/Werkfeuerwehr/i, [83]],
+    [/Flugfeld|^FLF/i, [75]],
+    [/Rettungstreppe/i, [76]],
+    [/Taucher/i, [63, 69]],
+    [/Seenotrettungsboot/i, [159, 160]],
+    [/Seenotrettungskreuzer/i, [159]],
+    [/Hubschrauber \(Seenot/i, [161]],
+    [/^Boot/i, [66, 67, 68, 70, 71]],
+    [/GW-?Waldbrand/i, [190, 191, 192]],
+    [/^TLF-?W/i, [187, 188, 189]],
+    [/Drohne/i, [125, 126, 127, 128, 129]],
+    [/Tierrettung/i, [185, 186]],
+    [/^NEA ?200/i, [112, 113, 180]],
+    [/^NEA ?50/i, [110, 111, 112, 113, 175, 179]],
+    [/Rettungshund/i, [91, 92]],
+    [/Funkstreifenwagen \(Dienst|\(DGL\)/i, [103]],
+    [/\(AP\)/i, [184]],
+    [/Funkstreifenwagen.*Zivil.*rad/i, [...FUSTW, 98, 95]],
+    [/Funkstreifenwagen.*Zivil/i, [...FUSTW, 98]],
+    [/Funkstreifenwagen.*rad/i, [...FUSTW, 95]],
+    [/Funkstreifenwagen|^FuStW/i, FUSTW],
+    [/Zivilstreife/i, [98]],
+    [/Polizeimotorr/i, [95]],
+    [/Polizeihubschrauber/i, [61, 156]],
+    [/DHuFüKW/i, [94]],
+    [/GruKw/i, [50]],
+    [/leBefKw/i, [35]],
+    [/GefKw/i, [52]],
+    [/LauKw/i, [165]],
+    [/Wasserwerfer|WaWe/i, [72]],
+    [/Polizeipferd/i, [134, 135, 136, 137]],
+    [/^SEK/i, [79, 80]],
+    [/^MEK/i, [81, 82]],
+    [/^FüKW \(THW/i, [144]],
+    [/^FüKW/i, [51]],
+    [/^GKW/i, [39]],
+    [/^MTW-?TZ/i, [40]],
+    [/BrB\)/i, null],
+    [/^MzGW ?SB/i, [109]],
+    [/^MzGW/i, [41]],
+    [/LKW K ?9/i, [42]],
+    [/BRmG/i, [43]],
+    [/Drucklufterzeugung|Anh DLE/i, [44]],
+    [/FüKomKW/i, [145]],
+    [/Anh FüLa/i, [146]],
+    [/FmKW/i, [147]],
+    [/FGr K$/i, [148]],
+    [/^GW-?TeSi/i, [171]],
+    [/^LKW Technik/i, [172]],
+    [/^MTW-?TeSi/i, [173]],
+    [/^Anh ?TeSi/i, [174]],
+    [/GW-?Bergrettung/i, [149, 150]],
+    [/Bergrettungsfahrzeug/i, [149, 150, 151, 152, 157, 158]],
+    [/Schneefahrzeug/i, [154]],
+    [/^ATV/i, [152]],
+    [/mit Winde/i, [156, 157]],
+    [/Außenlast/i, [96]],
+    [/^GW-?San/i, [60]],
+    [/^LNA|KdoW-?LNA/i, [55]],
+    [/^OrgL|KdoW-?OrgL/i, [56]],
+    [/^RTW/i, [28, 73, 74]],
+    [/^NEF/i, [29, 31, 74, 149, 157, 193]]
+  ];
+  const BRB = [[/^MzGW/i, [181]], [/Plattform/i, [183]]];
+  function typesFor(name) {
+    const list = /BrB\)/i.test(name) ? BRB : NEEDS;
+    const hit = list.find((r) => r[0].test(name));
+    return hit && hit[1];
+  }
+
+  const $ = window.jQuery;
+  const style = document.createElement('style');
+  style.textContent = `
+  #lef-need{margin:0;background:rgba(0,0,0,.25);border-radius:4px}
+  #lef-need th,#lef-need td{padding:2px 10px;text-align:right;font-variant-numeric:tabular-nums;border:0}
+  #lef-need th:first-child,#lef-need td:first-child{text-align:left}
+  #lef-need tr.lef-ok{opacity:.55}
+  #lef-need td.lef-rest{font-weight:700}
+  #lef-wrap{display:inline-block;max-width:100%;overflow-x:auto;margin-bottom:6px}
+  .lef-hide{display:none!important}
+  .lef-n{margin-left:4px}
+  .lef-old{outline:3px solid #d9534f;outline-offset:-3px}
+  .lef-aao{outline:${Math.min(8, Math.max(1, +S.aaoWidth || 2))}px solid ${/^#[0-9a-f]{6}$/i.test(S.aaoColor) ? S.aaoColor : '#7d026b'}}
+  #lef-sel{color:#fff;margin:0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .lef-pt{float:right;font-variant-numeric:tabular-nums}`;
+  document.head.append(style);
+
+  function el(tag, props, ...kids) {
+    const e = Object.assign(document.createElement(tag), props || {});
+    e.append(...kids);
+    return e;
+  }
+  const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const p2 = (n) => String(n).padStart(2, '0');
+  function dur(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+    return (h ? h + ':' + p2(m) : m) + ':' + p2(sec % 60);
+  }
+
+  /* ---------- Auswahl und Anfahrt ---------- */
+  function selected() {
+    const m = new Map();   // ein Fahrzeug steht in mehreren Reitern, zählt aber nur einmal
+    document.querySelectorAll('.vehicle_checkbox:checked').forEach((c) => m.set(c.value, c));
+    return [...m.values()];
+  }
+  const driving = () => [...document.querySelectorAll('#mission_vehicle_driving tbody a[vehicle_type_id]')].map((a) => +a.getAttribute('vehicle_type_id'));
+
+  /* ---------- Fehlende Fahrzeuge ---------- */
+  let wrap = null, needs = [];
+  function readNeeds() {
+    const box = document.getElementById('missing_text');
+    const src = box && box.querySelector('[data-requirement-type="vehicles"]');
+    needs = [];
+    if (src) {
+      const t = clean(src.textContent).replace(/^[^:]*:\s*/, '');
+      const parts = t.split(/[,;]\s*(?=\d)/).filter(Boolean).map((x) => x.match(/^([\d.]+)\s*x?\s*(.+?)[.,;]?$/));
+      // Unerwarteter Text: dann bleibt die Meldung des Spiels stehen
+      if (parts.length && parts.every(Boolean)) needs = parts.map((m) => ({ n: +m[1].replace(/\./g, ''), name: m[2], types: typesFor(m[2]) }));
+    }
+    if (!wrap && needs.length) { wrap = el('div', { id: 'lef-wrap' }); box.before(wrap); }
+    if (wrap) wrap.classList.toggle('lef-hide', !needs.length);
+    if (box) {
+      if (src) src.classList.toggle('lef-hide', !!needs.length);
+      const rest = [...box.children].some((c) => !c.classList.contains('lef-hide') && clean(c.textContent));
+      box.classList.toggle('lef-hide', !!needs.length && !rest);
+    }
+    drawNeeds();
+  }
+  function drawNeeds() {
+    if (!wrap || !needs.length) return;
+    const drv = driving(), sel = selected().map((c) => +c.getAttribute('vehicle_type_id'));
+    const count = (list, types) => list.filter((t) => types.includes(t)).length;
+    const tb = el('tbody');
+    needs.forEach((r) => {
+      const d = r.types ? count(drv, r.types) : null, s = r.types ? count(sel, r.types) : null;
+      const rest = r.types ? Math.max(0, r.n - d - s) : r.n;
+      const show = (v) => (v == null ? '?' : String(v));
+      tb.append(el('tr', { className: rest ? '' : 'lef-ok', title: r.types ? '' : 'Für diese Anforderung ist kein Fahrzeugtyp hinterlegt, Anfahrt und Auswahl zählen hier nicht mit.' },
+        el('td', {}, r.name), el('td', {}, String(r.n)), el('td', {}, show(d)), el('td', {}, show(s)), el('td', { className: 'lef-rest' }, rest ? String(rest) : '✓')));
+    });
+    wrap.replaceChildren(el('table', { id: 'lef-need' },
+      el('thead', {}, el('tr', {}, ...['Fehlende Fahrzeuge', 'Fehlt', 'Anfahrt', 'Ausgewählt', 'Rest'].map((x) => el('th', {}, x)))), tb));
+  }
+
+  /* ---------- Fußleiste ---------- */
+  let out = null;
+  function drawSelection() {
+    if (S.missing) drawNeeds();
+    if (!S.time && !S.staging) return;
+    const btn = document.getElementById('mission_alarm_btn');
+    const holder = btn && btn.parentElement;
+    if (!holder) return;
+    if (!out) { out = el('span', { id: 'lef-sel' }); holder.after(out); }
+    const sel = selected(), parts = [];
+    if (S.time && sel.length) {
+      const times = sel.map((c) => { const x = document.getElementById('vehicle_sort_' + c.value); return x ? parseInt(x.getAttribute('timevalue'), 10) : NaN; }).filter((x) => x >= 0);
+      if (times.length) parts.push('⏱ ' + dur(Math.max(...times)));
+    }
+    if (S.staging) {
+      const n = sel.filter((c) => c.getAttribute('at_staging_area') === 'true').length;
+      if (n) parts.push(n + ' aus dem Bereitstellungsraum');
+    }
+    out.textContent = parts.join(' · ');
+    out.title = parts.length ? 'Längste Anfahrtszeit der ausgewählten Fahrzeuge' : '';
+  }
+  let queued = false;
+  function later() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; drawSelection(); }); }
+
+  /* ---------- Alter ---------- */
+  function drawAge() {
+    const gen = new Date(info.getAttribute('data-generation-time'));
+    if (isNaN(gen)) return;
+    const fmt = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const line = el('small', { title: 'Eingang des Einsatzes' });
+    info.append(el('br'), line);
+    const upd = () => {
+      const h = (Date.now() - gen) / 3600000;
+      const txt = h < 1 ? Math.max(0, Math.floor(h * 60)) + ' Min.' : h < 48 ? Math.floor(h) + ' Std.' : Math.floor(h / 24) + ' Tagen';
+      line.textContent = '🕒 ' + fmt.format(gen) + ' Uhr, vor ' + txt;
+      const old = +S.ageHours > 0 && h >= +S.ageHours;
+      (info.parentElement || info).classList.toggle('lef-old', old);
+    };
+    upd();
+    setInterval(upd, 60000);
+  }
+
+  /* ---------- Patienten ---------- */
+  function patients() {
+    const full = document.getElementById('patient_full_view');
+    const all = [...document.querySelectorAll('.mission_patient')];
+    if (!all.length) return;
+    const list = full || all[0].parentElement;
+    if (S.patients) {
+      const need = {};
+      all.forEach((p) => {
+        const a = p.querySelector('.alert');
+        const m = a && clean(a.textContent).match(/ben(?:ö|oe)tigen:\s*(.+)/i);
+        if (m) new Set(m[1].split(',').map((x) => x.trim()).filter(Boolean)).forEach((x) => { need[x] = (need[x] || 0) + 1; });
+      });
+      const keys = Object.keys(need).sort((a, b) => need[b] - need[a]);
+      if (keys.length) list.before(el('div', { className: 'alert alert-danger', title: 'So viele Patienten warten auf dieses Rettungsmittel' }, el('b', {}, 'Patienten brauchen: '), keys.map((k) => need[k] + ' × ' + k).join(', ')));
+    }
+    if (+S.patFold > 0 && all.length >= +S.patFold && list.style.display !== 'none') {
+      const btn = el('button', { type: 'button', className: 'btn btn-default btn-xs' });
+      const set = (hide) => { list.classList.toggle('lef-hide', hide); btn.textContent = hide ? all.length + ' Patienten zeigen' : 'Patienten einklappen'; };
+      btn.addEventListener('click', () => set(!list.classList.contains('lef-hide')));
+      list.before(btn);
+      set(true);
+    }
+    if (S.patTime) {
+      const ends = [];
+      all.forEach((p) => {
+        const s = p.querySelector('script');
+        const m = s && s.textContent.match(/patientBarColor\((\{[\s\S]*?\})\)/);
+        if (!m) return;
+        try {
+          const d = JSON.parse(m[1]);
+          if (!(d.miliseconds_by_percent > 0) || !(d.live_current_value > d.target_percent)) return;
+          const x = el('span', { className: 'lef-pt', title: 'Restzeit des Patienten' });
+          p.prepend(x);
+          ends.push([x, performance.timing.responseStart + (d.live_current_value - d.target_percent) * d.miliseconds_by_percent]);
+        } catch (e) { /* anderes Format */ }
+      });
+      const tick = () => ends.forEach(([x, t]) => { const s = (t - Date.now()) / 1000; x.textContent = s > 0 ? '⏱ ' + dur(s) : ''; });
+      if (ends.length) { tick(); setInterval(tick, 1000); }
+    }
+  }
+
+  /* ---------- AAO ---------- */
+  function aaoClicks() {
+    document.addEventListener('click', (ev) => {
+      const b = ev.target.closest && ev.target.closest('a.aao, a.vehicle_group');
+      if (!b || b.hasAttribute('disabled')) return;
+      if (b.getAttribute('reset') === 'true') {
+        document.querySelectorAll('.lef-n').forEach((x) => x.remove());
+        document.querySelectorAll('.lef-aao').forEach((x) => x.classList.remove('lef-aao'));
+      }
+      if (S.aaoMark) b.classList.add('lef-aao');
+      if (S.aaoCount) {
+        let n = b.querySelector('.lef-n');
+        if (!n) { n = el('span', { className: 'label label-primary lef-n', textContent: '0', title: 'So oft angeklickt' }); b.append(n); }
+        n.textContent = String(+n.textContent + 1);
+      }
+    }, true);
+  }
+
+  /* ---------- Mehr Fahrzeuge laden ---------- */
+  function loadMore() {
+    const orig = () => document.querySelector('.missing_vehicles_load:not(.lef-load)');
+    const at = document.getElementById('mission_progress_info');
+    if (!orig() || !at) return;
+    const b = el('button', { type: 'button', className: 'btn btn-xs btn-warning lef-load' }, 'Mehr Fahrzeuge laden');
+    b.addEventListener('click', () => { const o = orig(); if (o) { b.disabled = true; o.click(); } });
+    at.append(b);
+    const step = document.getElementById('vehicle_list_step');
+    if (step) new MutationObserver(() => { const o = orig(); b.disabled = false; b.classList.toggle('lef-hide', !o); later(); }).observe(step, { childList: true });
+  }
+
+  if (S.age) drawAge();
+  if (S.loadMore) loadMore();
+  patients();
+  if (S.aaoCount || S.aaoMark) aaoClicks();
+  if (S.missing) {
+    readNeeds();
+    const box = document.getElementById('missing_text');
+    if (box) new MutationObserver(readNeeds).observe(box, { childList: true });
+    const drv = document.querySelector('#mission_vehicle_driving tbody');
+    if (drv) new MutationObserver(later).observe(drv, { childList: true });
+  }
+  // Das Spiel schreibt nach jeder Änderung der Auswahl die Zahl am Knopf „Alarmieren“ neu
+  document.querySelectorAll('.vehicle_amount_selected').forEach((x) => new MutationObserver(later).observe(x, { childList: true, characterData: true, subtree: true }));
+  if ($) $(document).on('change', '.vehicle_checkbox', later);
+  later();
 })();
     } }),
     /* ===== Modul: Auslastung 0.2.0 (lss-auslastung/LSS-Auslastung.user.js) ===== */
@@ -13745,7 +14083,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
 })();
     } })
   ];
-  const NEWS = [{"datum":"2026-12-31","modul":"einsatzliste","version":"0.1.0","text":["Neue Erweiterung für die Einsatzliste: Restzeiten für Einsätze, Patienten und Abpumpen, Credits im Durchschnitt und Zahl der Patienten.","Einsätze lassen sich anheften, einklappen und ab einer einstellbaren Zahl Credits mit einem Klick im Verband freigeben.","Zeitlich begrenzte Einsätze bekommen ein Symbol passend zur Jahreszeit."]},{"datum":"2026-12-31","modul":"statuszaehler","version":"0.1.0","text":["Neue Erweiterung: Über dem Funk steht, wie viele deiner Fahrzeuge in welchem Status sind. Ein Klick auf einen Status blendet seine Funksprüche aus oder ein."]},{"datum":"2026-12-31","modul":"skriptzentrale","version":"1.3.0","text":["Neues Menü „Erweiterungen“ in der Leiste oben: Hier findest du kleine Ergänzungen der Spielseiten. Jede lässt sich einzeln einschalten und einstellen, neue sind zuerst aus.","Deine bisherigen Module bleiben an ihrem Platz."]},{"datum":"2026-12-31","modul":"uhr","version":"0.1.0","text":["Neue Erweiterung: Uhrzeit in der Leiste oben, auf Wunsch mit Datum und Sekunden. Einschalten unter Erweiterungen → Ein- und ausschalten."]},{"datum":"2026-12-31","modul":"alarm-assistent","version":"1.15.0","text":["Neuer Knopf ⚑ im Alarmfenster: Damit markierst du die Auswahl einer Einsatzart als fehlerhaft, zum Beispiel wenn nach dem Alarm Fahrzeuge fehlen. Was das Spiel in dem Moment als fehlend meldet, wird mit gespeichert.","Beim nächsten Einsatz dieser Art ist das Feld orange umrahmt und zeigt den Hinweis mit Datum und dem, was gefehlt hat. Änderst du die Merkung (− + ✕, „+“ oder neu merken), verschwindet die Markierung von selbst, sonst über „Markierung entfernen“ oder einen erneuten Klick auf ⚑.","Unter ⚙ → Gemerkt sind markierte Einsatzarten mit ⚑ gekennzeichnet."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.14.4","text":["„AAO hinzufügen“ ragt nicht mehr links über den Rand. Ursache war die Bootstrap-Klasse „row“ des Spiels mit ihren negativen Außenabständen; das Feld nutzt jetzt eine eigene Klasse.","Das Suchfeld erscheint erst nach einem Klick auf den neuen Knopf „+“ links neben dem Zahnrad. Der Knopf ist nur bei gemerkten Einsatzarten zu sehen, ein zweiter Klick blendet das Feld wieder aus."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.14.3","text":["Der Knopf „RD“ ist jetzt standardmäßig aus. Er erscheint erst, wenn du unter ⚙ → Einstellungen → Knopf „RD“ den Haken „Knopf „RD“ anzeigen“ setzt und speicherst."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.14.2","text":["„AAO hinzufügen …“ ist jetzt ein Suchfeld mit eigener Liste im Feld des Assistenten. Die Liste ragt nicht mehr über den Fensterrand und ist im dunklen Schema lesbar. Eintippen filtert, Enter nimmt den ersten Treffer.","Der Knopf „Rettungsdienst“ heißt jetzt „RD“ und steht links neben „Vorauswählen“."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.14.1","text":["Höchstzahl je Alarm: Was ein einzelner AAO-Klick zusammen anhakt (z. B. ein THW-Zug, „SEG BT“ oder „A10 RTW“), wird nur gemeinsam zurückgestellt und nie auseinandergerissen. Anhänger und ihr Zugfahrzeug bleiben ebenfalls zusammen.","Bleibt dadurch Platz unter der Höchstzahl, kommen kleinere zurückgestellte Einheiten wieder in den ersten Alarm."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.14.0","text":["Höchstzahl je Alarm (Vorgabe 100, einstellbar unter ⚙): Wählt der Assistent mehr Fahrzeuge vor, stellt er anteilig von jedem Fahrzeugtyp die am weitesten entfernten zurück. Einzelne Sonderfahrzeuge bleiben dabei im ersten Alarm. Nach dem Alarmieren erscheint „Rest vorwählen“, auch per Enter.","Neuer Knopf „Rettungsdienst“: Er wählt RTW je Patient vor und zieht RTW, NAW, RTH, ITH und GRTW auf Anfahrt oder vor Ort ab. Weitere Fahrzeuge stellst du unter ⚙ → Knopf „Rettungsdienst“ ein, je Zeile zum Beispiel „NEF: 30 %“, „NEF: Einsatz“ (Wahrscheinlichkeit laut Einsatz), „RTH: 1“, „ELW 1 (SEG): 1 ab 10“ oder „KdoW-OrgL: 1 je 20“.","Was ein Patient ausdrücklich meldet („Wir benötigen: NEF, LNA“), wird immer mindestens vorgewählt. Der Knopf funktioniert auch, wenn „Rettungsdienst nie automatisch vorwählen“ an ist, aber nur auf Klick."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.13.0","text":["Gemerkte Einsatzarten lassen sich jetzt direkt im Alarmfenster ändern: Jede gemerkte Zeile hat die Knöpfe − (einmal weniger), + (einmal mehr) und ✕ (entfernen). Über „AAO hinzufügen …“ kommt ein weiterer Knopf dazu. Alles neu klicken und neu merken ist nicht mehr nötig.","Stammt die Merkung von einer anderen Variante, werden die Änderungen als eigene Merkung für genau diese Variante gespeichert."]},{"datum":"2026-12-29","modul":"alarm-assistent","version":"1.12.2","text":["Behoben: Wenn ein verlangter ELW 2 auch als ELW 1 zählt, wurde er doppelt abgezogen. Bei 4 ELW 1 und 1 ELW 2 kamen nur 2 ELW 1 statt 3. Dasselbe galt für die DGL bei „FuStW oder Krad“.","Nimmt das Spiel den Haken bei einem Fahrzeug nicht an, nimmt der Assistent das nächste freie.","„Betreuungs- und Verpflegungsausstattung“ wird jetzt erkannt und lässt sich unter ⚙ → Zuordnung einer AAO zuweisen (z. B. „SEG BT“)."]},{"datum":"2026-12-29","modul":"sprechwunsch-assistent","version":"0.4.0","text":["Gefangene: Bei einem Sprechwunsch mit Gefangenen markiert der Assistent jetzt die passende Zelle. Erst zählt die Abgabe, dann die Entfernung: Die nächste freie Zelle wird genommen; hat sie Abgabe, wird eine günstigere bis 5 km weiter gewählt.","Anfahren wie gewohnt mit Enter, n wechselt zum nächsten Vorschlag. Die Regeln für Gefangene lassen sich in den Einstellungen getrennt einstellen."]},{"datum":"2026-12-29","modul":"skriptzentrale","version":"1.2.0","text":["Die Skriptzentrale lässt sich in einem eigenen Browser-Tab öffnen: oben auf „In neuem Tab öffnen ↗“. Das Spiel bleibt dabei im alten Tab offen. „Einstellungen“ eines Moduls öffnet sich dann im Tab mit dem Spiel.","Übersichtlicher: Suche nach Modulen, Filter „An“/„Aus“, Gruppen „Übersichten“ und „Helfer im Spiel“, ein Schnellstart für die Übersichten und kürzere Beschreibungen mit „mehr lesen“.","Die Skriptzentrale merkt sich den zuletzt benutzten Reiter. Am Reiter „Neuigkeiten“ steht, wie viele ungelesen sind."]},{"datum":"2026-12-28","modul":"ausbildungs-filter","version":"0.4.1","text":["Behoben: Bei Lehrgängen mit Klammer im Namen, z. B. „Hundeführer (Schutzhund)“, „Hundertschaftsführer (FüKw)“ oder „Zugführer (leBefKw)“, wurde der Lehrgang nicht erkannt. Der Filter wollte dann an fast jeder Wache das ganze Personal ausbilden. Jetzt gilt auch dort der Bedarf aus der Personal-Übersicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.2","text":["Sollwerte: Die Liste zeigt jetzt alle Ausbildungen, die zum Wachentyp passen, auch wenn sie an deinen Wachen noch niemand hat, z. B. „Hundertschaftsführer (FüKw)“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.12.1","text":["Verständlichere Anzeige: statt „schnellstes statt LF“ steht jetzt „5× LF oder gleichwertig ← gemerkt, schnellstes aus 27 Typen“, bei Regeln z. B. „RW/HLF 20/HLF 10/GKW (schnellste)“."]},{"datum":"2026-12-28","modul":"statistik","version":"0.8.0","text":["Neuer Reiter „Bestenliste“: zeigt für Patienten, Einsätze, Credits und Alarmierungen, auf welchem Platz der heutige Tag liegt, wie viel bis zum nächsten Platz fehlt und welche 10 Tage die besten waren. Der Zeitraum ist wählbar, voreingestellt sind 3 Monate."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.12.0","text":["Die Liste „Ersatzfahrzeuge“ wirkt jetzt auch bei Vorschlägen aus den Anforderungen: Statt z. B. den Knopf „DLK“ zu klicken, nimmt der Assistent das schnellste Fahrzeug aus der Liste, also auch den TM 50, wenn er näher ist.","Neu unter ⚙ → Ersatzfahrzeuge: das Feld „Nicht als Ersatz verwenden“. Bisher war diese Liste fest eingebaut und nicht zu sehen. TM 50 steht nicht mehr darin. Deine eigene Ersatzliste bleibt unverändert."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.1","text":["Varianten: Ist nur eine andere Variante der Einsatzart gemerkt (z. B. 689+ac statt 689+acd), ergänzt der Assistent, was genau diese Variante zusätzlich braucht (z. B. das LauKw). Was sie weniger braucht, steht als Hinweis im Feld.","Behoben: Fahrzeuge auf Anfahrt wurden beim Nachalarmieren nicht abgezogen, wenn es für sie keine Ersatzregel gab (z. B. LauKw). Dann kam ein zweites. Außerdem hat die Tabelle „Noch benötigt“ jetzt Vorrang vor der Meldung des Spiels.","Die Reihenfolge der Zusatz-Buchstaben spielt beim Merken keine Rolle mehr („+cad“ = „+acd“)."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.0","text":["Neu: „AAO durch schnellere AAO ersetzen“ (⚙ → Einstellungen). Mit „RTH: RTHI“ nimmt der Assistent statt „RTH“ den Knopf „RTHI“, wenn dessen Hubschrauber schneller da ist. Das gilt nur in diese Richtung und auch für gemerkte Einsatzarten.","Hubschrauber (RTH, RTH Winde, ITH) dürfen jetzt trotz „Rettungsdienst nie vorwählen“ vorgewählt werden. RTW, NEF usw. bleiben ausgenommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.1","text":["Behoben: Fehlten z. B. 1 DGL und 2 FuStW, wurde die DGL doppelt angerechnet und der zweite FuStW nicht vorgewählt. Jetzt kommen 1 DGL und 1 FuStW.","Auch bei gemerkten Einsatzarten werden nur so viele DGL vorgewählt, wie der Einsatz verlangt. Bringt ein gemerkter Knopf (z. B. „3xFuStW+DGL“) eine DGL zu viel mit, wird sie abgewählt und durch den schnellsten freien FuStW ersetzt."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.0","text":["Neue Fahrzeugtypen des Spiels werden jetzt automatisch erkannt. Der Assistent liest ihre Namen aus dem AAO-Formular des Spiels, also ohne Update des Scripts.","Behoben: Bei gemerkten Einsatzarten fehlte nach „Fahrzeuge nachladen“ manchmal ein Fahrzeug, das erst durch das Nachladen frei wurde."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.1","text":["„Personal und Kaufeinheiten“: Zum Ein- und Ausklappen gibt es jetzt einen sichtbaren Knopf neben jeder Überschrift.","Als Kaufeinheiten erscheinen nur noch Züge und Fachgruppen, deren Erweiterung gebaut oder im Bau ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.11.0","text":["THW-Boote: Endet der Name auf I, II oder III, trägt der Namensgenerator die passende Arbeitszeit ein. Auf der Wache gibt es dafür den Knopf „Bootsschichten setzen“, beim Fahrzeug passiert es mit „Namen generieren“.","Vorgabe wie in deiner Tabelle: I 02–10 Uhr, II 10–18 Uhr, III 18–02 Uhr. Änderbar unter Einstellungen → Schichten der THW-Boote."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.0","text":["„Personal und Kaufeinheiten“ lässt sich ein- und ausklappen, als Ganzes und getrennt nach „Ausbildungen“ und „Kaufeinheiten“. Ein Klick auf die Überschrift genügt, der Zustand bleibt gemerkt.","Eingeklappt steht eine Kurzinfo daneben, z. B. „12 von 14 Kaufeinheiten voll besetzt kaufbar“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.9.0","text":["Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.","Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.11.0","text":["„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.","Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.1","text":["Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
+  const NEWS = [{"datum":"2026-12-31","modul":"einsatzfenster","version":"0.1.0","text":["Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.","Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.","Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."]},{"datum":"2026-12-31","modul":"einsatzliste","version":"0.1.0","text":["Neue Erweiterung für die Einsatzliste: Restzeiten für Einsätze, Patienten und Abpumpen, Credits im Durchschnitt und Zahl der Patienten.","Einsätze lassen sich anheften, einklappen und ab einer einstellbaren Zahl Credits mit einem Klick im Verband freigeben.","Zeitlich begrenzte Einsätze bekommen ein Symbol passend zur Jahreszeit."]},{"datum":"2026-12-31","modul":"statuszaehler","version":"0.1.0","text":["Neue Erweiterung: Über dem Funk steht, wie viele deiner Fahrzeuge in welchem Status sind. Ein Klick auf einen Status blendet seine Funksprüche aus oder ein."]},{"datum":"2026-12-31","modul":"skriptzentrale","version":"1.3.0","text":["Neues Menü „Erweiterungen“ in der Leiste oben: Hier findest du kleine Ergänzungen der Spielseiten. Jede lässt sich einzeln einschalten und einstellen, neue sind zuerst aus.","Deine bisherigen Module bleiben an ihrem Platz."]},{"datum":"2026-12-31","modul":"uhr","version":"0.1.0","text":["Neue Erweiterung: Uhrzeit in der Leiste oben, auf Wunsch mit Datum und Sekunden. Einschalten unter Erweiterungen → Ein- und ausschalten."]},{"datum":"2026-12-31","modul":"alarm-assistent","version":"1.15.0","text":["Neuer Knopf ⚑ im Alarmfenster: Damit markierst du die Auswahl einer Einsatzart als fehlerhaft, zum Beispiel wenn nach dem Alarm Fahrzeuge fehlen. Was das Spiel in dem Moment als fehlend meldet, wird mit gespeichert.","Beim nächsten Einsatz dieser Art ist das Feld orange umrahmt und zeigt den Hinweis mit Datum und dem, was gefehlt hat. Änderst du die Merkung (− + ✕, „+“ oder neu merken), verschwindet die Markierung von selbst, sonst über „Markierung entfernen“ oder einen erneuten Klick auf ⚑.","Unter ⚙ → Gemerkt sind markierte Einsatzarten mit ⚑ gekennzeichnet."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.14.4","text":["„AAO hinzufügen“ ragt nicht mehr links über den Rand. Ursache war die Bootstrap-Klasse „row“ des Spiels mit ihren negativen Außenabständen; das Feld nutzt jetzt eine eigene Klasse.","Das Suchfeld erscheint erst nach einem Klick auf den neuen Knopf „+“ links neben dem Zahnrad. Der Knopf ist nur bei gemerkten Einsatzarten zu sehen, ein zweiter Klick blendet das Feld wieder aus."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.14.3","text":["Der Knopf „RD“ ist jetzt standardmäßig aus. Er erscheint erst, wenn du unter ⚙ → Einstellungen → Knopf „RD“ den Haken „Knopf „RD“ anzeigen“ setzt und speicherst."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.14.2","text":["„AAO hinzufügen …“ ist jetzt ein Suchfeld mit eigener Liste im Feld des Assistenten. Die Liste ragt nicht mehr über den Fensterrand und ist im dunklen Schema lesbar. Eintippen filtert, Enter nimmt den ersten Treffer.","Der Knopf „Rettungsdienst“ heißt jetzt „RD“ und steht links neben „Vorauswählen“."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.14.1","text":["Höchstzahl je Alarm: Was ein einzelner AAO-Klick zusammen anhakt (z. B. ein THW-Zug, „SEG BT“ oder „A10 RTW“), wird nur gemeinsam zurückgestellt und nie auseinandergerissen. Anhänger und ihr Zugfahrzeug bleiben ebenfalls zusammen.","Bleibt dadurch Platz unter der Höchstzahl, kommen kleinere zurückgestellte Einheiten wieder in den ersten Alarm."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.14.0","text":["Höchstzahl je Alarm (Vorgabe 100, einstellbar unter ⚙): Wählt der Assistent mehr Fahrzeuge vor, stellt er anteilig von jedem Fahrzeugtyp die am weitesten entfernten zurück. Einzelne Sonderfahrzeuge bleiben dabei im ersten Alarm. Nach dem Alarmieren erscheint „Rest vorwählen“, auch per Enter.","Neuer Knopf „Rettungsdienst“: Er wählt RTW je Patient vor und zieht RTW, NAW, RTH, ITH und GRTW auf Anfahrt oder vor Ort ab. Weitere Fahrzeuge stellst du unter ⚙ → Knopf „Rettungsdienst“ ein, je Zeile zum Beispiel „NEF: 30 %“, „NEF: Einsatz“ (Wahrscheinlichkeit laut Einsatz), „RTH: 1“, „ELW 1 (SEG): 1 ab 10“ oder „KdoW-OrgL: 1 je 20“.","Was ein Patient ausdrücklich meldet („Wir benötigen: NEF, LNA“), wird immer mindestens vorgewählt. Der Knopf funktioniert auch, wenn „Rettungsdienst nie automatisch vorwählen“ an ist, aber nur auf Klick."]},{"datum":"2026-12-30","modul":"alarm-assistent","version":"1.13.0","text":["Gemerkte Einsatzarten lassen sich jetzt direkt im Alarmfenster ändern: Jede gemerkte Zeile hat die Knöpfe − (einmal weniger), + (einmal mehr) und ✕ (entfernen). Über „AAO hinzufügen …“ kommt ein weiterer Knopf dazu. Alles neu klicken und neu merken ist nicht mehr nötig.","Stammt die Merkung von einer anderen Variante, werden die Änderungen als eigene Merkung für genau diese Variante gespeichert."]},{"datum":"2026-12-29","modul":"alarm-assistent","version":"1.12.2","text":["Behoben: Wenn ein verlangter ELW 2 auch als ELW 1 zählt, wurde er doppelt abgezogen. Bei 4 ELW 1 und 1 ELW 2 kamen nur 2 ELW 1 statt 3. Dasselbe galt für die DGL bei „FuStW oder Krad“.","Nimmt das Spiel den Haken bei einem Fahrzeug nicht an, nimmt der Assistent das nächste freie.","„Betreuungs- und Verpflegungsausstattung“ wird jetzt erkannt und lässt sich unter ⚙ → Zuordnung einer AAO zuweisen (z. B. „SEG BT“)."]},{"datum":"2026-12-29","modul":"sprechwunsch-assistent","version":"0.4.0","text":["Gefangene: Bei einem Sprechwunsch mit Gefangenen markiert der Assistent jetzt die passende Zelle. Erst zählt die Abgabe, dann die Entfernung: Die nächste freie Zelle wird genommen; hat sie Abgabe, wird eine günstigere bis 5 km weiter gewählt.","Anfahren wie gewohnt mit Enter, n wechselt zum nächsten Vorschlag. Die Regeln für Gefangene lassen sich in den Einstellungen getrennt einstellen."]},{"datum":"2026-12-29","modul":"skriptzentrale","version":"1.2.0","text":["Die Skriptzentrale lässt sich in einem eigenen Browser-Tab öffnen: oben auf „In neuem Tab öffnen ↗“. Das Spiel bleibt dabei im alten Tab offen. „Einstellungen“ eines Moduls öffnet sich dann im Tab mit dem Spiel.","Übersichtlicher: Suche nach Modulen, Filter „An“/„Aus“, Gruppen „Übersichten“ und „Helfer im Spiel“, ein Schnellstart für die Übersichten und kürzere Beschreibungen mit „mehr lesen“.","Die Skriptzentrale merkt sich den zuletzt benutzten Reiter. Am Reiter „Neuigkeiten“ steht, wie viele ungelesen sind."]},{"datum":"2026-12-28","modul":"ausbildungs-filter","version":"0.4.1","text":["Behoben: Bei Lehrgängen mit Klammer im Namen, z. B. „Hundeführer (Schutzhund)“, „Hundertschaftsführer (FüKw)“ oder „Zugführer (leBefKw)“, wurde der Lehrgang nicht erkannt. Der Filter wollte dann an fast jeder Wache das ganze Personal ausbilden. Jetzt gilt auch dort der Bedarf aus der Personal-Übersicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.2","text":["Sollwerte: Die Liste zeigt jetzt alle Ausbildungen, die zum Wachentyp passen, auch wenn sie an deinen Wachen noch niemand hat, z. B. „Hundertschaftsführer (FüKw)“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.12.1","text":["Verständlichere Anzeige: statt „schnellstes statt LF“ steht jetzt „5× LF oder gleichwertig ← gemerkt, schnellstes aus 27 Typen“, bei Regeln z. B. „RW/HLF 20/HLF 10/GKW (schnellste)“."]},{"datum":"2026-12-28","modul":"statistik","version":"0.8.0","text":["Neuer Reiter „Bestenliste“: zeigt für Patienten, Einsätze, Credits und Alarmierungen, auf welchem Platz der heutige Tag liegt, wie viel bis zum nächsten Platz fehlt und welche 10 Tage die besten waren. Der Zeitraum ist wählbar, voreingestellt sind 3 Monate."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.12.0","text":["Die Liste „Ersatzfahrzeuge“ wirkt jetzt auch bei Vorschlägen aus den Anforderungen: Statt z. B. den Knopf „DLK“ zu klicken, nimmt der Assistent das schnellste Fahrzeug aus der Liste, also auch den TM 50, wenn er näher ist.","Neu unter ⚙ → Ersatzfahrzeuge: das Feld „Nicht als Ersatz verwenden“. Bisher war diese Liste fest eingebaut und nicht zu sehen. TM 50 steht nicht mehr darin. Deine eigene Ersatzliste bleibt unverändert."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.1","text":["Varianten: Ist nur eine andere Variante der Einsatzart gemerkt (z. B. 689+ac statt 689+acd), ergänzt der Assistent, was genau diese Variante zusätzlich braucht (z. B. das LauKw). Was sie weniger braucht, steht als Hinweis im Feld.","Behoben: Fahrzeuge auf Anfahrt wurden beim Nachalarmieren nicht abgezogen, wenn es für sie keine Ersatzregel gab (z. B. LauKw). Dann kam ein zweites. Außerdem hat die Tabelle „Noch benötigt“ jetzt Vorrang vor der Meldung des Spiels.","Die Reihenfolge der Zusatz-Buchstaben spielt beim Merken keine Rolle mehr („+cad“ = „+acd“)."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.11.0","text":["Neu: „AAO durch schnellere AAO ersetzen“ (⚙ → Einstellungen). Mit „RTH: RTHI“ nimmt der Assistent statt „RTH“ den Knopf „RTHI“, wenn dessen Hubschrauber schneller da ist. Das gilt nur in diese Richtung und auch für gemerkte Einsatzarten.","Hubschrauber (RTH, RTH Winde, ITH) dürfen jetzt trotz „Rettungsdienst nie vorwählen“ vorgewählt werden. RTW, NEF usw. bleiben ausgenommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.1","text":["Behoben: Fehlten z. B. 1 DGL und 2 FuStW, wurde die DGL doppelt angerechnet und der zweite FuStW nicht vorgewählt. Jetzt kommen 1 DGL und 1 FuStW.","Auch bei gemerkten Einsatzarten werden nur so viele DGL vorgewählt, wie der Einsatz verlangt. Bringt ein gemerkter Knopf (z. B. „3xFuStW+DGL“) eine DGL zu viel mit, wird sie abgewählt und durch den schnellsten freien FuStW ersetzt."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.10.0","text":["Neue Fahrzeugtypen des Spiels werden jetzt automatisch erkannt. Der Assistent liest ihre Namen aus dem AAO-Formular des Spiels, also ohne Update des Scripts.","Behoben: Bei gemerkten Einsatzarten fehlte nach „Fahrzeuge nachladen“ manchmal ein Fahrzeug, das erst durch das Nachladen frei wurde."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.1","text":["„Personal und Kaufeinheiten“: Zum Ein- und Ausklappen gibt es jetzt einen sichtbaren Knopf neben jeder Überschrift.","Als Kaufeinheiten erscheinen nur noch Züge und Fachgruppen, deren Erweiterung gebaut oder im Bau ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.11.0","text":["THW-Boote: Endet der Name auf I, II oder III, trägt der Namensgenerator die passende Arbeitszeit ein. Auf der Wache gibt es dafür den Knopf „Bootsschichten setzen“, beim Fahrzeug passiert es mit „Namen generieren“.","Vorgabe wie in deiner Tabelle: I 02–10 Uhr, II 10–18 Uhr, III 18–02 Uhr. Änderbar unter Einstellungen → Schichten der THW-Boote."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.12.0","text":["„Personal und Kaufeinheiten“ lässt sich ein- und ausklappen, als Ganzes und getrennt nach „Ausbildungen“ und „Kaufeinheiten“. Ein Klick auf die Überschrift genügt, der Zustand bleibt gemerkt.","Eingeklappt steht eine Kurzinfo daneben, z. B. „12 von 14 Kaufeinheiten voll besetzt kaufbar“."]},{"datum":"2026-12-28","modul":"alarm-assistent","version":"1.9.0","text":["Gemerkte Einsatzarten: Statt einer gemerkten Einzel-AAO (z. B. „GW-S“) wird jetzt das schnellste gleichwertige Fahrzeug vorgewählt, auch von anderen Organisationen (z. B. Anh SwPu vom THW). Was als gleichwertig gilt, steht in ⚙ → Ersatzfahrzeuge.","Höherwertige Sonderfahrzeuge (z. B. ELW 2 für ELW 1, TM 50 für DLK) und Abrollbehälter werden dabei nicht als Ersatz genommen. Abschaltbar unter ⚙ → Verhalten."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.11.0","text":["„Personal und Kaufeinheiten“ steht jetzt auch direkt auf der Wache im Spiel: auf „Fahrzeug kaufen“ und auf der Wachenseite. Das Personal der Wache wird dafür automatisch frisch gelesen.","Der Hinweis 👥 in der Übersicht wird zwischengespeichert und bremst auch bei vielen Wachen nicht."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.1","text":["Stellt die Ausbildungsdaten auch auf den Wachenseiten bereit (für den Ausbau-Planer). Sonst keine Änderung."]},{"datum":"2026-12-28","modul":"ausbau-planer","version":"0.10.0","text":["Neu in den Wachen-Details: „Personal und Kaufeinheiten“. Zeigt je Ausbildung, wie viele Personen sie haben und wie viele davon frei sind (keinem Fahrzeug zugewiesen).","Fehlende Fahrzeuge werden nach Zug bzw. Fachgruppe gruppiert. Für jede Gruppe steht, ob sie mit dem freien Personal voll besetzt gekauft werden kann oder wie viele Leute fehlen. Jede Person zählt dabei nur einmal.","Kaufbare Gruppen erscheinen in der Übersicht als grüner Hinweis 👥."]},{"datum":"2026-12-28","modul":"personal-uebersicht","version":"0.15.0","text":["Merkt sich beim Laden, welches Personal frei ist (keinem Fahrzeug zugewiesen). Der Ausbau-Planer nutzt das für „Personal und Kaufeinheiten“. Einmal neu laden, damit die Angabe da ist."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.1","text":["„Namen generieren“ klappt jetzt auch direkt nach dem Kauf eines Fahrzeugs."]},{"datum":"2026-12-28","modul":"skriptzentrale","version":"1.1.0","text":["Nach einem Update zeigt die Skriptzentrale, was sich geändert hat. Alles zum Nachlesen steht im neuen Reiter „Neuigkeiten“.","Neuer Reiter „Einrichtung“: Module auswählen und festlegen, wie Wachen und Fahrzeuge heißen sollen, mit Vorschau."]},{"datum":"2026-12-28","modul":"namensgenerator","version":"1.10.0","text":["Neue Spieler starten ohne festen Ort. Vorhandene Einstellungen bleiben.","Neuer Baustein {wachenname} für Vorlagen."]},{"datum":"2026-12-28","modul":"wachen-namensgenerator","version":"1.2.0","text":["Liest bestehende Wachennamen nach deiner eigenen Vorlage. Dadurch stimmt die nächste freie Nummer."]},{"datum":"2026-12-27","modul":"verbandsschul-lehrgaenge","version":"0.4.1","text":["An der Schule lassen sich nur noch 10 Plätze je gewähltem Raum belegen."]},{"datum":"2026-12-25","modul":"verbandsschul-lehrgaenge","version":"0.4.0","text":["Es werden so viele Räume geöffnet, wie du an der Schule gewählt hast. Die Lehrgänge füllst du danach nacheinander mit je einem Klick."]},{"datum":"2026-12-25","modul":"namensgenerator","version":"1.9.0","text":["RTH und Polizeihubschrauber sind getrennt. Fehlt die Kennung, wird der Anfang des Namens schon eingetragen."]},{"datum":"2026-12-24","modul":"skriptzentrale","version":"1.0.0","text":["Alle Daten als XLSX-Datei speichern und wieder einlesen, mit Erinnerung alle 7 Tage.","Automatische Sicherung in Tampermonkey über ein Zusatzskript, einzurichten im Reiter „Sicherung“."]},{"datum":"2026-12-24","modul":"landkreise","version":"0.2.0","text":["Neues Modul: Der Knopf „Grenzen“ auf der Karte zeigt Bundesländer, Bezirke, Kreise und Gemeinden. Die Gebiete sind einzeln wählbar."]},{"datum":"2026-12-24","modul":"heatmap","version":"0.2.0","text":["Neues Modul: zeigt auf der Karte, wo Gebäude, Erweiterungen und Fahrzeuge stehen und wo Lücken sind. Auf Wunsch schlägt es Standorte vor."]},{"datum":"2026-12-24","modul":"auslastung","version":"0.2.0","text":["Neues Modul: zeigt kaum und ständig genutzte Fahrzeuge und schlägt vor, was du umverteilen oder nachkaufen kannst."]},{"datum":"2026-12-24","modul":"krankenhaus-uebersicht","version":"0.1.0","text":["Neues Modul: freie Betten, Fachabteilungen und Ausbau-Empfehlungen, auch für den Verband."]},{"datum":"2026-12-24","modul":"personal-uebersicht","version":"0.14.3","text":["Neuer Reiter „Lehrgänge“: laufende Lehrgänge, freie Räume und was als Nächstes auszubilden ist, mit Zeitbedarf je Ausbildung."]},{"datum":"2026-12-24","modul":"ausbau-planer","version":"0.9.1","text":["Neuer Reiter „Sparziele“: zeigt, wann deine Credits für geplante Anschaffungen reichen."]},{"datum":"2026-12-24","modul":"alarm-assistent","version":"1.8.2","text":["Gemerkte Einsatzarten gehen nicht mehr verloren."]},{"datum":"2026-12-24","modul":"verbandsschul-lehrgaenge","version":"0.3.2","text":["Nur noch an Verbandsschulen und deren Lehrgängen aktiv. Eigene Schulen bleiben wie im Spiel."]},{"datum":"2026-12-24","modul":"statistik","version":"0.7.1","text":["Neues Modul: wertet Credits, Einsätze, Patienten und Fahrzeuge dauerhaft aus, auch in einem eigenen Tab."]},{"datum":"2026-12-23","modul":"ausbildungs-filter","version":"0.4.0","text":["Die Zahlen kommen sofort aus der Personal-Übersicht, ohne viele Abfragen."]},{"datum":"2026-12-17","modul":"sprechwunsch-assistent","version":"0.3.1","text":["Status 5 ist in der Funkliste dauerhaft kräftig rot statt blinkend."]}];   // neueste zuerst: { datum, modul, version, text: [] }
 
   /* ---------- Automatische Sicherung ----------
    * Das Zusatzskript „LSS Sicherung“ (sicherung/) bewahrt eine Kopie im Speicher von Tampermonkey auf,

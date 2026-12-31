@@ -45,6 +45,7 @@
   style.textContent = '#lss-sz{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:12px;font-weight:normal}' +
     '#lss-sz button{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;color:inherit;font-variant-numeric:tabular-nums}' +
     '#lss-sz button[aria-pressed=false]{opacity:.45;text-decoration:line-through}' +
+    '#lss-sz .building_list_fms{background-image:none!important;animation:none!important}' +   // das Spiel lässt die 5 blinken
     '#lss-sz .alarm{outline:2px solid #f0b44c;outline-offset:2px;border-radius:3px}';
   document.head.append(style, rules);
 
