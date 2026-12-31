@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Heatmap
 // @namespace    lss-heatmap
-// @version      0.2.1
+// @version      0.3.0
 // @description  Heatmap auf der Spielkarte für alle Gebäudetypen, Erweiterungen und Fahrzeugtypen: zeigt, wie viele davon im Umkreis stehen, und in der Lücken-Ansicht, wo im Gebiet deiner Wachen eine Art fehlt. Auf Wunsch mit Markern an vorgeschlagenen Standorten. Mit Legende in echten Zahlen und Anzeige unter dem Mauszeiger.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.2.1';
+  const VERSION = '0.3.0';
 
   /*
    * Wichtig: Dieses Script liest nur. Es ruft /api/buildings und /api/vehicles ab, auf Wunsch auch
@@ -29,7 +29,8 @@
     radius: { b: 10, e: 10, v: 10 },   // km
     full: { b: 0, e: 0, v: 0 },        // volle Farbe ab dieser Anzahl, 0 = automatisch
     opacity: 75,                       // Prozent
-    alliance: false,                   // Verbandsgebäude mitzählen (Gebäude und Erweiterungen)
+    alliance: false,                   // Verbandsgebäude als eigene Arten zeigen (Gebäude und Erweiterungen)
+    allySplit: false,                  // alte Auswahl schon um die Arten des Verbands ergänzt
     tips: false,                       // vorgeschlagene Standorte als Marker zeigen
     tipMax: 10,                        // höchstens so viele
     pos: 'bottomleft',
@@ -67,7 +68,9 @@
   // Kleinwachen meldet die API als Typ 0/2/6 mit small_building. Hier zählen sie als 18/20/19.
   const SMALL_OF = { 0: 18, 2: 20, 6: 19 };
   const typeOf = (b) => (b.small_building && SMALL_OF[b.building_type] != null ? SMALL_OF[b.building_type] : b.building_type);
-  const bldName = (t) => (BLD[t] ? BLD[t][0] : 'Gebäudetyp ' + t);
+  // Verbandsgebäude sind eigene Arten: 'a4' = Krankenhaus des Verbands, '4' = eigenes Krankenhaus
+  const isAlly = (k) => /^a\d/.test(k);
+  const bldName = (t) => { const n = String(t).replace(/^a/, ''); return (BLD[n] ? BLD[n][0] : 'Gebäudetyp ' + n) + (isAlly(t) ? ' (Verband)' : ''); };
 
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
@@ -105,8 +108,9 @@
       .then(([bl, vl, al]) => {
         const own = asList(bl).map(place).filter(located);
         const ids = new Set(own.map((p) => p.id));
-        D = { own, all: own.concat(asList(al).map(place).filter((p) => located(p) && !ids.has(p.id))), vehicles: asList(vl), alliance: withAlliance };
+        D = { own, all: own.concat(asList(al).map(place).filter((p) => located(p) && !ids.has(p.id)).map((p) => Object.assign(p, { type: 'a' + p.type }))), vehicles: asList(vl), alliance: withAlliance };
         cache = {};
+        if (withAlliance && !S.allySplit) withAlly();
       })
       .catch((e) => { loadError = 'Daten konnten nicht geladen werden (' + (e.message || e) + ').'; })
       .finally(() => { loading = null; });
@@ -117,6 +121,15 @@
   let cache = {};
   const cached = (key, fn) => (key in cache ? cache[key] : (cache[key] = fn()));
   const places = () => (S.alliance && D.alliance ? D.all : D.own);
+  // Zu jeder gewählten eigenen Art die des Verbands dazuwählen, sofern es sie gibt
+  function withAlly() {
+    ['b', 'e'].forEach((m) => {
+      const known = new Set(kinds(m).filter((x) => x.count).map((x) => x.key));
+      S.sel[m] = [...new Set([...S.sel[m], ...S.sel[m].map((k) => 'a' + k).filter((k) => known.has(k))])];
+    });
+    S.allySplit = true;
+    save();
+  }
   const vehKeys = (v) => (v.vehicle_type_caption ? [String(v.vehicle_type), 'c:' + v.vehicle_type_caption] : [String(v.vehicle_type)]);
 
   function keyName(mode, key) {
@@ -153,11 +166,18 @@
       } else {
         places().forEach((p) => {
           const c = S.mode === 'b' ? (set.has(p.type) ? 1 : 0) : p.ext.filter((x) => set.has(p.type + ':' + x)).length;
-          if (c) out.push({ lat: p.lat, lng: p.lng, name: p.name, n: c });
+          if (c) out.push({ lat: p.lat, lng: p.lng, name: p.name, n: c, ally: isAlly(p.type) });
         });
       }
       return out;
     });
+  }
+
+  // „ (5 eigene, 40 vom Verband)“, wenn beides dabei ist
+  function split(pts) {
+    let own = 0, ally = 0;
+    pts.forEach((p) => { if (p.ally) ally += p.n; else own += p.n; });
+    return own && ally ? ' (' + num(own) + (own === 1 ? ' eigenes' : ' eigene') + ', ' + num(ally) + ' vom Verband)' : '';
   }
 
   /* ---------- Rechnen ---------- */
@@ -208,7 +228,7 @@
   // Gebäudetypen, in denen die gewählten Erweiterungen oder Fahrzeuge stehen können
   function hostTypes() {
     const out = new Set(), sel = new Set(S.sel[S.mode]);
-    if (S.mode === 'e') sel.forEach((k) => out.add(k.slice(0, k.indexOf(':'))));
+    if (S.mode === 'e') sel.forEach((k) => out.add(k.slice(0, k.indexOf(':')).replace(/^a/, '')));
     if (S.mode === 'v') {
       const seen = new Set();        // Typen ohne bekannte Gebäude: dort, wo sie heute schon stehen
       const types = new Set([...sel].filter((k) => !k.startsWith('c:')));
@@ -492,7 +512,7 @@
       if (!pts.length) { el.textContent = 'Davon gibt es noch keinen Standort.'; return; }
       const a = around(e.latlng, pts, S.radius[S.mode]);
       el.innerHTML = '';
-      el.append(h('b', null, num(a.n) + ' ' + unit(a.n)), ' hier im Umkreis', h('br'), 'Nächster Standort: ' + km(a.d) + ', ' + a.nearest.name);
+      el.append(h('b', null, num(a.n) + ' ' + unit(a.n)), ' hier im Umkreis' + split(pts.filter((p) => dist(e.latlng, p) <= S.radius[S.mode])), h('br'), 'Nächster Standort: ' + km(a.d) + ', ' + a.nearest.name);
     });
   }
 
@@ -598,7 +618,11 @@
         sel.length > 1 && h('button', { type: 'button', class: 'plain', onclick: () => { S.sel[mode] = []; changed(); } }, 'Alle abwählen')) : '',
       list,
       slider('Umkreis', S.radius[mode], 1, 100, 'km', (x) => { S.radius[mode] = x; changed('live'); }));
-    if (mode !== 'v') body.append(h('div', { class: 'lhm-row' }, h('label', null, h('input', { type: 'checkbox', checked: S.alliance, onchange: (e) => { S.alliance = e.target.checked; save(); refresh(); } }), ' Verbandsgebäude mitzählen')));
+    if (mode !== 'v') body.append(h('div', { class: 'lhm-row' }, h('label', null, h('input', { type: 'checkbox', checked: S.alliance, onchange: (e) => {
+      S.alliance = e.target.checked;
+      if (S.alliance) S.allySplit = false; else ['b', 'e'].forEach((m) => { S.sel[m] = S.sel[m].filter((k) => !isAlly(k)); });
+      save(); refresh().then(() => { if (S.alliance && !S.allySplit) { withAlly(); changed(); } });
+    } }), ' Verbandsgebäude zeigen, in der Liste als „(Verband)“')));
     body.append(h('div', { class: 'lhm-row' },
       h('label', { title: 'Marker an Stellen, die möglichst viele deiner Gebäude ohne die gewählte Art abdecken' }, h('input', { type: 'checkbox', checked: S.tips, onchange: (e) => { S.tips = e.target.checked; if (S.tips) S.on = true; changed(); } }), ' Vorgeschlagene Standorte'),
       S.tips && h('label', { style: { marginLeft: 'auto' } }, 'höchstens ', h('input', { type: 'number', min: 1, max: 50, value: S.tipMax, onchange: (e) => { S.tipMax = Math.round(clamp(e.target.value || 10, 1, 50, 10)); e.target.value = S.tipMax; changed('live'); } }))));
@@ -632,7 +656,7 @@
     if (!S.sel[S.mode].length) { el.append(h('p', { class: 'muted' }, 'Wähle oben eine oder mehrere Arten. Mehrere werden zusammengezählt.')); return; }
     const pts = points(), r = S.radius[S.mode], total = pts.reduce((s, p) => s + p.n, 0);
     if (!pts.length) { el.append(h('p', null, 'Davon hast du noch nichts.')); return; }
-    if (S.view === 'heat') { el.append(h('p', { class: 'muted' }, num(total) + ' ' + unit(total) + ' an ' + num(pts.length) + (pts.length === 1 ? ' Standort.' : ' Standorten.'))); return; }
+    if (S.view === 'heat') { el.append(h('p', { class: 'muted' }, num(total) + ' ' + unit(total) + ' an ' + num(pts.length) + (pts.length === 1 ? ' Standort' : ' Standorten') + split(pts) + '.')); return; }
     const g = gaps();
     el.append(h('p', null, g.missing
       ? num(g.missing) + ' von ' + num(D.own.length) + ' eigenen Gebäuden haben im Umkreis von ' + km(r) + ' nichts davon.'
