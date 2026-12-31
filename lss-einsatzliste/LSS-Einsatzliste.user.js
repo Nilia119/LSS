@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.5.1
+// @version      0.5.2
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -286,19 +286,22 @@
     if (single.length) single.forEach((x) => { const a = x.querySelector('.alert'); if (a) add(a.textContent, 1); });
     else if (sum) sum.querySelectorAll('.alert').forEach((a) => { const m = /^\s*([\d.]+)x\s*(.*)$/s.exec(a.textContent); if (m) add(m[2], +m[1].replace(/\./g, '')); });
     const show = single.length && !group ? single.filter((x) => x.querySelector('.alert')).length > 1 : mixed;
-    const text = show ? Object.entries(all).sort((a, b) => b[1] - a[1]).map(([k, n]) => num.format(n) + 'x ' + k).join(', ') : '';
+    const text = show ? Object.entries(all).sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1]).map(([k, n]) => num.format(n) + 'x\u00a0' + k).join(', ') : '';
     let x = box.querySelector(':scope>.lel-need');
     if (!text) { if (x) x.remove(); return; }
     if (!x) {
       x = el('div', 'col-md-12 lel-need');
       const a = el('div', 'alert alert-danger');
-      a.append(el('span', '', 'Summe Patienten: '), el('b'));
+      a.append(el('span', '', 'Es fehlt: '), el('b'));
       x.append(a);
     }
     setText(x.querySelector('b'), text);
     if (box.lastElementChild !== x) box.append(x);
   }
-  const short = (t) => t.replace(/Wir benötigen:\s*/, '');
+  // Bedarf immer in dieser Reihenfolge, alles andere dahinter
+  const ORDER = ['RTH', 'OrgL', 'LNA', 'NEF', 'RTW'];
+  const rank = (x) => { const i = ORDER.indexOf(x.replace(/^\d+x?\s+/, '')); return i < 0 ? ORDER.length : i; };
+  const short = (t) => t.replace(/Wir benötigen:\s*(.*)$/s, (m, list) => list.split(',').map((x) => x.trim()).filter(Boolean).sort((a, b) => rank(a) - rank(b)).join(', '));
   function patients(id) {
     const box = document.getElementById('mission_patients_' + id);
     if (!box) return;
