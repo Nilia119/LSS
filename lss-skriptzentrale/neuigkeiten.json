@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.5", "text": [
+    "Der Knopf „Mehr Fahrzeuge laden“ oben geht über die ganze Breite, wie der über der Fahrzeugliste."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.0", "text": [
     "Neuer Knopf „Abgleich“ bei gemerkten Einsatzarten: Er vergleicht deine gemerkten AAO mit der Vorgabe des Spiels und ändert dabei nichts. Je Anforderung steht dort „✓ passt“, „✗ zu wenig“ oder „↑ zu viel“. Was nur mit einer Wahrscheinlichkeit kommt, steht als „? vielleicht nötig“. Gemerktes ohne passende Anforderung erscheint als „zusätzlich“.",
     "Ersatzfahrzeuge zählen mit (ELW 2 für ELW 1, RTH für NEF). Rettungsdienst wird aus den Patienten und der NEF-Wahrscheinlichkeit berechnet.",

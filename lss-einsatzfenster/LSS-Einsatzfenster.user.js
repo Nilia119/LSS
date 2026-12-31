@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.3.4
+// @version      0.3.5
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -407,7 +407,7 @@
     const orig = () => document.querySelector('.missing_vehicles_load:not(.lef-load)');
     const at = document.getElementById('mission_progress_info');
     if (!orig() || !at) return;
-    const b = el('button', { type: 'button', className: 'btn btn-xs btn-warning lef-load' }, 'Mehr Fahrzeuge laden');
+    const b = el('button', { type: 'button', className: 'btn btn-xs btn-warning btn-block lef-load' }, 'Mehr Fahrzeuge laden');
     b.addEventListener('click', () => { const o = orig(); if (o) { b.disabled = true; o.click(); } });
     at.append(b);
     const step = document.getElementById('vehicle_list_step');
