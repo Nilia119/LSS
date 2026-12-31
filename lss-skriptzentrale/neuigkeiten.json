@@ -1,6 +1,8 @@
 [
   { "datum": "2026-12-31", "modul": "kleine-helfer", "version": "0.1.0", "text": [
     "Neue Erweiterung: Beim Bauen sind der zuletzt gebaute Gebäudetyp und die Leitstelle schon ausgewählt."] },
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.2.1", "text": [
+    "Fehlende Fahrzeuge: Offene Zeilen haben jetzt weiße Schrift, und die Spalten stehen in der Reihenfolge Anfahrt, Fehlend, Noch offen, Ausgewählt."] },
   { "datum": "2026-12-31", "modul": "erweiterungs-manager", "version": "0.1.0", "text": [
     "Neue Erweiterung: Der Erweiterungs-Manager zeigt, welche Erweiterungen, Lagerräume und Ausbaustufen fehlen, und baut sie auf Wunsch für viele Gebäude auf einmal.",
     "Bezahlt wird nur mit Credits und immer erst nach einer Bestätigung mit der Gesamtsumme.",

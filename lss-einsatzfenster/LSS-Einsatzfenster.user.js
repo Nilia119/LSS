@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.2.0
+// @version      0.2.1
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -147,7 +147,7 @@
   #lef-wrap th,#lef-wrap td{padding:5px 10px;text-align:right;font-variant-numeric:tabular-nums;border:0;border-top:1px solid #666}
   #lef-wrap th{border-top:0;background:#1f1f1f;white-space:nowrap}
   #lef-wrap th:first-child,#lef-wrap td:first-child{text-align:left}
-  #lef-wrap tbody tr{color:#ff8278;font-weight:700}
+  #lef-wrap tbody tr{color:#fff;font-weight:700}
   #lef-wrap tbody tr.lef-ok{color:#35e36b}
   .lef-hide{display:none!important}
   .lef-n{margin-left:4px}
@@ -211,12 +211,12 @@
       const show = (v) => (v == null ? '?' : String(v));
       open += rest;
       return el('tr', { className: rest ? '' : 'lef-ok', title: r.types ? '' : 'Für diese Anforderung ist kein Fahrzeugtyp hinterlegt, Anfahrt und Auswahl zählen hier nicht mit.' },
-        el('td', {}, r.name), el('td', {}, String(r.n)), el('td', {}, show(d)), el('td', {}, show(s)), el('td', {}, rest ? String(rest) : '✓'));
+        el('td', {}, r.name), el('td', {}, show(d)), el('td', {}, String(r.n)), el('td', {}, rest ? String(rest) : '✓'), el('td', {}, show(s)));
     });
     // Ab zwei Anforderungen zwei Tabellen: nebeneinander, wenn Platz ist, sonst untereinander.
     // „Noch offen“ und nicht „Noch benötigt“: Daran erkennt der Alarm-Assistent fremde Tabellen, er soll hier die Meldung des Spiels lesen.
     const half = rows.length > 1 ? Math.ceil(rows.length / 2) : 1;
-    const table = (part) => el('table', {}, el('thead', {}, el('tr', {}, ...['Fahrzeug', 'Am Einsatzort fehlend', 'Auf Anfahrt', 'Ausgewählt', 'Noch offen'].map((x) => el('th', {}, x)))), el('tbody', {}, ...part));
+    const table = (part) => el('table', {}, el('thead', {}, el('tr', {}, ...['Fahrzeug', 'Anfahrt', 'Fehlend', 'Noch offen', 'Ausgewählt'].map((x) => el('th', {}, x)))), el('tbody', {}, ...part));
     wrap.classList.toggle('lef-done', !open && !more);
     wrap.replaceChildren(...[rows.slice(0, half), rows.slice(half)].filter((x) => x.length).map(table));
   }
