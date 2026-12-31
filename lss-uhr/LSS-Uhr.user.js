@@ -30,12 +30,28 @@
   box.className = 'navbar-text hidden-xs';   // auf dem Handy fehlt auch das Logo
   box.style.cssText = 'float:left;margin-left:0;font-variant-numeric:tabular-nums;white-space:nowrap';
   logo.after(box);
+  // Schmales Fenster: erst das Datum weglassen, dann die Uhr, damit die Leiste einzeilig bleibt
+  let room = 2;
+  function fit() {
+    box.style.display = '';
+    const nav = document.querySelector('#navbar-main-collapse > .navbar-nav');
+    for (room = 2; room > 0; room--) {
+      draw();
+      if (!nav || nav.getBoundingClientRect().top - logo.getBoundingClientRect().top < 25 || innerWidth < 768) return;
+    }
+    box.style.display = 'none';
+  }
   const time = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', second: S.seconds ? '2-digit' : undefined });
   const day = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
-  function tick() {
+  function draw() {
     const now = new Date();
-    box.textContent = (S.date ? day.format(now) + ' · ' : '') + time.format(now);
+    box.textContent = (S.date && room > 1 ? day.format(now) + ' · ' : '') + time.format(now);
+  }
+  function tick() {
+    draw();
     setTimeout(tick, 1000 - (Date.now() % 1000));   // genau zum Sekundenwechsel
   }
+  fit();
   tick();
+  addEventListener('resize', fit);
 })();
