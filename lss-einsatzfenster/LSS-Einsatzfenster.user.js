@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.3.1
+// @version      0.3.2
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -42,9 +42,13 @@
    */
   const LF = [0, 1, 6, 7, 8, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 30, 37, 87, 88, 89, 90, 107, 119, 121, 163, 166, 167, 187, 188, 189];
   const RW = [4, 47, 162], OEL = [10, 49], FUSTW = [32, 103, 184];
-  const NEEDS = [
+  const DATA = window.__lssData, TYPES = (DATA && DATA.types) || {};
+  // Anforderungen mit „oder“, für die mehr oder weniger gilt als für die einzelnen Teile. Alle anderen setzt typesFor() aus den Teilen zusammen.
+  const EITHER = [
     [/Löschfahrzeug.*Rüstwagen.*Öl/i, [...LF, ...RW, ...OEL]],
-    [/Löschfahrzeug.*Rüstwagen/i, [...LF, ...RW]],
+    [/Löschfahrzeug.*Rüstwagen/i, [...LF, ...RW]]
+  ];
+  const NEEDS = [
     [/^Feuerlöschpumpe/i, [...LF, 101, 102]],
     [/^Löschfahrzeug|^LF$/i, LF],
     [/Schmutzwasserpumpe/i, [101, 102]],
@@ -85,9 +89,6 @@
     [/Rettungshund/i, [91, 92]],
     [/Funkstreifenwagen \(Dienst|\(DGL\)/i, [103]],
     [/\(AP\)/i, [184]],
-    [/Funkstreifenwagen.*Zivil.*rad/i, [...FUSTW, 98, 95]],
-    [/Funkstreifenwagen.*Zivil/i, [...FUSTW, 98]],
-    [/Funkstreifenwagen.*rad/i, [...FUSTW, 95]],
     [/Funkstreifenwagen|^FuStW/i, FUSTW],
     [/Zivilstreife/i, [98]],
     [/Polizeimotorr/i, [95]],
@@ -128,14 +129,36 @@
     [/^GW-?San/i, [60]],
     [/^LNA|KdoW-?LNA/i, [55]],
     [/^OrgL|KdoW-?OrgL/i, [56]],
-    [/^RTW/i, [28, 73, 74]],
-    [/^NEF/i, [29, 31, 74, 149, 157, 193]]
+    [/^GRTW/i, [73]],
+    [/^RTW|^Rettungswagen/i, [28, 73, 74]],
+    [/^KTW[- ]*(Typ[- ]*)?B/i, [58]],
+    [/^KTW|^Krankentransport/i, [38]],
+    [/^NAW/i, [74, 97]],
+    [/^ITW/i, [97]],
+    [/^ITH/i, [193]],
+    [/^RTH/i, [31, 157, 193]],
+    [/^NEF|^Notarzt/i, [29, 31, 74, 149, 157, 193]]
   ];
   const BRB = [[/^MzGW/i, [181]], [/Plattform/i, [183]]];
-  function typesFor(name) {
+  const key = (t) => t.toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
+  // Eine einzelne Anforderung. Das Spiel schreibt die Abkürzung oft in Klammern: „THW-Einsatzleitung (MTW-TZ)“.
+  function single(name) {
     const list = /BrB\)/i.test(name) ? BRB : NEEDS;
-    const hit = list.find((r) => r[0].test(name));
-    return hit && hit[1];
+    const short = (name.match(/\(([^)]+)\)/) || [])[1], bare = name.replace(/\s*\([^)]*\)/g, '');
+    const forms = [name, short, bare, bare.replace(/^Gerätewagen[- ]*/i, 'GW-').replace(/^Einsatzleitwagen/i, 'ELW')].filter(Boolean);
+    for (const f of forms) { const hit = list.find((r) => r[0].test(f)); if (hit) return hit[1]; }
+    // Sonst zählt der Fahrzeugtyp, der genau so heißt
+    const same = Object.keys(TYPES).filter((t) => forms.some((f) => key(f) === key(TYPES[t][0])));
+    return same.length ? same.map(Number) : null;
+  }
+  function typesFor(name) {
+    const either = EITHER.find((r) => r[0].test(name));
+    if (either) return either[1];
+    if (/\soder\s/i.test(name.replace(/\([^)]*\)/g, ''))) {
+      const l = name.split(/\s+oder\s+|,\s*/i).map(single);
+      if (l.every(Boolean)) return [...new Set(l.flat())];
+    }
+    return single(name);
   }
 
   const $ = window.jQuery;
@@ -183,7 +206,6 @@
 
   /* ---------- Fehlende Fahrzeuge ---------- */
   let wrap = null, needs = [], more = false;   // more = das Spiel meldet etwas, das sich nicht zerlegen lässt
-  const DATA = window.__lssData, TYPES = (DATA && DATA.types) || {};
 
   /* Personal: gezählt wird die Besatzung der Fahrzeuge, die zur jeweiligen Organisation gehören. */
   const has = (t, list) => !!TYPES[t] && (TYPES[t][3] || []).some((x) => list.includes(x));

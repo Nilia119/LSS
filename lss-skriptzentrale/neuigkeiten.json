@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.2", "text": [
+    "„RTW oder KTW oder KTW-B“, GKW und MTW-TZ werden richtig erkannt. Alle anderen Anforderungen wurden mit geprüft, auch Texte mit Abkürzung in Klammern und mit „oder“."] },
   { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.4.0", "text": [
     "Meldungen über eine Ausbreitung schließen sich, sobald du dort „Zum Einsatz“ drückst (abschaltbar)."] },
   { "datum": "2026-12-31", "modul": "dashboard", "version": "0.2.0", "text": [
