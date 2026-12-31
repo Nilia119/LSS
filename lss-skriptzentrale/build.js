@@ -8,6 +8,7 @@
  * wird unverändert als Modul eingepackt; Name, Version und Beschreibung kommen
  * aus seinem ==UserScript==-Kopf, die Speicher-Schlüssel aus `const …KEY = '…'`
  * und die Menüeinträge aus `id: 'xyz-nav'` / `id: 'xyz-float'`.
+ * Vorher schreibt daten.js die Fahrzeug- und Gebäudetabellen in die Skripte, die sie brauchen.
  * Was sich für Nutzer geändert hat, steht in neuigkeiten.json. Fehlt dort die aktuelle
  * Version eines Moduls, bricht der Bau ab.
  */
@@ -15,9 +16,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const MANAGER_VERSION = '1.3.2';
+const MANAGER_VERSION = '1.3.3';
 // Reihenfolge im Menü (und beim Start). Unbekannte Module kommen alphabetisch danach.
-const ORDER = ['lss-namensgenerator', 'lss-wachen-namensgenerator', 'lss-alarm-assistent', 'lss-sprechwunsch-assistent', 'lss-ausbildungs-filter', 'lss-verbandsschul-lehrgaenge', 'lss-personal-uebersicht', 'lss-ausbau-planer', 'lss-krankenhaus-uebersicht', 'lss-statistik', 'lss-heatmap', 'lss-landkreise', 'lss-uhr', 'lss-statuszaehler', 'lss-einsatzliste', 'lss-einsatzfenster', 'lss-einsatzhelfer', 'lss-gebaeudeansicht', 'lss-tagescredits', 'lss-sprechwuensche', 'lss-schnellknoepfe', 'lss-kleine-helfer', 'lss-erweiterungs-manager'];
+const ORDER = ['lss-namensgenerator', 'lss-wachen-namensgenerator', 'lss-alarm-assistent', 'lss-sprechwunsch-assistent', 'lss-ausbildungs-filter', 'lss-verbandsschul-lehrgaenge', 'lss-personal-uebersicht', 'lss-ausbau-planer', 'lss-krankenhaus-uebersicht', 'lss-statistik', 'lss-heatmap', 'lss-landkreise', 'lss-uhr', 'lss-statuszaehler', 'lss-einsatzliste', 'lss-einsatzfenster', 'lss-einsatzhelfer', 'lss-gebaeudeansicht', 'lss-tagescredits', 'lss-sprechwuensche', 'lss-schnellknoepfe', 'lss-kleine-helfer', 'lss-erweiterungs-manager', 'lss-dashboard', 'lss-profil'];
 
 const here = __dirname;
 const root = path.resolve(here, '..');
@@ -41,6 +42,8 @@ found.sort((a, b) => {
   const ia = ORDER.indexOf(a.dir), ib = ORDER.indexOf(b.dir);
   return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.dir.localeCompare(b.dir);
 });
+
+require('./daten.js')(root);   // Tabellen in den Skripten aus src/fahrzeuge.json und src/gebaeude.json auffrischen
 
 const mods = [];
 for (const { dir, file } of found) {
@@ -116,6 +119,7 @@ const version = MANAGER_VERSION + '.' + stamp;
 const kern = fs.readFileSync(path.join(here, 'src', 'kern.js'), 'utf8')
   .replace(/^\/\*[\s\S]*?\*\/\s*/, '')          // Kommentar über dem Kern weglassen
   .split('__MANAGER_VERSION__').join(version)
+  .split('__VEHICLE_TYPES__').join(JSON.stringify(JSON.parse(fs.readFileSync(path.join(here, 'src', 'fahrzeuge.json'), 'utf8'))))
   .split('__NEWS_LIST__').join(JSON.stringify(news));
 const idx = kern.indexOf('__MODULE_LIST__');
 if (idx < 0) throw new Error('Platzhalter __MODULE_LIST__ fehlt in src/kern.js');
