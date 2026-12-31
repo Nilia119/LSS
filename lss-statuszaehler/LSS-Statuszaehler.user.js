@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statuszähler
 // @namespace    lss-statuszaehler
-// @version      0.1.4
+// @version      0.2.0
 // @description  Zeigt über dem Funk, wie viele deiner Fahrzeuge in welchem Status sind. Ein Klick blendet die Funksprüche dieses Status aus oder ein.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -14,32 +14,43 @@
   const LSZ_KIND = 'erweiterung';
   const STORE_KEY = 'lssStatuszaehler.v1';
   const LSZ_OPTIONS = [
-    { "k": "s1", "t": "bool", "d": true, "l": "Status 1 (frei auf Funk)", "s": "Anzeigen" },
-    { "k": "s2", "t": "bool", "d": true, "l": "Status 2 (auf Wache)" },
-    { "k": "s3", "t": "bool", "d": true, "l": "Status 3 (auf Anfahrt)" },
-    { "k": "s4", "t": "bool", "d": true, "l": "Status 4 (am Einsatzort)" },
-    { "k": "s5", "t": "bool", "d": false, "l": "Status 5 (Sprechwunsch)" },
-    { "k": "s6", "t": "bool", "d": true, "l": "Status 6 (nicht einsatzbereit)" },
-    { "k": "s7", "t": "bool", "d": true, "l": "Status 7 (Patient oder Gefangener an Bord)" },
-    { "k": "s9", "t": "bool", "d": true, "l": "Status 9 (wartet auf Zuweisung)" },
-    { "k": "percent", "t": "bool", "d": true, "l": "Anteil in Prozent anzeigen", "s": "Darstellung" },
-    { "k": "digits", "t": "num", "d": 1, "l": "Nachkommastellen" },
-    { "k": "hideZero", "t": "bool", "d": true, "l": "Status ohne Fahrzeuge ausblenden" }
+    { "k": "f1", "t": "select", "d": "1", "l": "Status 1 (frei auf Funk)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]], "s": "Anzeige pro Status" },
+    { "k": "f2", "t": "select", "d": "1", "l": "Status 2 (auf Wache)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
+    { "k": "f3", "t": "select", "d": "1", "l": "Status 3 (auf Anfahrt)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
+    { "k": "f4", "t": "select", "d": "1", "l": "Status 4 (am Einsatzort)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
+    { "k": "f5", "t": "select", "d": "aus", "l": "Status 5 (Sprechwunsch)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
+    { "k": "f6", "t": "select", "d": "1", "l": "Status 6 (nicht einsatzbereit)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
+    { "k": "f7", "t": "select", "d": "1", "l": "Status 7 (Patient oder Gefangener an Bord)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
+    { "k": "f9", "t": "select", "d": "1", "l": "Status 9 (wartet auf Zuweisung)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
+    { "k": "hideZero", "t": "bool", "d": true, "l": "Status ohne Fahrzeuge ausblenden", "s": "Allgemein" }
   ];
   if (window.__lssStatuszaehler || window.top !== window || location.pathname !== '/') return;
   window.__lssStatuszaehler = { kind: LSZ_KIND };
   const S = {};
   LSZ_OPTIONS.forEach((o) => { S[o.k] = o.d; });
-  try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* Vorgaben gelten */ }
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+    // Bis 0.1.4 galten Prozent und Nachkommastellen für alle Status gemeinsam: einmalig übernehmen
+    if (['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's9', 'percent', 'digits'].some((k) => k in saved)) {
+      const fmt = saved.percent === false ? 'n' : String('digits' in saved ? Math.min(2, Math.max(0, Math.round(+saved.digits) || 0)) : 1);
+      for (const n of [1, 2, 3, 4, 5, 6, 7, 9]) {
+        const on = 's' + n in saved ? saved['s' + n] : n !== 5;
+        if (!('f' + n in saved)) saved['f' + n] = on ? fmt : 'aus';
+        delete saved['s' + n];
+      }
+      delete saved.percent; delete saved.digits;
+      localStorage.setItem(STORE_KEY, JSON.stringify(saved));
+    }
+    Object.assign(S, saved);
+  } catch (e) { /* Vorgaben gelten */ }
 
   const panel = document.getElementById('radio_panel_heading');
   if (!panel) return;
   const NAMES = { 1: 'Status 1, frei auf Funk', 2: 'Status 2, auf Wache', 3: 'Status 3, auf Anfahrt', 4: 'Status 4, am Einsatzort', 5: 'Status 5, Sprechwunsch', 6: 'Status 6, nicht einsatzbereit', 7: 'Status 7, Patient oder Gefangener an Bord', 9: 'Status 9, wartet auf Zuweisung' };
-  const STATES = [1, 2, 3, 4, 5, 6, 7, 9].filter((n) => S['s' + n]);
+  const STATES = [1, 2, 3, 4, 5, 6, 7, 9].filter((n) => S['f' + n] !== 'aus');
   let hidden = Array.isArray(S.hidden) ? S.hidden.filter((n) => STATES.includes(n)) : [];
-  const digits = Math.min(2, Math.max(0, Math.round(+S.digits) || 0));
   const num = new Intl.NumberFormat('de-DE');
-  const pct = new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const pct = [0, 1, 2].map((d) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }));
 
   const style = document.createElement('style');
   const rules = document.createElement('style');
@@ -117,7 +128,7 @@
       const all = Object.values(d).reduce((a, b) => a + b, 0);
       for (const n of STATES) {
         const c = d[n] || 0;
-        cells[n].b.textContent = num.format(c) + (S.percent && all ? ' ' + pct.format(c / all * 100) + ' %' : '');
+        cells[n].b.textContent = num.format(c) + (pct[S['f' + n]] && all ? ' ' + pct[S['f' + n]].format(c / all * 100) + ' %' : '');
         cells[n].b.hidden = !!S.hideZero && !c && !hidden.includes(n);   // ein ausgeblendeter Status bleibt anklickbar
       }
     }).catch((e) => console.warn('[Statuszähler]', e));
