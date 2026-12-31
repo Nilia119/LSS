@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.1.1", "text": [
+    "Der Alarm-Knopf ist größer und grün (abschaltbar).",
+    "Die Credits stehen jetzt zwischen Symbol und Balken, die Zahl der Patienten in einem roten Feld mit Bett-Symbol."] },
   { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.2.1", "text": [
     "Die Zahl der Nachkommastellen ist pro Status frei einstellbar (0 bis 10)."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.1.0", "text": [
