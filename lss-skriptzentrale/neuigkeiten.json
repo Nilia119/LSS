@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-31", "modul": "profil", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Profile zeigen links Bild, Dienstgrad, verdiente Credits, Verband und Auszeichnungen.",
+    "Neuer Reiter „Gebäude“, nach Leitstellen geordnet, mit Suche und Sprung zur Karte. Auszeichnungen gibt es als durchsuchbare Liste.",
+    "Profiltext und Profilbild bearbeitest du in einem gemeinsamen Fenster."] },
   { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.1.1", "text": [
     "Der Wechsel zwischen Status 2 und 6 per Klick geht jetzt auch in der Fahrzeugliste der Leitstelle."] },
   { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.1.0", "text": [
