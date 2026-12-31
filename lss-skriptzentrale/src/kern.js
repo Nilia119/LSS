@@ -217,9 +217,15 @@
       const o = e.data.find((x) => x && String(x.id) === String(id));
       if (!o) return false;
       fn(o);
-      if (cfgOf(url).persist) dbPut(url, e);
+      if (cfgOf(url).persist) putSoon(url);
       return true;
     }
+    // Viele Änderungen hintereinander (z. B. Personal zuweisen) nur einmal speichern, spätestens beim Verlassen der Seite
+    const dirty = new Set();
+    let putTimer = null;
+    function putDirty() { clearTimeout(putTimer); putTimer = null; dirty.forEach((u) => { if (mem[u]) dbPut(u, mem[u]); }); dirty.clear(); }
+    function putSoon(url) { dirty.add(url); if (!putTimer) putTimer = setTimeout(putDirty, 1000); }
+    window.addEventListener('pagehide', putDirty);
     function age(url) { const e = mem[url]; return e ? Date.now() - e.at : null; }
     const list = (url) => (opts) => get(url, opts).then((d) => (Array.isArray(d) ? d : (d && Array.isArray(d.result) ? d.result : [])));
 

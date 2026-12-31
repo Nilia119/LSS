@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Personal-Übersicht
 // @namespace    lss-personal-uebersicht
-// @version      0.15.3
+// @version      0.15.4
 // @description  Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.15.3';
+  const VERSION = '0.15.4';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -579,21 +579,32 @@
     scrollLock = { html: document.documentElement.style.overflow, body: document.body.style.overflow };
     document.documentElement.style.overflow = 'hidden'; document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', onEsc, true);
-    render();
-    loadBuildings().then(() => {
+    // Nur einmal zeichnen: erst wenn alles da ist, was die Tabelle braucht
+    const AP = window.__lssAusbauPlaner, early = !!BUILDINGS;
+    let plan = null;
+    if (S.usePlanner && AP && AP.trainReady && !AP.trainReady() && !render.apWait) { render.apWait = true; plan = AP.load().catch(() => null); }
+    if (early && !plan) render(); else renderStatus();
+    Promise.all([loadBuildings(), plan]).then(() => {
       // Beim ersten Öffnen ohne Daten: fehlende gleich laden
-      if (!staffBuildings().some((b) => DATA[b.id])) loadAll('missing');
-      render();
+      const first = !staffBuildings().some((b) => DATA[b.id]);
+      if (first) loadAll('missing');
+      if (first || !early || plan) render();
     }).catch((e) => {
       const st = document.getElementById('lpu-status');
       if (st) { st.innerHTML = ''; st.append(h('span', { class: 'err' }, 'Wachenliste konnte nicht geladen werden: ' + e.message)); }
     });
   }
 
-  let renderTimer = null;
+  let renderTimer = null, took = 0;   // Dauer des letzten Zeichnens: große Tabellen beim Laden seltener neu zeichnen
   function scheduleRender() {
     if (renderTimer) return;
-    renderTimer = setTimeout(() => { renderTimer = null; if (tab === 'table') render(true); else renderStatus(); }, 400);
+    renderTimer = setTimeout(() => {
+      renderTimer = null;
+      if (tab !== 'table') { renderStatus(); return; }
+      const t = performance.now();
+      render(true);
+      took = performance.now() - t;
+    }, Math.min(3000, Math.max(400, took * 10)));
   }
 
   function render(keepScroll) {

@@ -1,4 +1,18 @@
 [
+  { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.5", "text": [
+    "Mehrere Änderungen hintereinander, etwa beim Zuweisen von Personal, werden gesammelt gespeichert."] },
+  { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.2.2", "text": [
+    "Pausiert, wenn das Spiel im Hintergrund liegt. Dienstzeiten werden jetzt alle 5 statt 15 Minuten geprüft."] },
+  { "datum": "2026-12-31", "modul": "personal-uebersicht", "version": "0.15.4", "text": [
+    "Öffnet flüssiger und zeichnet die Tabelle beim Laden seltener neu."] },
+  { "datum": "2026-12-31", "modul": "wachen-namensgenerator", "version": "1.2.3", "text": [
+    "Läuft in Einsatz- und Fahrzeugfenstern nicht mehr mit."] },
+  { "datum": "2026-12-31", "modul": "namensgenerator", "version": "1.11.1", "text": [
+    "Teilt die Daten der Wache auf der Kaufseite mit dem Ausbau-Planer."] },
+  { "datum": "2026-12-31", "modul": "ausbau-planer", "version": "0.12.4", "text": [
+    "Fragt bei Krankenhaus, Leitstelle und Schulen nichts mehr ab und auf der Kaufseite nichts mehr doppelt."] },
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.6", "text": [
+    "Die Symbole für Event-Einsätze werden nur noch einmal am Tag geladen und nicht mehr bei jedem Neuladen."] },
   { "datum": "2026-12-31", "modul": "dashboard", "version": "0.2.1", "text": [
     "Neue Kachel: So viele Hubschrauber sind je Organisation möglich, und so viele hast du schon."] },
   { "datum": "2026-12-31", "modul": "erweiterungs-manager", "version": "0.2.2", "text": [

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statuszähler
 // @namespace    lss-statuszaehler
-// @version      0.2.1
+// @version      0.2.2
 // @description  Zeigt über dem Funk, wie viele deiner Fahrzeuge in welchem Status sind. Ein Klick blendet die Funksprüche dieses Status aus oder ein.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -115,11 +115,11 @@
   // Das Spiel zählt selbst. Nach Funksprüchen wird sofort neu gefragt, höchstens alle 3 Sekunden, sonst alle 5 Minuten.
   // Ohne `no-store` liefert der Browser bis zu 60 Sekunden lang den alten Stand.
   // Dabei übersieht es die Dienstzeiten: Fahrzeuge, die gerade nicht im Dienst sind, zählt es als Status 2 statt 6.
-  // Welche das sind, steht in der Fahrzeugliste (höchstens 15 Minuten alt).
+  // Welche das sind, steht in der Fahrzeugliste (höchstens 5 Minuten alt).
   let own = null, ownAt = 0;
   function vehicles() {
-    if (window.__lssData) return window.__lssData.vehicles();
-    if (!own || Date.now() - ownAt > 15 * 60 * 1000) {
+    if (window.__lssData) return window.__lssData.vehicles({ maxAge: 5 * 60 * 1000 });
+    if (!own || Date.now() - ownAt > 5 * 60 * 1000) {
       ownAt = Date.now();
       own = fetch('/api/vehicles', { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))));
       own.catch(() => { own = null; });
@@ -151,7 +151,10 @@
       }
     }).catch((e) => console.warn('[Statuszähler]', e));
   }
-  function soon() { if (!timer) timer = setTimeout(load, Math.max(300, last + 3000 - Date.now())); }
+  // Liegt das Spiel im Hintergrund, ruht der Zähler und holt den Stand beim Zurückkommen nach
+  let missed = false;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && missed) { missed = false; soon(); } });
+  function soon() { if (document.hidden) { missed = true; return; } if (!timer) timer = setTimeout(load, Math.max(300, last + 3000 - Date.now())); }
   load();
   setInterval(soon, 5 * 60 * 1000);
   const lists = ['radio_messages', 'radio_messages_important'].map((id) => document.getElementById(id)).filter(Boolean);

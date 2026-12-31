@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.5.5
+// @version      0.5.6
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -466,11 +466,21 @@
 
   // Zeitlich begrenzte Einsätze stehen in der Einsatzliste des Spiels mit Start- und Enddatum
   if (S.event) {
-    const get = window.__lssData ? window.__lssData.get('/einsaetze.json', { maxAge: 60 * 60 * 1000 }) : fetch('/einsaetze.json').then((r) => r.json());
-    get.then((list) => {
-      list.forEach((m) => { if (m.additional && m.additional.date_start && m.additional.date_end) seasonal[m.base_mission_id] = symbol(m.additional.date_start); });
-      redo();
-    }).catch(() => { /* dann ohne Symbole */ });
+    // Diese Liste kostet den Server 5 bis 9 Sekunden: nur einmal am Tag holen, erst nach dem Start des Spiels, und nur die Daten merken
+    const EVENT_KEY = 'lssEinsatzliste.event';
+    let known = null;
+    try { known = JSON.parse(localStorage.getItem(EVENT_KEY)); } catch (e) { known = null; }
+    const use = (l) => { seasonal = {}; l.forEach(([id, from]) => { seasonal[id] = symbol(from); }); redo(); };
+    const ok = known && Array.isArray(known.list) && known.list.every(Array.isArray);
+    if (ok) use(known.list);
+    if (!ok || !(Date.now() - known.at < 24 * 3600e3)) setTimeout(() => {
+      const get = window.__lssData ? window.__lssData.get('/einsaetze.json', { maxAge: 60 * 60 * 1000 }) : fetch('/einsaetze.json').then((r) => r.json());
+      get.then((list) => {
+        const l = list.filter((m) => m.additional && m.additional.date_start && m.additional.date_end).map((m) => [m.base_mission_id, m.additional.date_start]);
+        try { localStorage.setItem(EVENT_KEY, JSON.stringify({ at: Date.now(), list: l })); } catch (e) { /* dann beim nächsten Mal neu */ }
+        use(l);
+      }).catch(() => { /* dann ohne Symbole oder mit den gemerkten */ });
+    }, ok ? 15000 : 3000);
   }
   window.__lssEinsatzliste = { kind: LSZ_KIND, ends, pats, pumps, runs, tempo };
 })();

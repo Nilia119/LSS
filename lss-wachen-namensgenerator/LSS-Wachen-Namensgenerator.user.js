@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Wachen-Namensgenerator
 // @namespace    lss-wachen-namensgenerator
-// @version      1.2.2
+// @version      1.2.3
 // @description  Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Bis zu 150 Zeichen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -602,7 +602,8 @@
     }
     if (added && !scanTimer) scanTimer = setTimeout(() => { scanTimer = null; scan(); }, 250);
   });
-  obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['maxlength', 'placeholder', 'title'] });
+  // In Einsätzen, Fahrzeugen, Credits und Profilen gibt es keine Namensfelder für Wachen: dort nicht mitlaufen
+  if (!/^\/(missions|vehicles|credits|profile|einsaetze|schoolings)(\/|$)/.test(location.pathname)) obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['maxlength', 'placeholder', 'title'] });
   scan();
   if (window.top === window) addProfileEntry();
 

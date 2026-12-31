@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.12.3
+// @version      0.12.4
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.12.2';
+  const VERSION = '0.12.4';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -1839,12 +1839,18 @@
       const after = document.getElementById('lng-buy') || document.querySelector('h1');
       if (after && after.after) after.after(box); else document.body.prepend(box);
     };
+    const typeOf = (b) => Number(b.small_building && SMALL_OF[b.building_type] != null ? SMALL_OF[b.building_type] : b.building_type);
     const show = async (first) => {
-      let b, vl;
-      try {
+      let b = null, vl = null;
+      // Krankenhaus, Leitstelle, Schulen: nichts zu planen, also gar nicht erst nachfragen
+      const known = first && window.__lssData ? await window.__lssData.building(bid).catch(() => null) : null;
+      if (known && !PLAN_TYPES.includes(typeOf(known))) return;
+      // Auf der Kaufseite hat der Namensgenerator Wache und Fahrzeuge gerade erst geholt
+      const st = first && window.__lssStation && window.__lssStation.id === bid ? await window.__lssStation.data.catch(() => null) : null;
+      if (st && st.building && st.building.building_type != null) { b = st.building; vl = st.vehicles; } else try {
         [b, vl] = await Promise.all([getJ('/api/buildings/' + bid), getJ('/api/buildings/' + bid + '/vehicles')]);
       } catch (e) { return; }
-      if (!b || !PLAN_TYPES.includes(Number(b.small_building && SMALL_OF[b.building_type] != null ? SMALL_OF[b.building_type] : b.building_type))) return;
+      if (!b || !PLAN_TYPES.includes(typeOf(b))) return;
       if (b.small_building && SMALL_OF[b.building_type] != null) b = Object.assign({}, b, { building_type: SMALL_OF[b.building_type] });
       VBY[b.id] = Array.isArray(vl) ? vl : (vl && vl.result) || [];
       // Personal einmal frisch holen, wenn nichts da oder älter als 30 Minuten
