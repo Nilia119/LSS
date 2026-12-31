@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.15.0
+// @version      1.15.1
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.15.0';
+  const VERSION = '1.15.1';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -308,6 +308,7 @@
     'KdoW-LNA': ['kdow_lna'],
     'KdoW-OrgL': ['kdow_orgl'],
     'ELW 1 (SEG)': ['seg_elw'],
+    'Hubschrauber mit Winde': ['lift'],
     'GW-San': ['gw_san'],
     'NEA50': ['energy_supply'],
     'NEA200': ['energy_supply_2'],
@@ -933,6 +934,13 @@
             title: alt.opts.map((o) => LSS_TYPES[o.type]).join(', ') });
         } else plan.steps.push({ aao, clicks: n, label: 'gemerkt', learnedId: id, learnedN: n });
       });
+      // Zusätzlich gemerkte Anforderungen (aus „diese Variante zusätzlich“, ohne eigenen AAO-Knopf)
+      if (!lf.variant && Array.isArray(learned.extra) && learned.extra.length) {
+        const caps = plan.caps;
+        plan.extraNeeds = learned.extra.map((r) => ({ label: r.label, n: r.n }));
+        addExtraSteps(plan, plan.extraNeeds, 0, aaos, 'gemerkt: ');
+        plan.caps = caps;
+      }
       // Gemerkt nur für eine andere Variante: mit den Anforderungen genau dieser Variante abgleichen
       plan.learnedKey = lf.key; plan.learnedVariant = !!lf.variant;
       if (lf.variant) {
@@ -948,10 +956,9 @@
             const water = Math.max(0, (mine.water || 0) - (other.water || 0));
             if (more.length || water) {
               const caps = plan.caps;
-              const before = plan.steps.length;
-              addNeedSteps(plan, more, water, aaos);
+              plan.extraNeeds = more.map((r) => ({ label: r.label, n: r.n }));
+              addExtraSteps(plan, plan.extraNeeds, water, aaos, 'diese Variante zusätzlich: ');
               plan.caps = caps;
-              plan.steps.slice(before).forEach((st) => { st.label = 'diese Variante zusätzlich: ' + st.label; });
             }
             if (less.length) plan.note = (plan.note ? plan.note + ' ' : '') + 'Diese Variante braucht weniger als ' + lf.key + ': ' + less.map((r) => r.n + '× ' + r.label).join(', ') + '. Bitte prüfen und ggf. abwählen.';
           }
@@ -992,6 +999,14 @@
   // Anforderungen, die nur ein bestimmter Fahrzeugtyp erfüllt. Viele AAO enthalten mehrere Typen
   // (z. B. „FuStW“ = FuStW oder FuStW (AP)); dann würde das Spiel evtl. den falschen schicken.
   // Ohne eigene Zuordnung wird hier direkt das schnellste freie Fahrzeug genau dieses Typs angehakt.
+  // Anforderungen einzeln einplanen und jeden Schritt seiner Anforderung zuordnen (für − + ✕ im Alarmfenster)
+  function addExtraSteps(plan, list, water, aaos, prefix) {
+    list.forEach((r, i) => {
+      const before = plan.steps.length;
+      addNeedSteps(plan, [r], i === 0 ? water : 0, aaos);
+      plan.steps.slice(before).forEach((st) => { st.label = prefix + st.label; st.extraLabel = r.label; st.extraN = r.n; });
+    });
+  }
   const EXACT_TYPES = { 'Funkstreifenwagen': ['32'] };
   // Typen, von denen nie mehr vorgewählt wird, als der Einsatz ausdrücklich verlangt; Ersatz dafür: FuStW
   const CAP_TYPES = ['103'];
@@ -1018,6 +1033,17 @@
     Object.entries(EXACT_TYPES).forEach(([label, types]) => {
       if (!findRule(fast, label) && !(S.map[label] && S.map[label].aao)) fast[label] = types.map((type) => ({ type, aaoName: '' }));
     });
+    // Hubschrauber mit Winde: ein RTH ohne Winde zählt nicht. Ohne AAO der Klasse „Beliebiger Hubschrauber mit Winde“
+    // (auch wenn unter Zuordnung z. B. „RTH“ eingetragen ist) direkt das schnellste Fahrzeug mit Winde nehmen
+    // (Liste „Ersatzfahrzeuge“: RTH Winde, Polizeihubschrauber mit verbauter Winde …).
+    const WINCH = 'Hubschrauber mit Winde';
+    if (need.some((r) => norm(r.label) === norm(WINCH)) && !findRule(fast, WINCH)) {
+      const mm = S.map[WINCH] && S.map[WINCH].aao ? aaos.find((a) => a.id === String(S.map[WINCH].aao)) : null;
+      const liftAao = mm && (mm.single === 'lift' || (mm.entries || {}).lift > 0);
+      const wt = typesForLabel(WINCH).filter((t) => t !== '31');
+      const autoLift = !mm && aaos.some((a) => a.single === 'lift');
+      if (!liftAao && !autoLift && wt.length) fast[WINCH] = wt.map((type) => ({ type, aaoName: '' }));
+    }
     // Fahrzeugklassen, die die gewählten AAO schon mitbringen (z. B. „ZBoot“ = Boot + TKW/GW-Taucher)
     const supply = {};
     const addSupply = (aao, clicks) => Object.entries(aao.entries || {}).forEach(([k, v]) => {
@@ -1918,6 +1944,10 @@
       addBtn.style.display = learned ? '' : 'none';
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
       if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', s.title ? { title: 'Gleichwertig: ' + s.title } : null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : '')),
+        s.extraLabel ? h('span', { class: 'laa-edit' },
+          h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'einmal weniger', onclick: () => editLearned(null, null, { label: s.extraLabel, delta: -1 }) }, '−'),
+          h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'einmal mehr', onclick: () => editLearned(null, null, { label: s.extraLabel, delta: +1 }) }, '+'),
+          h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'für diese Einsatzart nicht vorwählen', onclick: () => editLearned(null, null, { label: s.extraLabel, delta: null }) }, '✕')) :
         s.learnedId ? h('span', { class: 'laa-edit' },
           h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'einmal weniger', onclick: () => editLearned(s.learnedId, -1) }, '−'),
           h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'einmal mehr', onclick: () => editLearned(s.learnedId, +1) }, '+'),
@@ -1962,7 +1992,7 @@
 
     // Gemerkte Zuordnung direkt ändern: delta +1/−1, null = entfernen. Bei übernommener Variante als eigene Merkung
     // für genau diese Variante speichern.
-    const editLearned = (aaoId, delta) => {
+    const editLearned = (aaoId, delta, extraEdit) => {
       if (!plan || !plan.learnedKey) return;
       const from = plan.learnedVariant ? plan.learnedKey : plan.learnedKey;
       const target = plan.learnedVariant ? info.key : plan.learnedKey;
@@ -1970,9 +2000,19 @@
         f.learned = Object.assign({}, f.learned);
         const src = f.learned[from] || { picks: {} };
         const e = { name: src.name || info.name, picks: Object.assign({}, src.picks), t: Date.now() };
-        const id = String(aaoId);
-        if (delta == null) delete e.picks[id];
-        else { e.picks[id] = Math.max(0, (e.picks[id] || 0) + delta); if (!e.picks[id]) delete e.picks[id]; }
+        // Zusatz-Anforderungen dieser Variante bleiben erhalten (sonst verschwänden sie mit der ersten Änderung)
+        const extra = (plan.extraNeeds || []).map((r) => ({ label: r.label, n: r.n }));
+        if (aaoId != null) {
+          const id = String(aaoId);
+          if (delta == null) delete e.picks[id];
+          else { e.picks[id] = Math.max(0, (e.picks[id] || 0) + delta); if (!e.picks[id]) delete e.picks[id]; }
+        }
+        if (extraEdit) {
+          const x = extra.find((r) => r.label === extraEdit.label);
+          if (x) { x.n = extraEdit.delta == null ? 0 : Math.max(0, x.n + extraEdit.delta); }
+        }
+        const ex = extra.filter((r) => r.n > 0);
+        if (ex.length) e.extra = ex;
         f.learned[target] = e;
       });
       clearFlag(true);
