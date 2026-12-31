@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.3.7
+// @version      0.3.8
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -215,10 +215,11 @@
     [/^Feuerwehr(leute|m[aä]nn|frau|kr[aä]ft)/i, (t) => has(t, [0]) && !medic(t)],
     [/^Polizist|^Polizeibeamt/i, (t) => has(t, [6, 11, 13, 17, 19, 24, 29])],
     [/^THW-?(ler|Helfer|Kr[aä]ft)/i, (t) => has(t, [9])],
-    [/^Rettungsdienst(ler|mitarbeiter|personal)|^Sanitäter/i, medic],
-    [/Reiterstaffel/i, (t) => [134, 135, 136, 137].includes(t)],
-    [/^(Personen?.*)?GW-Wasserrettung/i, (t) => t === 64]
+    [/^Rettungsdienst(ler|mitarbeiter|personal)|^Sanitäter/i, medic]
   ];
+  // Ausbildungen bleiben weg: Wer sie hat, steht erst fest, wenn die Fahrzeuge alarmiert sind
+  const SKILL = /^Einsatzleiter|helfer$|Reiterstaffel|^Personen? |Lehrgang|Ausbildung/i;
+  const isSkill = (name, kind) => kind !== 'vehicles' && !STAFF.some((x) => x[0].test(name)) && (kind === 'personnel' || SKILL.test(name));
   let crews = null;   // Fahrzeug -> selbst eingestellte Höchstbesatzung
   function loadCrews() {
     if (crews || !DATA || !DATA.vehicles) return;
@@ -255,6 +256,7 @@
     const box = document.getElementById('missing_text');
     needs = []; more = false;
     let foreign = false;
+    const skills = [];
     if (box) {
       [...box.children].forEach((c) => {
         const text = clean(c.textContent), kind = c.getAttribute('data-requirement-type');
@@ -262,10 +264,15 @@
         if (!kind && c.querySelector('table')) { foreign = true; return; }   // Tabelle eines anderen Skripts
         const l = kind || /fehl/i.test(text) ? parts(text) : null;
         c.classList.toggle('lef-hide', !!l);
-        if (l) l.forEach(([n, name]) => needs.push(toNeed(n, name, kind))); else more = true;
+        if (!l) { more = true; return; }
+        const count = l.filter(([, name]) => !isSkill(name, kind));
+        if (!count.length) skills.push(c);
+        count.forEach(([n, name]) => needs.push(toNeed(n, name, kind)));
       });
       if (needs.length) BARS.forEach(([k, , name]) => { const b = barState(k); if (b && b.n && !needs.some((x) => x.bar === k)) needs.push({ n: b.n, name, bar: k }); });
     }
+    // Fehlen nur noch Ausbildungen, bleibt die Meldung des Spiels stehen
+    if (!needs.length) skills.forEach((c) => c.classList.remove('lef-hide'));
     if (!wrap && needs.length) { wrap = el('div', { id: 'lef-wrap' }); box.before(wrap); }
     if (wrap) wrap.classList.toggle('lef-hide', !needs.length);
     if (box) box.classList.toggle('lef-hide', !!needs.length && !more && !foreign);

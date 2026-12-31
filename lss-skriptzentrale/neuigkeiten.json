@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.8", "text": [
+    "Fehlende Fahrzeuge: Ausbildungen wie „Einsatzleiter 2“ stehen nicht mehr in der Tabelle und halten sie nicht mehr auf Rot. Fehlen nur noch Ausbildungen, bleibt die Meldung des Spiels stehen."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.7.0", "text": [
     "Neue Einstellung „Bei zwei Spalten steht rechts“: Auf Wunsch stehen Credits, Ausbreitungen und Folgeeinsätze rechts und dafür Personal und Patienten unten."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.6.2", "text": [
