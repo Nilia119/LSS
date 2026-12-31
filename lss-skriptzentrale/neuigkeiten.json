@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.2", "text": [
+    "Abgleich: Fehlt ein einzelnes Fahrzeug, schlägt „+“ jetzt die einfachste AAO vor, die genau dieses Fahrzeug bringt, z. B. „+ 1× AH DLE“ statt eines ganzen „THW BrR Zg“."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.1", "text": [
     "Abgleich: Ein Fahrzeug zählt jetzt wie im Spiel für jede Anforderung, die es erfüllt, zum Beispiel ein GKW für GKW und Rüstwagen. Bisher wurde dafür ein LF „verbraucht“, und es hieß fälschlich „zu wenig: 2 von 3 Löschfahrzeuge“.",
     "Bei „zusätzlich“ steht jetzt, welches Fahrzeug gemeint ist, z. B. „2× ZBoot (GW-Taucher/Tauchkraftwagen)“. Die Boote selbst zählen bei „Boote“.",

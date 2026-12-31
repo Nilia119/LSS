@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.1
+// @version      1.17.2
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.1';
+  const VERSION = '1.17.2';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -2028,7 +2028,15 @@
         else { cls = 'err'; txt = '✗ zu wenig: ' + r.have + ' von ' + r.n; }
         const row = h('div', { class: 'laa-cmp-r' }, h('span', { class: cls }, txt), ' ', lab);
         if (r.have < r.n) {
-          const m = resolveMapping(r.label, aaosNow, r.n - r.have);
+          // Vorschlag: die einfachste AAO, die genau dieses Fahrzeug bringt (z. B. „AH DLE“ statt ganzem „THW BrR Zg“)
+          const left = r.n - r.have;
+          const keys = CLASS_MAP[r.label] || [];
+          const tset = new Set(r.types.map(String));
+          const singles = aaosNow.filter((x) => x.single && /^\d+$/.test(x.id) && (keys.includes(x.single) ||
+            (/^t:/.test(x.single) && x.single.slice(2).split(',').every((t) => tset.has(t)))) && !(noRdOn() && aaoHasRd(x) && !r.rd))
+            .map((x) => ({ x, clicks: Math.ceil(left / (x.per || 1)) })).sort((p, q) => (p.clicks * (p.x.per || 1) - left) - (q.clicks * (q.x.per || 1) - left) || p.clicks - q.clicks || p.x.caption.length - q.x.caption.length);
+          const m0 = resolveMapping(r.label, aaosNow, left);
+          const m = (m0 && m0.aao && m0.aao.single) || !singles.length ? m0 : { aao: singles[0].x, per: singles[0].x.per || 1 };
           if (m && /^\d+$/.test(m.aao.id)) {
             const clicks = Math.ceil((r.n - r.have) / (m.per || 1));
             row.append(' ', h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'In die Merkung übernehmen', onclick: () => { editLearned(m.aao.id, clicks); } }, '+ ' + clicks + '× ' + m.aao.caption));
