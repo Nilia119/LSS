@@ -12,7 +12,7 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T14:29:19.755Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T14:29:29.181Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
@@ -11701,11 +11701,11 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     });
   }
 
-  // „ (5 eigene, 40 vom Verband)“, wenn beides dabei ist
+  // „ (eigene: 5, Verband: 40)“, wenn beides dabei ist
   function split(pts) {
     let own = 0, ally = 0;
     pts.forEach((p) => { if (p.ally) ally += p.n; else own += p.n; });
-    return own && ally ? ' (' + num(own) + (own === 1 ? ' eigenes' : ' eigene') + ', ' + num(ally) + ' vom Verband)' : '';
+    return own && ally ? ' (eigene: ' + num(own) + ', Verband: ' + num(ally) + ')' : '';
   }
 
   /* ---------- Rechnen ---------- */
