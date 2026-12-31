@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.8", "text": [
+    "Alle 120 Bedingungen des AAO-Editors sind jetzt bekannt, auch die bisher fehlenden wie „Beliebiges TLF“, „HLF 10 oder HLF 20“, „Nur AB-Atemschutz“, „Nur GW-Öl“, „Beliebiges Schlauchfahrzeug“, „Beliebiges Großtankfahrzeug“, KTW, NEF, NAW, die THW-Anhänger und MZB. Das hilft bei Zuordnung, Abgleich und „AAO ersetzen“, auch für fremde AAOs.",
+    "Wassermengen „Nur TLF“ und „Nur Großtankfahrzeuge“ zählen als Wasser-AAO; Pumpenleistung wird nicht mehr für ein Fahrzeug gehalten."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.7", "text": [
     "AB-L mit Rollcontainern: AAOs mit „Weist Ausrüstung automatisch zu“ (z. B. GW-ÖL, GW-H, GW-A, GW-S) werden jetzt direkt geklickt, damit das Spiel auch einen AB-L mit Modul wählen kann. Bisher suchte der Assistent nur echte Gerätewagen und ließ z. B. die Höhenrettung aus.",
     "Lädt das Spiel ein zweites Modul auf denselben AB-L (Öl und Höhenrettung), zählt das jetzt als erfüllt. Dadurch wird nicht mehr unnötig nachgeladen. Nachgeladen wird außerdem nur noch, wenn das Spiel etwas als fehlend meldet.",

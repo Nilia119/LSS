@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.7
+// @version      1.17.8
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.7';
+  const VERSION = '1.17.8';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -210,7 +210,7 @@
    * AAO-Einträge des Spielers (über die Spiel-Schnittstelle, sonst aus dem Fenster)
    * ------------------------------------------------------------------ */
   // Schlüssel in einer AAO, die keine Fahrzeuge sind
-  const NON_VEHICLE_KEYS = /^(equipment_mode|wasser_amount|water_amount.*|police_horse_count|foam.*|reset)$/;
+  const NON_VEHICLE_KEYS = /^(equipment_mode|wasser_amount.*|water_amount.*|water_damage_pump_value.*|police_horse_count|foam.*|reset)$/;
   // Gemeinsame Datenbasis der Skriptzentrale nutzen (lädt Wachen/Fahrzeuge nur einmal für alle Module), sonst selbst laden
   const lssJson = (u, o) => (window.__lssData ? window.__lssData.get(u, o) : fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status)))));
   let AAOS = null;
@@ -241,7 +241,7 @@
             id: String(a.id), caption: String(a.caption || '').trim(), entries,
             single: veh.length === 1 ? veh[0][0] : null,
             per: veh.length === 1 ? veh[0][1] : 1,
-            water: veh.length === 0 ? Number(entries.wasser_amount || 0) : 0,
+            water: veh.length === 0 ? Object.keys(entries).filter((k) => /^(wasser_amount|water_amount)/.test(k)).reduce((n, k) => n + (Number(entries[k]) || 0), 0) : 0,
             empty: Object.keys(entries).filter((k) => entries[k] > 0).length === 0,
           };
         }).filter((a) => !a.empty);
@@ -276,13 +276,13 @@
     'ELW 2': ['elw2_or_elw2_drone', 'elw2', 'elw2_or_ab_elw'],
     'Drehleitern': ['dlk', 'dlk_or_tm50'],
     'Rüstwagen': ['rw_only', 'rw', 'ab_ruest_rw'],
-    'GW-A': ['gwa'],
-    'GW-Atemschutz': ['gwa'],
-    'GW-Öl': ['gwoel'],
+    'GW-A': ['gwa', 'gw_atemschutz_only', 'ab_atemschutz_only'],
+    'GW-Atemschutz': ['gwa', 'gw_atemschutz_only', 'ab_atemschutz_only'],
+    'GW-Öl': ['gwoel', 'gw_oel_only', 'ab_oel_only'],
     'GW-Mess': ['gwmesstechnik'],
-    'GW-Gefahrgut': ['gwgefahrgut', 'gw_gefahrgut_only'],
-    'Dekon-P': ['dekon_p', 'only_dekon_p'],
-    'Schlauchwagen (GW-L2 Wasser, SW 1000, SW 2000 oder Ähnliches)': ['gwl2wasser'],
+    'GW-Gefahrgut': ['gwgefahrgut', 'gw_gefahrgut_only', 'ab_gefahrgut_only'],
+    'Dekon-P': ['dekon_p', 'only_dekon_p', 'only_ab_dekon_p'],
+    'Schlauchwagen (GW-L2 Wasser, SW 1000, SW 2000 oder Ähnliches)': ['gwl2wasser', 'gwl2wasser_all', 'gwl2wasser_only', 'abl2wasser_only'],
     'GW-Höhenrettung': ['gwhoehenrettung'],
     'Feuerwehrkräne (FwK)': ['fwk'],
     'Lüfter': ['ventilation'],
@@ -1394,6 +1394,22 @@
   // Regeln „AAO ersetzen“: „RTH: RTHI“ = statt „RTH“ darf „RTHI“ geklickt werden, wenn dessen schnellstes freies
   // Fahrzeug schneller ist. Nur in diese Richtung. Fahrzeugtypen einer AAO: feste Typen, sonst bekannte Klassen.
   const CLASS_TYPES = { rth_only: ['31', '157'], hlf_or_rw_and_lf: ['30', '90', '163'] };
+  // Weitere Schlüssel aus dem AAO-Editor (Fahrzeugtypen nach Namen)
+  const MORE_KEYS = {
+    tlf_only: /^(TLF|GTLF|PTLF)\b/, hlf_only: /^HLF (10|20)$/, ab_einsatzleitung_only: /^AB-Einsatzleitung$/, ab_ruest: /^AB-Rüst$/,
+    ab_atemschutz_only: /^AB-Atemschutz$/, gw_atemschutz_only: /^GW-A$/, ab_oel_only: /^AB-Öl$/, gw_oel_only: /^GW-Öl$/,
+    gwl2wasser_only: /^(GW-L2-Wasser|SW .*|SW-KatS)$/, abl2wasser_only: /^AB-Schlauch$/, gwl2wasser_all: /^(GW-L2-Wasser|SW .*|SW-KatS|AB-Schlauch|Anh Schlauch)$/,
+    ab_gefahrgut_only: /^AB-Gefahrgut$/, only_ab_dekon_p: /^AB-Dekon-P$/, mtw: /^MTW$/, pump: /^(Anh SwPu|Anh 7)$/,
+    water_carrier: /^(Tankwagen|Kleintankwagen|AB-Tank|GTLF)$/, ktw: /^KTW$/, ktw_or_rtw: /^(KTW|RTW)$/, ktw_or_rtw_2: /^(KTW|RTW|ITW)$/,
+    nef_only: /^NEF$/, naw: /^(NAW|ITW)$/, grtw0: /^GRTW$/, grtw1: /^GRTW$/, rescue_dogs_seg: /^Rettungshundefahrzeug$/,
+    mountain_height_rescue: /^(Anh Höhenrettung \(Bergrettung\)|GW-Höhenrettung \(Bergrettung\))$/, helicopter_bucket: /^Außenlastbehälter/,
+    police_car_or_service_group_leader: /^FuStW( \(DGL\))?$/, thw_mlw5: /^MLW 5$/, thw_tauchkraftwagen: /^Tauchkraftwagen$/,
+    thw_anh_mzab: /^Anh MzAB$/, thw_anh_schlb: /^Anh SchlB$/, thw_anh_mzb: /^Anh MzB$/, thw_lkw_7_lkr_19_tm: /^LKW 7 Lkr 19 tm$/,
+    gw_wasserrettung: /^GW-Wasserrettung$/, mzb: /^MZB$/,
+    // Kombi-Bedingungen ohne eigenes Attribut an der Checkbox: nach Typ (NAW/ITW, sonst RTW mit NEF bzw. RTH)
+    naw_or_rtw_and_nef: /^(NAW|ITW|RTW)$/, naw_or_rtw_and_nef_or_rth: /^(NAW|ITW|RTW)$/
+  };
+  Object.entries(MORE_KEYS).forEach(([k, re]) => { if (!CLASS_TYPES[k]) CLASS_TYPES[k] = Object.keys(LSS_TYPES).filter((t) => re.test(LSS_TYPES[t])); });
   function aaoTypes(aao) {
     const out = new Set();
     for (const [k, v] of Object.entries(aao.entries || {})) {
