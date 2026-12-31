@@ -117,7 +117,8 @@
   }
   let CFG = loadCfg();
   function saveCfg() { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); }
-  const isOn = (m) => CFG.enabled[m.id] !== false;   // neue Module sind an
+  // Neue Module sind an. Erweiterungen (`const LSZ_KIND = 'erweiterung'`) ändern Spielseiten und sind aus, bis man sie einschaltet.
+  const isOn = (m) => (m.ext ? CFG.enabled[m.id] === true : CFG.enabled[m.id] !== false);
 
   /* ---------- Gemeinsame Datenbasis ----------
    * Wachen, Fahrzeuge usw. werden nur einmal vom Spiel geladen und für alle Module
@@ -365,6 +366,9 @@
   .lsz-link{border:0;background:none;padding:2px 4px;color:var(--fg2);cursor:pointer;font:inherit;font-size:12px;text-decoration:underline}
   .lsz-link.armed{color:var(--err) !important}
   .lsz-empty{padding:16px;text-align:center}
+  .lsz-opts{margin-top:8px;padding-top:4px;border-top:1px solid var(--line)}
+  #lsz-box .lsz-opt{margin:0 0 6px}
+  #lsz-box .lsz-opt input[type=checkbox]{margin:0}
   mark.lsz-hit{background:var(--warn);color:#000;border-radius:2px;padding:0 1px}
   `;
   // Die Menüeinträge der Module werden ausgeblendet: geöffnet wird über die Skriptzentrale
@@ -447,7 +451,7 @@
   }
 
   /* ---------- Fenster ---------- */
-  const TABS = [['modules', 'Module'], ['news', 'Neuigkeiten'], ['backup', 'Sicherung'], ['setup', 'Einrichtung'], ['data', 'Daten'], ['look', 'Darstellung']];
+  const TABS = [['modules', 'Module'], ['ext', 'Erweiterungen'], ['news', 'Neuigkeiten'], ['backup', 'Sicherung'], ['setup', 'Einrichtung'], ['data', 'Daten'], ['look', 'Darstellung']];
   const tabOk = (k) => TABS.some((t) => t[0] === k);
   // zuletzt benutzter Reiter (die Einrichtung nicht: die öffnet man gezielt)
   let tab = tabOk(CFG.tab) ? CFG.tab : 'modules';
@@ -517,6 +521,7 @@
     body.innerHTML = '';
     setFoot();
     if (tab === 'modules') renderModules(body);
+    else if (tab === 'ext') renderExt(body);
     else if (tab === 'setup') renderSetup(body);
     else if (tab === 'news') renderNews(body);
     else if (tab === 'data') renderData(body);
@@ -589,6 +594,7 @@
     // Im eigenen Tab öffnet ein Modul mit eigenem Tab (z. B. Statistik) direkt dort, nicht im Spiel-Tab
     const ownTab = TAB && m.tabUrl && isRunningNow(m);
     const action = ownTab ? tabLink(m, 'Öffnen ↗')
+      : m.ext && !m.launchIds.length ? null
       : m.launchIds.length ? openBtn(m, (m.menuVisible ? 'Öffnen' : 'Einstellungen') + (TAB ? ' ↗' : ''))
         : h('span', { class: 'muted', style: { fontSize: '12px' } }, 'Einstellungen direkt auf der Seite, auf der das Modul arbeitet.');
     const desc = h('p', { class: 'muted lsz-desc' }, hl(m.description));
@@ -611,6 +617,55 @@
           reset)));
   }
 
+  /* ---------- Erweiterungen ----------
+   * Kleine Ergänzungen der Spielseiten. Ein Modul gehört dazu, wenn es `const LSZ_KIND = 'erweiterung'` enthält.
+   * Seine Einstellungen beschreibt es als JSON in `const LSZ_OPTIONS = […];`, die Oberfläche dafür entsteht hier:
+   * { "k": Schlüssel, "t": bool | num | color | text | select, "d": Vorgabe, "l": Beschriftung, "h": Hinweis, "o": [[Wert, Text]], "s": Überschrift davor }
+   */
+  let extOpen = null, extDirty = false;
+  function extValues(m) {
+    const v = {};
+    m.options.forEach((o) => { v[o.k] = o.d; });
+    const saved = m.storeKeys.length ? readJson(m.storeKeys[0]) : null;
+    return Object.assign(v, saved && typeof saved === 'object' ? saved : {});
+  }
+  function extSet(m, k, val) {
+    const saved = readJson(m.storeKeys[0]);
+    localStorage.setItem(m.storeKeys[0], JSON.stringify(Object.assign({}, saved && typeof saved === 'object' ? saved : {}, { [k]: val })));
+    if (!extDirty) { extDirty = true; render(); }
+  }
+  function extField(m, o, val) {
+    const id = 'lsz-o-' + m.id + '-' + o.k;
+    let inp;
+    if (o.t === 'bool') inp = h('input', { type: 'checkbox', id, checked: !!val, onchange: () => extSet(m, o.k, inp.checked) });
+    else if (o.t === 'select') inp = h('select', { id, onchange: () => extSet(m, o.k, inp.value) }, o.o.map(([v, l]) => h('option', { value: v, selected: v === val }, l)));
+    else inp = h('input', { type: { num: 'number', color: 'color' }[o.t] || 'text', id, value: val, min: o.t === 'num' ? '0' : null, style: o.t === 'num' ? { width: '90px' } : null,
+      onchange: () => { if (o.t !== 'num') extSet(m, o.k, inp.value); else if (inp.value !== '' && +inp.value >= 0) extSet(m, o.k, +inp.value); else inp.value = extValues(m)[o.k]; } });
+    const lab = h('label', { for: id, style: { margin: 0, fontWeight: 'normal' } }, o.l);
+    return [o.s ? h('h5', { class: 'lsz-group' }, o.s) : null,
+      h('div', { class: 'row lsz-opt' }, o.t === 'bool' ? [inp, lab] : [lab, inp], o.h ? h('span', { class: 'muted', style: { fontSize: '12px' } }, o.h) : null)];
+  }
+  function renderExt(body) {
+    const list = MODULES.filter((m) => m.ext);
+    if (list.some((m) => isOn(m) !== startedWith[m.id]) || extDirty) body.append(reloadBanner());
+    body.append(h('p', { class: 'muted' }, 'Jede Erweiterung lässt sich einzeln einschalten. Neue Erweiterungen sind erst einmal aus.'));
+    for (const m of list) {
+      const card = moduleCard(m);
+      if (m.options.length) {
+        const box = h('div', { class: 'lsz-opts' });
+        const btn = h('button', { class: 'lsz-btn', 'aria-expanded': 'false', onclick: () => { extOpen = extOpen === m.id ? null : m.id; render(); } }, 'Einstellungen');
+        card.querySelector('.lsz-actions').prepend(btn);
+        if (extOpen === m.id) {
+          btn.setAttribute('aria-expanded', 'true');
+          const v = extValues(m);
+          box.append(...m.options.flatMap((o) => extField(m, o, v[o.k])).filter(Boolean));
+          card.querySelector('.lsz-main').append(box);
+        }
+      }
+      body.append(card);
+    }
+  }
+
   function renderModules(body) {
     const top = h('div', { class: 'lsz-sticky' });
     if (pendingReload()) top.append(reloadBanner());
@@ -619,7 +674,7 @@
         'Mindestens ein Modul ist zusätzlich als Einzelskript in Tampermonkey aktiv. Schalte die Einzelskripte dort aus, sonst laufen sie doppelt bzw. die Skriptzentrale überspringt sie.')));
     }
     // Schnellstart: die Übersichten mit einem Klick
-    const quick = MODULES.filter((m) => m.menuVisible && m.launchIds.length && isRunningNow(m));
+    const quick = MODULES.filter((m) => !m.ext && m.menuVisible && m.launchIds.length && isRunningNow(m));
     if (quick.length) {
       body.append(h('div', { class: 'lsz-quick' }, h('span', { class: 'muted' }, 'Schnellstart:'),
         quick.map((m) => {
@@ -629,7 +684,7 @@
           return t ? h('span', { class: 'lsz-pair' }, b, t) : b;
         })));
     }
-    const count = (f) => MODULES.filter(f).length;
+    const count = (f) => MODULES.filter((m) => !m.ext).filter(f).length;
     const seg = h('div', { class: 'lsz-seg', role: 'group', 'aria-label': 'Anzeigen' },
       [['all', 'Alle', count(() => true)], ['on', 'An', count(isOn)], ['off', 'Aus', count((m) => !isOn(m))]].map(([k, l, n]) =>
         h('button', { class: modShow === k ? 'on' : '', 'aria-pressed': modShow === k ? 'true' : 'false', onclick: () => {
@@ -643,7 +698,7 @@
     const list = h('div');
     function fill() {
       const t = norm(modQ.trim());
-      const pick = MODULES.filter((m) => (modShow === 'all' || (modShow === 'on') === isOn(m)) &&
+      const pick = MODULES.filter((m) => !m.ext && (modShow === 'all' || (modShow === 'on') === isOn(m)) &&
         (!t || norm(m.name).includes(t) || norm(m.description).includes(t)));
       list.replaceChildren();
       if (!pick.length) {
@@ -1048,7 +1103,7 @@
     MODULES.forEach((m) => { on[m.id] = isOn(m); });
     body.append(
       h('p', { class: 'muted' }, 'Gespeichert wird erst mit „Übernehmen“. Wachen und Fahrzeuge werden dabei nicht umbenannt.'),
-      h('fieldset', null, h('legend', null, '1. Module'), MODULES.map((m) => h('div', { class: 'row', style: { flexWrap: 'nowrap', alignItems: 'flex-start', marginBottom: '4px' } },
+      h('fieldset', null, h('legend', null, '1. Module'), MODULES.filter((m) => !m.ext).map((m) => h('div', { class: 'row', style: { flexWrap: 'nowrap', alignItems: 'flex-start', marginBottom: '4px' } },
         h('label', { style: { flex: '0 0 210px', margin: 0 } }, h('input', { type: 'checkbox', checked: on[m.id], onchange: (e) => { on[m.id] = e.target.checked; } }), ' ' + m.name),
         h('span', { class: 'muted', style: { fontSize: '12px' } }, m.description.replace(/\s*\(z\. B\.[^)]*\)/, '').split(/\.\s/)[0].replace(/\.$/, '') + '.')))));
 
@@ -1142,7 +1197,7 @@
         if (W && wTpl) W.applySetup({ template: wTpl, digits: wDigits });
         if (N && scheme) N.applyScheme(Object.assign({ scheme }, opt));
         CFG = loadCfg();
-        MODULES.forEach((m) => { CFG.enabled[m.id] = on[m.id]; });
+        MODULES.filter((m) => !m.ext).forEach((m) => { CFG.enabled[m.id] = on[m.id]; });
         CFG.setup = 'fertig';
         saveCfg();
         const hello = document.getElementById('lsz-hello');
@@ -1243,6 +1298,22 @@
       document.body.append(h('button', { id: 'lsz-float', class: 'btn btn-default btn-xs', style: { position: 'fixed', left: '8px', bottom: '8px', zIndex: 9999 }, onclick: () => openUI() }, 'Skriptzentrale'));
     }
   }
+  /* ---------- Menü „Erweiterungen“ in der Leiste oben ---------- */
+  function addExtMenu() {
+    const list = MODULES.filter((m) => m.ext);
+    const bar = document.querySelector('#navbar-main-collapse .navbar-nav, .navbar .navbar-nav');
+    if (!list.length || !bar || document.getElementById('lsz-ext')) return;
+    const go = (label, fn, cls) => h('li', { role: 'presentation', class: cls }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); fn(); } }, label));
+    const show = (m) => { extOpen = m.options.length ? m.id : null; openUI('ext'); };
+    const open = list.filter((m) => m.launchIds.length && STATUS[m.id].state === 'running');
+    const on = list.filter((m) => isOn(m) && !open.includes(m));
+    bar.append(h('li', { id: 'lsz-ext', class: 'dropdown' },
+      h('a', { href: '#', role: 'button', class: 'dropdown-toggle', 'data-toggle': 'dropdown' }, 'Erweiterungen ', h('b', { class: 'caret' })),
+      h('ul', { class: 'dropdown-menu', role: 'menu' },
+        open.map((m) => go(m.name, () => openModule(m, null))), open.length ? h('li', { class: 'divider' }) : null,
+        on.map((m) => go(m.name, () => show(m))), on.length ? h('li', { class: 'divider' }) : null,
+        go('Ein- und ausschalten', () => { extOpen = null; openUI('ext'); }))));
+  }
   // Einstellungen in einem anderen Tab geändert (z. B. Modul ein-/ausgeschaltet): Anzeige nachziehen
   window.addEventListener('storage', (e) => {
     if (e.key !== CFG_KEY) return;
@@ -1257,6 +1328,7 @@
     openUI(tabOk(want) ? want : null);
   } else {
     addProfileEntry();
+    addExtMenu();
     // Aus dem eigenen Tab angefordert, als kein Spiel-Tab offen war: /#lsz-oeffnen=<modul>
     if (location.hash.startsWith(OPEN_HASH)) {
       const m = MODULES.find((x) => x.id === decodeURIComponent(location.hash.slice(OPEN_HASH.length)));
