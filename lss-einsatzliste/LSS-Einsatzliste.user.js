@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.3.0
+// @version      0.3.1
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -71,11 +71,11 @@
   .lel-compact [id^=mission_patients_]{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 12px;margin:0}
   .lel-compact [id^=mission_patients_]::before,.lel-compact [id^=mission_patients_]::after{display:none}
   .lel-compact [id^=mission_patients_]>div{width:auto;max-width:none!important;padding:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:5px;line-height:16px}
-  .lel-compact [id^=mission_patients_]>.col-md-12{grid-column:1/-1;font-size:12px}
+  .lel-compact [id^=mission_patients_]>.col-md-12{grid-column:1/-1;font-size:14px;line-height:22px}
   .lel-compact .patient_progress{order:3;flex:0 0 100%;margin:0 0 3px}
   .lel-compact .lel-ptime{order:2;margin-left:auto}
   .lel-compact [id^=mission_patients_] .alert{margin:1px 0;padding:0 5px;font-size:11px;line-height:14px;font-weight:700;border-radius:3px}
-  .lel-compact .mission_list_patient_icon{max-height:14px}
+  .lel-compact [id^=mission_patients_]>.col-md-12 .alert{font-size:13px;line-height:18px;padding:0 7px}
   .lel-ptime{float:right;font-variant-numeric:tabular-nums;opacity:.85}` + (S.alarm ? `
   #missions_outer .mission-alarm-button{background:#2e9e3f none;border-color:#23802f;color:#fff;font-size:12px;font-weight:700;line-height:1.5;padding:1px 17px;vertical-align:middle;text-shadow:none}
   #missions_outer .mission-alarm-button:hover,#missions_outer .mission-alarm-button:focus{background:#37b54a none;color:#fff}` : '');
