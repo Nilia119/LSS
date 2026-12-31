@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.3.1.202612310942
+// @version      1.3.1.202612310943
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Uhr, Statuszähler, Einsatzliste, Einsatzfenster, Einsatzhelfer, Gebäudeansicht, Tagescredits, Sprechwünsche, Schnellknöpfe, Kleine Helfer, Erweiterungs-Manager, Auslastung, Dashboard. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T09:42:35.181Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T09:43:07.919Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.3.1.202612310942';
+  const VERSION = '1.3.1.202612310943';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -15351,7 +15351,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   #ldb-box th{position:sticky;top:-12px;background:var(--bg2);z-index:1}
   #ldb-box td{background:none}
   #ldb-box td,#ldb-box th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;color:var(--fg);vertical-align:middle}
-  #ldb-box .r{text-align:right;font-variant-numeric:tabular-nums}#ldb-box .c{text-align:center}
+  #ldb-box .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}#ldb-box .c{text-align:center}
   .ldb-n{border:1px solid transparent;background:none;color:var(--link);border-radius:4px;padding:1px 8px;font-variant-numeric:tabular-nums}
   .ldb-n:hover{border-color:var(--line);background:var(--bg3)}.ldb-n[aria-pressed=true]{background:var(--acc);color:#fff}
   .ldb-type{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);padding:6px 8px;text-align:left}

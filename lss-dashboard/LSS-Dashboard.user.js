@@ -81,7 +81,7 @@
   #ldb-box th{position:sticky;top:-12px;background:var(--bg2);z-index:1}
   #ldb-box td{background:none}
   #ldb-box td,#ldb-box th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;color:var(--fg);vertical-align:middle}
-  #ldb-box .r{text-align:right;font-variant-numeric:tabular-nums}#ldb-box .c{text-align:center}
+  #ldb-box .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}#ldb-box .c{text-align:center}
   .ldb-n{border:1px solid transparent;background:none;color:var(--link);border-radius:4px;padding:1px 8px;font-variant-numeric:tabular-nums}
   .ldb-n:hover{border-color:var(--line);background:var(--bg3)}.ldb-n[aria-pressed=true]{background:var(--acc);color:#fff}
   .ldb-type{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);padding:6px 8px;text-align:left}
