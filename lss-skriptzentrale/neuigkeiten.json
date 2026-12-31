@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "schnellknoepfe", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Abgabe, Erweiterungen, Personalwerbung, AAO löschen, Rechte im Verband und Gefangene arbeiten im Hintergrund, ohne dass die Seite neu lädt."] },
   { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.2.0", "text": [
     "Nach dem Anfahren öffnet sich automatisch der nächste Sprechwunsch, ohne den Knopf „Zum nächsten Fahrzeug im Status 5“ zu drücken. Abschaltbar."] },
   { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.1.0", "text": [
