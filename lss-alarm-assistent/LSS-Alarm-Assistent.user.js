@@ -243,6 +243,7 @@
             per: veh.length === 1 ? veh[0][1] : 1,
             // Nur „Liter Wasser“ ohne Einschränkung: „nur TLF“ / „nur Großtankfahrzeuge“ ist eine Bedingung an die Fahrzeugart
             // (z. B. AAO „TLF“ mit 100 l nur TLF), keine Wasser-AAO; sonst würde sie für 4.650 l 47× geklickt
+            waterAny: veh.length === 0 ? Object.keys(entries).filter((k) => /^(wasser_amount|water_amount)/.test(k)).reduce((n, k) => n + (Number(entries[k]) || 0), 0) : 0,
             water: veh.length === 0 && !Object.keys(entries).some((k) => /^(wasser_amount_.+|water_amount_.+)$/.test(k) && entries[k] > 0) ? Number(entries.wasser_amount || 0) : 0,
             empty: Object.keys(entries).filter((k) => entries[k] > 0).length === 0,
           };
@@ -613,7 +614,13 @@
 
   // Wasser in Litern -> passende Wasser-AAO(s): kleinste, die reicht; sonst die größte mehrfach
   function resolveWater(liters, aaos) {
-    const w = aaos.filter((a) => a.water > 0).sort((a, b) => a.water - b.water);
+    let w = aaos.filter((a) => a.water > 0).sort((a, b) => a.water - b.water);
+    // Gibt es den Wasserbalken, wird ohnehin nach jedem Klick nachgerechnet: dann taugen auch AAO wie „TLF“
+    // (100 l nur TLF = genau ein Fahrzeug), sofern es keine reine Wasser-AAO gibt
+    if (!w.length && waterBar()) {
+      const any = aaos.filter((a) => a.waterAny > 0).sort((a, b) => b.waterAny - a.waterAny);
+      if (any.length) return { aao: any[0], clicks: 1, iter: true };
+    }
     if (!w.length || !(liters > 0)) return null;
     const fit = w.find((a) => a.water >= liters);
     if (fit) return { aao: fit, clicks: 1 };
@@ -1185,7 +1192,7 @@
     });
     if (water > 0) {
       const w = resolveWater(water, aaos);
-      if (w) plan.steps.push({ aao: w.aao, clicks: w.clicks, label: water.toLocaleString('de-DE') + ' l Wasser', how: 'erkannt' });
+      if (w) plan.steps.push({ aao: w.aao, clicks: w.clicks, water, label: water.toLocaleString('de-DE') + ' l Wasser', how: 'erkannt' });
       else plan.unmapped.push(water.toLocaleString('de-DE') + ' l Wasser');
     }
   }
@@ -1548,6 +1555,20 @@
       }
       const n = vehCount(step.aao);
       want = want == null || n == null ? null : want + n * step.clicks;
+      // Wasser: nach jedem Klick am Wasserbalken des Spiels nachrechnen, bis der Bedarf gedeckt ist (höchstens 15 Klicks)
+      if (step.water && waterBar()) {
+        step.clicks = 0;
+        for (let i = 0; i < 15; i++) {
+          const b = waterBar();
+          if (!b || b.afterSel <= 0) break;
+          const before = document.querySelectorAll('.vehicle_checkbox:checked').length;
+          if (!(await clickChosen(step))) { step.missing = true; break; }
+          const b2 = waterBar();
+          step.clicks++;
+          if (document.querySelectorAll('.vehicle_checkbox:checked').length <= before && b2 && b2.afterSel >= b.afterSel) break; // nichts mehr frei
+        }
+        continue;
+      }
       for (let i = 0; i < step.clicks; i++) if (!(await clickChosen(step))) { step.missing = true; break; }
     }
     return want;

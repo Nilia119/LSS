@@ -1,7 +1,8 @@
 [
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.9", "text": [
     "Fehler aus 1.17.8 behoben: Eine AAO mit „Liter Wasser – nur TLF oder Großtankfahrzeuge“ (z. B. „TLF“ mit 100 l) galt als Wasser-AAO und wurde für 4.650 l 47× geklickt. Solche AAOs zählen nicht mehr als Wasser-AAO.",
-    "Für Wasser wird eine AAO höchstens 10× geklickt. Reicht das nicht, steht das Wasser als „ohne Zuordnung“ da."] },
+    "Wasser wird jetzt nach jedem Klick am Wasserbalken des Spiels nachgerechnet und nur so oft geklickt, bis der Bedarf mit Anfahrt und Auswahl gedeckt ist (je Klick etwa 0,15 s). So taugt auch eine AAO wie „TLF“ (100 l nur TLF = genau ein Fahrzeug).",
+    "Ohne Wasserbalken wird eine Wasser-AAO höchstens 10× geklickt."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.8", "text": [
     "Alle 120 Bedingungen des AAO-Editors sind jetzt bekannt, auch die bisher fehlenden wie „Beliebiges TLF“, „HLF 10 oder HLF 20“, „Nur AB-Atemschutz“, „Nur GW-Öl“, „Beliebiges Schlauchfahrzeug“, „Beliebiges Großtankfahrzeug“, KTW, NEF, NAW, die THW-Anhänger und MZB. Das hilft bei Zuordnung, Abgleich und „AAO ersetzen“, auch für fremde AAOs.",
     "Wassermengen „Nur TLF“ und „Nur Großtankfahrzeuge“ zählen als Wasser-AAO; Pumpenleistung wird nicht mehr für ein Fahrzeug gehalten."] },
