@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.2.2", "text": [
+    "Der Rahmen um die Zeit wird schon ab 20 Uhr am Vorabend rot, wenn das Spiel den Einsatz in der kommenden Nacht löscht."] },
   { "datum": "2026-12-31", "modul": "dashboard", "version": "0.1.0", "text": [
     "Neue Erweiterung: Das Dashboard zeigt Zahl und Art deiner Gebäude und Fahrzeuge, dazu Personal, Wasser und Schaummittel.",
     "Fahrzeuge nach Typ und Status sowie alle Erweiterungen je Gebäudeart als Tabelle. Ein Klick auf eine Zahl zeigt die Fahrzeuge oder Gebäude dazu."] },
