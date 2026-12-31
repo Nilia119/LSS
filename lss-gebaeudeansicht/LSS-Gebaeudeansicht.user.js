@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Gebäudeansicht
 // @namespace    lss-gebaeudeansicht
-// @version      0.2.0
+// @version      0.2.1
 // @description  Ergänzt die Seiten der Wachen: Fahrzeugtyp, zugewiesenes Personal, Status 2 und 6 per Klick, Ausbildungen auf einen Blick, Filter bei der Personalzuweisung und in Schulen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -55,9 +55,12 @@
   #lga-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0}
   #lga-bar select,#lga-ls{width:auto;display:inline-block;height:auto;padding:2px 6px}
   #lga-ls{float:right;margin-right:6px}
-  #lga-sum td,#lga-sum th{padding:2px 12px 2px 4px;font-variant-numeric:tabular-nums}
-  #lga-sum td+td,#lga-sum th+th{text-align:right}
-  #lga-sum .lga-gap{color:#ff8a80;font-weight:700}`;
+  #lga-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:4px 6px;margin:6px 0 10px;font-variant-numeric:tabular-nums}
+  .lga-t{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;padding:3px 8px;border-radius:4px;border-left:4px solid #5b9bd5;background:rgba(91,155,213,.16);line-height:1.35}
+  .lga-t.lga-ok{border-color:#3fae4a;background:rgba(63,174,74,.18)}.lga-t.lga-gap{border-color:#ff4d42;background:rgba(255,77,66,.26)}
+  .lga-t>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lga-t small{opacity:.8}.lga-t b,.lga-t small:last-child{text-align:right}
+  .lga-key{margin-left:12px;font-size:12px;white-space:nowrap}.lga-key::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;background:#5b9bd5}
+  .lga-key.lga-ok::before{background:#3fae4a}.lga-key.lga-gap::before{background:#ff4d42}`;
   document.head.append(style);
 
   /* ---------- Fahrzeugliste ---------- */
@@ -218,10 +221,19 @@
     try { need = (JSON.parse(localStorage.getItem('lssPersonalUebersicht.bedarf.v1')) || {}).st[bid] || {}; } catch (e) { need = {}; }
     Object.keys(need).forEach((t) => { sum[t] = sum[t] || { n: 0, free: 0 }; });
     const hasNeed = Object.keys(need).length > 0;
-    const row = (name, x, w) => el('tr', {}, el('td', {}, name), el('td', {}, String(x.n)), el('td', {}, String(x.free)), hasNeed ? el('td', { className: w > x.n ? 'lga-gap' : '' }, w ? String(w) : '–') : null);
-    const names = Object.keys(sum).sort((a, b) => a.localeCompare(b, 'de'));
-    table.before(el('details', { open: true }, el('summary', {}, total + ' Angestellte, ' + none.n + ' ohne Ausbildung' + (school ? ', ' + school + ' im Unterricht' : '')),
-      names.length ? el('table', { id: 'lga-sum' }, el('thead', {}, el('tr', {}, ...['Ausbildung', 'Vorhanden', 'Ohne Fahrzeug'].concat(hasNeed ? ['Bedarf'] : []).map((x) => el('th', {}, x)))), el('tbody', {}, ...names.map((t) => row(t, sum[t], need[t])))) : null));
+    const state = (t) => (!need[t] ? '' : need[t] > sum[t].n ? 'lga-gap' : 'lga-ok');
+    const rank = { 'lga-gap': 0, 'lga-ok': 1, '': 2 };
+    // Fehlendes zuerst, dann was die Fahrzeuge brauchen, dann der Rest
+    const names = Object.keys(sum).sort((a, b) => rank[state(a)] - rank[state(b)] || a.localeCompare(b, 'de'));
+    const tile = (t) => {
+      const x = sum[t], w = need[t], st = state(t);
+      return el('div', { className: 'lga-t ' + st, title: `${t}: ${x.n} vorhanden, davon ${x.free} keinem Fahrzeug zugewiesen${w ? ', Bedarf ' + w : ''}` },
+        el('span', {}, t), el('b', {}, String(x.n)), el('small', {}, x.free + ' ohne Fahrzeug'), el('small', {}, st === 'lga-gap' ? (w - x.n) + ' fehlen' : w ? 'Bedarf ' + w : ''));
+    };
+    const key = (c, l) => (hasNeed && names.some((t) => state(t) === c) ? el('span', { className: 'lga-key ' + c }, l) : null);
+    table.before(el('details', { open: true }, el('summary', {}, total + ' Angestellte, ' + none.n + ' ohne Ausbildung' + (school ? ', ' + school + ' im Unterricht' : ''),
+      key('lga-gap', 'zu wenig'), key('lga-ok', 'Bedarf gedeckt'), key('', 'kein Bedarf')),
+      names.length ? el('div', { id: 'lga-sum' }, ...names.map(tile)) : null));
   }
 
   async function fitting() {
