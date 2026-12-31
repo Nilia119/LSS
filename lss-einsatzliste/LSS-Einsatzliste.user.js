@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.5.2
+// @version      0.5.3
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -51,6 +51,7 @@
   [id^=mission_list]:has(>.lel-pin){display:flex;flex-direction:column}
   [id^=mission_list]>.lel-pin{order:-1}
   .lel-btns{display:inline-flex;gap:2px;margin:0 4px 0 2px;vertical-align:middle}
+  .lel-share{margin-left:6px}
   .lel-pin .lel-b-pin{color:#e0a100}
   .lel-fold .panel-body{display:none}
   .missionSideBarEntry .panel-heading{display:flow-root}
@@ -381,11 +382,12 @@
     }
     const may = canShare(e, d);
     if (may && !L.share) {
-      const b = L.share = el('button', 'btn btn-primary btn-xs', null, 'Im Verband freigeben');
+      const b = L.share = el('button', 'btn btn-primary btn-xs lel-share', null, 'Im Verband freigeben');
       b.type = 'button';
       b.append(el('span', 'glyphicon glyphicon-share-alt'));
       b.addEventListener('click', () => share(id, b));
-      L.btns.append(b);
+      const name = document.getElementById('mission_caption_' + id);
+      if (name && name.parentElement === head) name.after(b); else L.btns.append(b);
     } else if (!may && L.share) { L.share.remove(); L.share = null; }
     if (L.cr) setText(L.cr, d.average_credits ? '~ ' + num.format(d.average_credits) : '');
     patients(id);
