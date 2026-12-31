@@ -266,6 +266,10 @@
   const TAB = window.top === window && location.pathname === TAB_PATH && /^#lss-skriptzentrale(\/|$)/.test(location.hash);
   if (window.top !== window || !(TAB || location.pathname === '/' || location.pathname === '')) return;
 
+  // Symbol je Modul (Glyphicons lädt das Spiel ohnehin)
+  const ICONS = { 'alarm-assistent': 'bell', 'ausbau-planer': 'calendar', 'ausbildungs-filter': 'filter', auslastung: 'dashboard', dashboard: 'th-large', einsatzfenster: 'modal-window', einsatzhelfer: 'info-sign', einsatzliste: 'list', 'erweiterungs-manager': 'wrench', gebaeudeansicht: 'list-alt', heatmap: 'map-marker', 'kleine-helfer': 'star', 'krankenhaus-uebersicht': 'plus-sign', landkreise: 'globe', namensgenerator: 'tags', 'personal-uebersicht': 'education', profil: 'user', schnellknoepfe: 'flash', sicherung: 'floppy-disk', sprechwuensche: 'earphone', 'sprechwunsch-assistent': 'phone-alt', statistik: 'stats', statuszaehler: 'signal', tagescredits: 'euro', uhr: 'time', 'verbandsschul-lehrgaenge': 'book', 'wachen-namensgenerator': 'home' };
+  const icon = (m, css) => h('span', { class: 'glyphicon glyphicon-' + (ICONS[m.id] || 'cog'), 'aria-hidden': 'true', style: css || { width: '20px', marginRight: '6px', textAlign: 'center' } });
+
   /* ---------- kleine Helfer ---------- */
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
@@ -614,7 +618,7 @@
     return h('div', { class: 'lsz-card' + (on ? '' : ' off'), 'data-id': m.id },
       h('label', { class: 'lsz-sw', title: on ? 'Ausschalten' : 'Einschalten' }, cb, h('span')),
       h('div', { class: 'lsz-main' },
-        h('h4', null, hl(m.name), h('span', { class: 'muted', style: { fontWeight: 'normal', fontSize: '12px' } }, 'v' + m.version), statusChip(m)),
+        h('h4', null, icon(m, { flex: '0 0 auto', width: '18px', textAlign: 'center' }), hl(m.name), h('span', { class: 'muted', style: { fontWeight: 'normal', fontSize: '12px' } }, 'v' + m.version), statusChip(m)),
         desc, more,
         h('div', { class: 'lsz-actions' }, action, !ownTab && tabLink(m, 'Eigener Tab ↗'),
           h('span', { style: { marginLeft: 'auto' } }),
@@ -1321,15 +1325,15 @@
     const list = MODULES.filter((m) => m.ext);
     const bar = document.querySelector('#navbar-main-collapse .navbar-nav, .navbar .navbar-nav');
     if (!list.length || !bar || document.getElementById('lsz-ext')) return;
-    const go = (label, fn, cls) => h('li', { role: 'presentation', class: cls }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); fn(); } }, label));
+    const go = (label, fn, m) => h('li', { role: 'presentation' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); fn(); } }, m ? icon(m) : icon({}), label));
     const show = (m) => { extOpen = m.options.length ? m.id : null; openUI('ext'); };
     const open = list.filter((m) => m.launchIds.length && STATUS[m.id].state === 'running');
     const on = list.filter((m) => isOn(m) && !open.includes(m));
     bar.append(h('li', { id: 'lsz-ext', class: 'dropdown' },
       h('a', { href: '#', role: 'button', class: 'dropdown-toggle', 'data-toggle': 'dropdown' }, 'Erweiterungen ', h('b', { class: 'caret' })),
       h('ul', { class: 'dropdown-menu', role: 'menu' },
-        open.map((m) => go(m.name, () => openModule(m, null))), open.length ? h('li', { class: 'divider' }) : null,
-        on.map((m) => go(m.name, () => show(m))), on.length ? h('li', { class: 'divider' }) : null,
+        open.map((m) => go(m.name, () => openModule(m, null), m)), open.length ? h('li', { class: 'divider' }) : null,
+        on.map((m) => go(m.name, () => show(m), m)), on.length ? h('li', { class: 'divider' }) : null,
         go('Ein- und ausschalten', () => { extOpen = null; openUI('ext'); }))));
   }
   // Einstellungen in einem anderen Tab geändert (z. B. Modul ein-/ausgeschaltet): Anzeige nachziehen

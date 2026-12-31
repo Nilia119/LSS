@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Erweiterungs-Manager
 // @namespace    lss-erweiterungs-manager
-// @version      0.1.0
+// @version      0.2.0
 // @description  Erweiterungen, Lagerräume, Ausbaustufen und Spezialisierungen für viele Gebäude auf einmal bauen, nur mit Credits und nie ohne Nachfrage. Dazu alles, was gerade im Bau ist, und Erweiterungen gesammelt ein- oder ausschalten.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,6 +12,7 @@
 (function () {
   'use strict';
   const LSZ_KIND = 'erweiterung';
+  const LSZ_MENU_VISIBLE = true;
   const STORE_KEY = 'lssErweiterungsManager.v1';
   const PRICE_KEY = 'lssErweiterungsManager.preise';
   if (window.__lssErweiterungsManager || window.top !== window || location.pathname !== '/') return;
@@ -166,7 +167,7 @@
     const box = document.getElementById('lem-run');
     const show = () => {
       if (!box) return;
-      box.replaceChildren(h('b', {}, done + ' von ' + jobs.length + ' ' + verb), ' ', running && !running.stop ? h('button', { class: 'lem-btn', onclick: () => { running.stop = true; } }, 'Anhalten') : '',
+      box.replaceChildren(h('b', {}, done + ' von ' + jobs.length + ' ' + verb), ' ', running && !running.stop ? h('button', { class: 'lem-btn all', onclick: () => { running.stop = true; } }, 'Anhalten') : '',
         h('ul', {}, log.slice(-12).map((x) => h('li', { class: 'err' }, x))));
     };
     show();
@@ -182,165 +183,237 @@
       await sleep(S.pause);
     }
     running = null;
-    view.sel.clear();
+    view.pick.clear();
+    view.ask = null;
     if (window.__lssData && window.__lssData.invalidate) { window.__lssData.invalidate('/api/buildings'); window.__lssData.invalidate('/api/alliance_buildings'); }
     await load(true).catch(() => {});
     view.note = [done + ' von ' + jobs.length + ' ' + verb + '.'].concat(log);
     render();
   }
 
-  /* ---------- Oberfläche ---------- */
-  const view = { tab: 'bauen', side: 'own', type: null, ls: '', q: '', item: null, to: 0, sel: new Set(), note: null };
+  /* ---------- Oberfläche ----------
+   * Eine Seite: alle Gebäudearten untereinander, je Art ein Knopf für Erweiterungen, Lager, Stufen und Spezialisierung.
+   * Ein Klick klappt die Gebäude darunter auf, was fehlt, lässt sich direkt anklicken. Unten steht die Summe. */
+  const view = { mode: 'bauen', side: 'own', ls: '', q: '', open: {}, limit: {}, pick: new Map(), ask: null, note: null };
+  const KINDS = { ext: 'Erweiterungen', lager: 'Lagerräume', stufe: 'Ausbaustufen', spez: 'Spezialisierung' };
   const CSS = `
-  .lem{--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in:#14161a;--acc:#d9534f;--ok:#6fcf73;--err:#ff7b72;--btn:#33383f}
-  .lem.light{--bg:#fff;--bg2:#f6f6f6;--bg3:#eef1f5;--fg:#222;--fg2:#666;--line:#ddd;--in:#fff;--acc:#c9302c;--ok:#2a7d2a;--err:#c9302c;--btn:#f0f0f0}
-  #lem-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100000;display:flex;align-items:center;justify-content:center;font:13px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
-  #lem-box{background:var(--bg);color:var(--fg);width:min(1200px,98vw);height:92vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  .lem{--bg:#2b2b2b;--bg2:#222;--bg3:#383838;--fg:#f0f0f0;--fg2:#b5b5b5;--line:#454545;--in:#1c1c1c;--ok:#6fcf73;--err:#ff7b72;--btn:#4a4a4a}
+  .lem.light{--bg:#fff;--bg2:#f4f4f4;--bg3:#e9ecef;--fg:#222;--fg2:#666;--line:#d5d5d5;--in:#fff;--ok:#2a7d2a;--err:#c9302c;--btn:#dcdfe3}
+  #lem-overlay{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font:14px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  #lem-box{background:var(--bg);color:var(--fg);width:min(1500px,98vw);height:95vh;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.5);overflow:hidden}
   #lem-box *{box-sizing:border-box}
-  #lem-box header{display:flex;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
-  #lem-box h3{margin:0;font-size:16px;flex:1;color:var(--fg)}
+  #lem-box header,#lem-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--bg2)}
+  #lem-box header{border-bottom:1px solid var(--line)}#lem-foot{border-top:1px solid var(--line);max-height:35vh;overflow:auto}
+  #lem-box h3{margin:0;font-size:18px;color:var(--fg)}
+  #lem-box h4{margin:18px 0 6px;font-size:17px;text-align:center;color:var(--fg)}#lem-box h4 small{color:var(--fg2)}
   #lem-box .muted{color:var(--fg2)}#lem-box .err{color:var(--err)}#lem-box .ok{color:var(--ok)}
-  #lem-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:0 14px;background:var(--bg2);border-bottom:1px solid var(--line)}
-  #lem-tabs button{border:0;background:none;color:var(--fg2);padding:8px 12px;border-bottom:2px solid transparent}
-  #lem-tabs button[aria-selected=true]{color:var(--fg);font-weight:600;border-bottom-color:var(--acc)}
-  #lem-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line)}
-  #lem-main{flex:1;display:flex;min-height:0}
-  #lem-items{width:360px;max-width:42%;overflow:auto;border-right:1px solid var(--line)}
-  #lem-list{flex:1;overflow:auto;padding:8px 14px;min-width:0}
-  #lem-items button{display:grid;grid-template-columns:1fr auto;gap:0 8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);padding:7px 14px}
-  #lem-items button:hover{background:var(--bg3)}#lem-items button[aria-pressed=true]{background:var(--bg3);box-shadow:inset 3px 0 var(--acc)}
-  #lem-items button span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
-  #lem-box table{width:100%;border-collapse:collapse}
-  #lem-box td,#lem-box th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;color:var(--fg);background:none}
-  #lem-box td.r,#lem-box th.r{text-align:right;font-variant-numeric:tabular-nums}
-  #lem-box label{margin:0;font-weight:normal;color:var(--fg)}
-  #lem-box select,#lem-box input[type=text],#lem-box input[type=search]{background:var(--in);color:var(--fg);border:1px solid var(--line);border-radius:3px;padding:4px 6px;font:inherit}
-  .lem-btn{border:1px solid var(--line);background:var(--btn);color:var(--fg);border-radius:4px;padding:4px 12px}
-  .lem-btn.go{background:var(--acc);border-color:var(--acc);color:#fff}.lem-btn:disabled{opacity:.5}
-  #lem-foot{border-top:1px solid var(--line);padding:8px 14px;background:var(--bg2);border-radius:0 0 8px 8px;max-height:40%;overflow:auto}
-  #lem-foot ul{margin:4px 0 0;padding-left:18px}
-  @media(max-width:700px){#lem-main{flex-direction:column}#lem-items{width:100%;max-width:none;max-height:40%;border-right:0;border-bottom:1px solid var(--line)}}`;
+  #lem-box .fill{flex:1}
+  #lem-page{flex:1;overflow:auto;padding:0 14px 20px}
+  .lem-row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+  .lem-btn{border:0;border-radius:4px;padding:6px 12px;background:var(--btn);color:var(--fg);font-weight:500}
+  .lem-btn:hover:not(:disabled){filter:brightness(1.15)}.lem-btn:disabled{opacity:.4}
+  .lem-btn[aria-expanded=true]{outline:2px solid var(--fg);outline-offset:1px}
+  .lem-btn.ext,.lem-btn.go{background:#1e8a50;color:#fff}.lem-btn.lager{background:#d98500;color:#fff}.lem-btn.stufe{background:#c9601a;color:#fff}.lem-btn.spez{background:#3c8080;color:#fff}.lem-btn.all{background:#d03545;color:#fff}.lem-btn.bau{background:#1c93a8;color:#fff}.lem-btn.sw{background:#6d46bf;color:#fff}.lem-btn.ally{background:#d01884;color:#fff}
+  #lem-box table{width:100%;border-collapse:collapse;margin:10px 0 4px}
+  #lem-box td,#lem-box th{padding:6px 10px;border:1px solid var(--line);text-align:center;vertical-align:middle;color:var(--fg);background:none}
+  #lem-box thead th{border-width:0 0 2px;font-weight:700}#lem-box thead tr+tr th{background:var(--bg2);font-weight:400;border-width:0 0 1px}
+  #lem-box td a{color:inherit}
+  .lem-chips{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+  .lem-chip{border:1px solid transparent;border-radius:11px;padding:1px 9px;background:var(--btn);color:var(--fg);font-size:13px;line-height:1.5}
+  .lem-chip:hover:not(:disabled){border-color:var(--fg2)}.lem-chip:disabled{opacity:.45}
+  .lem-chip.on{border-color:#3fae4a}.lem-chip.aus{border-color:#e05a50}
+  .lem-chip[aria-pressed=true]{background:#1e8a50;border-color:#1e8a50;color:#fff;font-weight:600}
+  .lem-chip small{opacity:.8}
+  .lem-cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 16px;margin:10px 0;padding:10px 14px;background:var(--bg2);border-radius:6px}
+  .lem-cfg p{grid-column:1/-1;margin:0}
+  #lem-box label{margin:0;font-weight:400;color:var(--fg)}
+  #lem-box select,#lem-box input[type=search]{background:var(--in);color:var(--fg);border:1px solid var(--line);border-radius:3px;padding:5px 7px;font:inherit;max-width:230px}
+  #lem-foot ul{margin:4px 0;padding-left:18px}#lem-run{flex:1 1 300px}#lem-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center}`;
+
   function close() { if (running) return; const o = document.getElementById('lem-overlay'); if (o) o.remove(); document.removeEventListener('keydown', esc, true); }
   function esc(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
   function open() {
     close();
     if (!document.getElementById('lem-style')) document.head.append(h('style', { id: 'lem-style' }, CSS));
     document.body.append(h('div', { id: 'lem-overlay', class: 'lem' + (S.theme === 'light' ? ' light' : ''), onmousedown: (e) => { if (e.target.id === 'lem-overlay') close(); } },
-      h('div', { id: 'lem-box', role: 'dialog', 'aria-label': 'Erweiterungs-Manager' }, h('div', { id: 'lem-list' }, 'Gebäude werden geladen …'))));
+      h('div', { id: 'lem-box', role: 'dialog', 'aria-label': 'Erweiterungs-Manager' }, h('div', { id: 'lem-page' }, 'Gebäude werden geladen …'))));
     document.addEventListener('keydown', esc, true);
-    load(true).then(render).catch((e) => { const l = document.getElementById('lem-list'); if (l) l.textContent = 'Gebäude konnten nicht geladen werden (' + e.message + ').'; });
+    load(true).then(render).catch((e) => { const l = document.getElementById('lem-page'); if (l) l.textContent = 'Gebäude konnten nicht geladen werden (' + e.message + ').'; });
   }
-  const TABS = [['bauen', 'Erweiterungen und Lager'], ['stufe', 'Ausbaustufen'], ['spez', 'Spezialisierung'], ['bau', 'Im Bau'], ['schalten', 'Ein- und ausschalten']];
-  let gen = 0;
+
+  /* ---------- Was fehlt ---------- */
+  const byName = (a, b) => a.caption.localeCompare(b.caption, 'de', { numeric: true });
+  const cat = (key) => PRICES[view.side + ':' + key];
+  const shown = (key) => { const q = view.q.toLowerCase(); return src().filter((b) => (!key || keyOf(b) === key) && (!view.ls || String(b.leitstelle_building_id) === view.ls) && (!q || b.caption.toLowerCase().includes(q))).sort(byName); };
+  // Mehrere Erweiterungen heißen im Spiel gleich, sie bekommen eine Nummer: [['ext:5', 'Name 2'], …]
+  function numbered(list) {
+    const n = {}, i = {};
+    list.sort((a, b) => a[1].localeCompare(b[1], 'de') || a[0].localeCompare(b[0], 'de', { numeric: true }));
+    list.forEach((x) => { n[x[1]] = (n[x[1]] || 0) + 1; });
+    return list.map(([k, name]) => { i[name] = (i[name] || 0) + 1; return [k, n[name] > 1 ? name + ' ' + i[name] : name]; });
+  }
+  const itemsOf = (key, kind) => numbered(Object.entries((cat(key) || { items: {} }).items).filter(([, it]) => it.kind === kind).map(([k, it]) => [k, it.name]));
+  const hidden = (key) => ((S.hide || {})[view.side + ':' + key] || []);
+  // Zeilen einer Tabelle: [{ b, opts: [{ k, label, job, tip }] }]
+  function rowsOf(key, kind) {
+    const list = shown(key), c = cat(key);
+    if (kind === 'schalten') {
+      const names = switchNames(key);
+      return list.map((b) => ({ b, opts: names.map(([id, label]) => { const e = exts(b).find((x) => String(x.type_id) === id && x.available); return e && { k: 'sw:' + id, label, state: e.enabled, job: { b, kind: 'sw', id, label, on: !e.enabled, price: 0 } }; }).filter(Boolean) })).filter((r) => r.opts.length);
+    }
+    if (!c) return [];
+    if (kind === 'stufe') {
+      const to = Object.keys(c.levels).map(Number).sort((a, b) => a - b);
+      return list.filter((b) => b.level != null).map((b) => ({ b, opts: to.filter((n) => n > b.level).map((n) => ({ k: 'stufe', to: n, label: String(n), job: { b, kind: 'stufe', to: n, label: 'Stufe ' + n, price: levelPrice(c, b.level, n) } })) })).filter((r) => r.opts.length);
+    }
+    const hide = hidden(key), items = itemsOf(key, kind).filter(([k]) => !hide.includes(k));
+    return list.map((b) => ({ b, opts: items.filter(([k]) => {
+      const it = c.items[k];
+      if (kind !== 'spez') return !has(b, it);
+      // Spezialisierungen brauchen die passende Erweiterung, und es geht immer nur eine
+      return !b.specialization && (!it.need || exts(b).some((e) => e.available && e.caption === it.need));
+    }).map(([k, label]) => { const it = c.items[k]; return { k: kind === 'spez' ? 'spez' : k, id: it.id, label, tip: [it.price != null ? cr(it.price) : 'Preis unbekannt', it.time].filter(Boolean).join(', '), job: { b, kind, id: it.id, label, price: it.price } }; }) })).filter((r) => r.opts.length);
+  }
+  const switchNames = (key) => { const m = {}; src().filter((b) => keyOf(b) === key).forEach((b) => exts(b).forEach((e) => { if (e.available) m[e.type_id] = e.caption; })); return numbered(Object.entries(m)); };
+  const pk = (r, o) => r.b.id + '|' + o.k;
+  const picked = (r, o) => { const j = view.pick.get(pk(r, o)); return !!j && (o.to ? j.to >= o.to : o.k === 'spez' ? j.id === o.id : true); };
+  const exact = (r, o) => { const j = view.pick.get(pk(r, o)); return !!j && (o.to ? j.to === o.to : o.k === 'spez' ? j.id === o.id : true); };
+  const buyable = (o) => o.job.price != null;
+  const sumOf = (jobs) => jobs.reduce((a, j) => a + (j.price || 0), 0);
+  const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* dann nur bis zum Neuladen */ } };
+
+  /* ---------- Seite ---------- */
+  function setv(o) { Object.assign(view, { ask: null, note: null }, o); render(); }
   function render() {
     const box = document.getElementById('lem-box');
     if (!box) return;
-    const my = ++gen;
-    const busy = !!running;
-    const list = src();
-    const keys = [...new Set(list.map(keyOf))].sort((a, b) => typeLabel(a).localeCompare(typeLabel(b), 'de'));
-    if (view.tab !== 'bau' && (!view.type || !keys.includes(view.type))) view.type = keys.includes('0') ? '0' : keys[0];
-    const setv = (o) => { Object.assign(view, o); view.note = null; render(); };
-    const centers = list.filter((b) => b.building_type === 7).sort((a, b) => a.caption.localeCompare(b.caption, 'de', { numeric: true }));
-    const search = h('input', { type: 'search', placeholder: 'Gebäude suchen', value: view.q, disabled: busy, oninput: (e) => { view.q = e.target.value; clearTimeout(search.t); search.t = setTimeout(() => { render(); const s = document.querySelector('#lem-bar input[type=search]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250); } });
+    const busy = !!running, list = src(), old = document.getElementById('lem-page'), top = old ? old.scrollTop : 0;
+    const centers = list.filter((b) => b.building_type === 7).sort(byName);
+    const search = h('input', { type: 'search', placeholder: 'Wache suchen', 'aria-label': 'Wache suchen', value: view.q, disabled: busy, oninput: () => { clearTimeout(search.t); search.t = setTimeout(() => { view.q = search.value.trim(); page(); }, 250); } });
+    const mode = (m, label, cls) => h('button', { class: 'lem-btn ' + cls, disabled: busy, 'aria-expanded': String(view.mode === m), onclick: () => { view.pick.clear(); setv({ mode: view.mode === m ? 'bauen' : m, open: {} }); } }, label);
     box.replaceChildren(
-      h('header', {}, h('h3', {}, 'Erweiterungs-Manager'), CREDITS != null ? h('span', {}, 'Kontostand: ' + cr(CREDITS)) : null,
+      h('header', {}, h('h3', {}, 'Erweiterungs-Manager'), CREDITS != null ? h('span', { class: 'ok' }, cr(CREDITS)) : null, h('span', { class: 'fill' }), search,
+        centers.length > 1 ? h('select', { disabled: busy, 'aria-label': 'Leitstelle', onchange: (e) => { view.ls = e.target.value; page(); } }, h('option', { value: '' }, 'Alle Leitstellen'), centers.map((c) => h('option', { value: String(c.id), selected: view.ls === String(c.id) }, c.caption))) : null,
+        mode('schalten', 'Ein- und ausschalten', 'sw'), mode('bau', 'Im Bau', 'bau'),
+        h('button', { class: 'lem-btn ally', disabled: busy, 'aria-expanded': String(isAlly()), onclick: () => { view.pick.clear(); setv({ side: isAlly() ? 'own' : 'ally', ls: '', open: {} }); } }, 'Verbandsgebäude'),
         h('button', { class: 'lem-btn', disabled: busy, title: 'Gebäude und Preise neu vom Spiel holen', onclick: () => { PRICES = {}; load(true).then(render); } }, 'Neu laden'),
-        h('button', { class: 'lem-btn', disabled: busy, 'aria-label': 'Schließen', onclick: close }, '×')),
-      h('div', { id: 'lem-tabs', role: 'tablist' }, TABS.map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(view.tab === k), disabled: busy, onclick: () => { view.sel.clear(); setv({ tab: k, item: null }); } }, l))),
-      h('div', { id: 'lem-bar' },
-        h('select', { disabled: busy, title: 'Eigene Gebäude oder Verband', onchange: (e) => { view.sel.clear(); setv({ side: e.target.value, item: null, type: null, ls: '' }); } }, [['own', 'Eigene Gebäude'], ['ally', 'Verbandsgebäude']].map(([v, l]) => h('option', { value: v, selected: view.side === v }, l))),
-        view.tab === 'bau' ? null : h('select', { disabled: busy, title: 'Gebäudeart', onchange: (e) => { view.sel.clear(); setv({ type: e.target.value, item: null }); } }, keys.map((k) => h('option', { value: k, selected: view.type === k }, typeLabel(k) + ' (' + list.filter((b) => keyOf(b) === k).length + ')'))),
-        centers.length > 1 ? h('select', { disabled: busy, title: 'Leitstelle', onchange: (e) => { view.sel.clear(); setv({ ls: e.target.value }); } }, h('option', { value: '' }, 'Alle Leitstellen'), centers.map((c) => h('option', { value: String(c.id), selected: view.ls === String(c.id) }, c.caption))) : null,
-        search),
-      h('div', { id: 'lem-main' }, h('div', { id: 'lem-items' }, 'Preise werden gelesen …'), h('div', { id: 'lem-list' })),
-      h('div', { id: 'lem-foot' }, h('div', { id: 'lem-run' }, view.note ? h('ul', {}, view.note.map((x, i) => h('li', { class: i ? 'err' : 'ok' }, x))) : h('span', { class: 'muted' }, isAlly() ? 'Bei Verbandsgebäuden bezahlst du so, wie es das Spiel auf der Gebäudeseite vorsieht.' : 'Gebaut wird nur mit Credits und erst nach deiner Bestätigung.')), h('div', { id: 'lem-act' })));
-    const el = { items: box.querySelector('#lem-items'), list: box.querySelector('#lem-list'), act: box.querySelector('#lem-act') };
-    if (busy) { el.items.remove(); el.list.textContent = 'Bitte offen lassen, bis alles erledigt ist.'; return; }
-    const inView = (b) => (view.tab === 'bau' || keyOf(b) === view.type) && (!view.ls || String(b.leitstelle_building_id) === view.ls) && (!view.q || b.caption.toLowerCase().includes(view.q.toLowerCase()));
-    const shown = list.filter(inView).sort((a, b) => a.caption.localeCompare(b.caption, 'de', { numeric: true }));
-    if (view.tab === 'bau') { el.items.remove(); drawBuilding(el, shown); return; }
-    if (view.tab === 'schalten') { drawSwitch(el, shown); return; }
-    catalog(view.type).then((cat) => {
-      if (my !== gen || !document.getElementById('lem-box')) return;
-      if (view.tab === 'stufe') drawLevels(el, shown, cat); else drawBuild(el, shown, cat);
-    }).catch((e) => { if (my === gen) el.items.textContent = 'Preise konnten nicht gelesen werden (' + e.message + ').'; });
+        h('button', { class: 'lem-btn all', disabled: busy, onclick: close }, 'Schließen')),
+      h('div', { id: 'lem-page' }), h('div', { id: 'lem-foot' }, h('div', { id: 'lem-run' }), h('div', { id: 'lem-act' })));
+    page();
+    document.getElementById('lem-page').scrollTop = top;
+  }
+  const allKeys = () => [...new Set(src().map(keyOf))].sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.length - b.length);
+  function page() {
+    const p = document.getElementById('lem-page');
+    if (!p) return;
+    if (running) p.replaceChildren(h('p', { style: 'margin:20px 0;text-align:center' }, 'Bitte offen lassen, bis alles erledigt ist.'));
+    else if (view.mode === 'bau') p.replaceChildren(inWork());
+    else {
+      p.replaceChildren(...allKeys().filter((k) => view.mode !== 'schalten' || switchNames(k).length).map((k) => h('section', { 'data-key': k }, section(k))));
+      if (view.mode === 'bauen') fetchPrices();
+    }
+    foot();
+  }
+  function redraw(key) {
+    const s = document.querySelector('#lem-page section[data-key="' + key + '"]'), f = s && s.contains(document.activeElement) ? document.activeElement.dataset.f : null;
+    if (s) s.replaceChildren(...section(key).flat().filter(Boolean));
+    if (f) { const again = [...s.querySelectorAll('[data-f]')].find((x) => x.dataset.f === f); if (again) again.focus({ preventScroll: true }); }
+    foot();
+  }
+  // Preise aller Gebäudearten nacheinander lesen, danach sind sie 7 Tage gemerkt
+  let loading = 0;
+  const failed = {};
+  async function fetchPrices() {
+    const my = ++loading, side = view.side;
+    for (const k of allKeys()) {
+      const c = cat(k), alive = () => my === loading && document.getElementById('lem-page') && view.side === side && view.mode === 'bauen' && !running;
+      if (!alive()) return;
+      if (c && Date.now() - c.at < 7 * 864e5) continue;
+      try { await catalog(k); delete failed[k]; } catch (e) { failed[k] = e.message; }
+      if (!alive()) return;
+      redraw(k);
+      await sleep(S.pause);
+    }
   }
 
-  // Liste mit Haken. cols(b) liefert weitere Zellen, jobs(b) den Auftrag.
-  function pickList(el, list, heads, cols, job, go) {
-    const ids = new Set(list.map((b) => b.id));
-    [...view.sel].forEach((id) => { if (!ids.has(id)) view.sel.delete(id); });
-    const update = () => {
-      const jobs = list.filter((b) => view.sel.has(b.id)).map(job).filter(Boolean);
-      const sum = jobs.reduce((a, j) => a + (j.price || 0), 0);
-      el.act.replaceChildren(h('button', { class: 'lem-btn go', disabled: !jobs.length, onclick: () => ask(el, jobs, sum, go) }, go.label(jobs, sum)));
-      all.checked = list.length > 0 && view.sel.size === list.length;
-      all.indeterminate = view.sel.size > 0 && !all.checked;
-    };
-    const boxes = [];
-    const all = h('input', { type: 'checkbox', 'aria-label': 'Alle auswählen', onchange: () => { list.forEach((b) => (all.checked ? view.sel.add(b.id) : view.sel.delete(b.id))); boxes.forEach((c) => { c.checked = all.checked; }); update(); } });
-    el.list.replaceChildren(list.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, all), h('th', {}, 'Gebäude (' + list.length + ')'), heads.map((x) => h('th', { class: 'r' }, x)))),
-      h('tbody', {}, list.map((b) => {
-        const c = h('input', { type: 'checkbox', id: 'lem-b' + b.id, checked: view.sel.has(b.id), onchange: () => { if (c.checked) view.sel.add(b.id); else view.sel.delete(b.id); update(); } });
-        boxes.push(c);
-        return h('tr', {}, h('td', {}, c), h('td', {}, h('label', { for: 'lem-b' + b.id }, b.caption), ' ', h('a', { href: '/buildings/' + b.id, target: '_blank', title: 'Im Spiel öffnen' }, '↗')), cols(b).map((x) => h('td', { class: 'r' }, x)));
-      }))) : h('p', { class: 'muted' }, 'Hier ist nichts zu tun.'));
-    update();
+  function section(key) {
+    const head = h('h4', {}, typeLabel(key), ' ', h('small', {}, '(' + shown(key).length + ')'));
+    const cur = view.open[key];
+    const toggle = (kind, label, n) => h('button', { class: 'lem-btn ' + (kind === 'schalten' ? 'sw' : kind), disabled: !n && cur !== kind, 'aria-expanded': String(cur === kind), 'data-f': kind, onclick: () => { view.open[key] = cur === kind ? null : kind; view.limit[key] = 60; redraw(key); } }, label + (n ? ' (' + num.format(n) + ')' : ''));
+    if (view.mode === 'schalten') { const n = rowsOf(key, 'schalten').length; return [head, h('div', { class: 'lem-row' }, toggle('schalten', 'Erweiterungen', n)), cur ? panel(key, cur) : null]; }
+    const c = cat(key);
+    if (!c) return [head, h('p', { class: failed[key] ? 'err' : 'muted', style: 'text-align:center;margin:0' }, failed[key] ? 'Preise konnten nicht gelesen werden (' + failed[key] + ').' : 'Preise werden gelesen …')];
+    const kinds = Object.keys(KINDS).filter((k) => (k === 'stufe' ? Object.keys(c.levels).length : itemsOf(key, k).length));
+    if (!kinds.length) return [head, h('p', { class: 'muted', style: 'text-align:center;margin:0' }, 'Hier gibt es nichts zu bauen.')];
+    const buy = ['ext', 'lager'].filter((k) => kinds.includes(k)), miss = buy.flatMap((k) => rowsOf(key, k)).flatMap((r) => r.opts.filter(buyable).map((o) => [pk(r, o), o.job]));
+    return [head, h('div', { class: 'lem-row' }, kinds.map((k) => toggle(k, KINDS[k], rowsOf(key, k).reduce((a, r) => a + (k === 'stufe' || k === 'spez' ? 1 : r.opts.length), 0))),
+      buy.length ? h('button', { class: 'lem-btn all', disabled: !miss.length, title: 'Fragt vorher mit der Gesamtsumme nach', onclick: () => { view.pick = new Map(miss); view.ask = [...view.pick.values()]; view.note = null; page(); } }, 'Alles Fehlende bauen') : null,
+      kinds.some((k) => k !== 'stufe') ? h('button', { class: 'lem-btn', 'aria-expanded': String(cur === 'cfg'), 'data-f': 'cfg', title: 'Festlegen, was bei dieser Gebäudeart angezeigt und gebaut wird', onclick: () => { view.open[key] = cur === 'cfg' ? null : 'cfg'; redraw(key); } }, 'Einstellungen') : null),
+      cur === 'cfg' ? config(key) : cur ? panel(key, cur) : null];
   }
-  function ask(el, jobs, sum, go) {
-    const low = !isAlly() && CREDITS != null && sum > CREDITS;
-    el.act.replaceChildren(h('b', {}, go.question(jobs, sum)), h('span', { class: 'err' }, low ? ' Dafür reichen deine Credits nicht.' : ''), ' ',
-      h('button', { class: 'lem-btn go', disabled: low, onclick: () => run(jobs, go.one, go.verb) }, go.yes), ' ', h('button', { class: 'lem-btn', onclick: render }, 'Abbrechen'));
+  function config(key) {
+    const id = view.side + ':' + key, hide = hidden(key);
+    return h('div', { class: 'lem-cfg' }, h('p', { class: 'muted' }, 'Nur was hier angehakt ist, wird bei dieser Gebäudeart angezeigt und mit „Alles Fehlende bauen“ gebaut.'),
+      ['ext', 'lager', 'spez'].flatMap((k) => itemsOf(key, k)).map(([k, label]) => h('label', {}, h('input', { type: 'checkbox', 'data-f': 'c' + k, checked: !hide.includes(k), onchange: (e) => {
+        S.hide = Object.assign({}, S.hide, { [id]: e.target.checked ? hidden(key).filter((x) => x !== k) : hidden(key).concat(k) });
+        save();
+        [...view.pick].forEach(([p, j]) => { if (keyOf(j.b) === key && j.kind + ':' + j.id === k) view.pick.delete(p); });
+        redraw(key);
+      } }), ' ' + label)));
   }
-  const itemBtn = (it, on, count, sub, right) => h('button', { 'aria-pressed': String(on), onclick: () => { view.sel.clear(); view.item = it; view.note = null; render(); } }, h('span', {}, count.name), h('span', {}, count.n), h('span', { class: 'muted' }, sub), h('span', { class: 'muted' }, right));
-
-  function drawBuild(el, list, cat) {
-    const spez = view.tab === 'spez';
-    const items = Object.entries(cat.items).filter(([, it]) => (it.kind === 'spez') === spez).map(([k, it]) => ({ k, it, miss: list.filter((b) => !has(b, it)) }));
-    items.sort((a, b) => a.it.kind.localeCompare(b.it.kind) || a.it.name.localeCompare(b.it.name, 'de') || a.it.id.localeCompare(b.it.id, 'de', { numeric: true }));
-    const dup = {};
-    items.forEach((x) => { const n = x.it.kind + x.it.name; dup[n] = (dup[n] || 0) + 1; x.nr = dup[n]; });
-    const label = (x) => x.it.name + (dup[x.it.kind + x.it.name] > 1 ? ' ' + x.nr : '');
-    if (!view.item || !cat.items[view.item]) view.item = (items.find((x) => x.miss.length) || {}).k || null;
-    el.items.replaceChildren(...(items.length ? items.map((x) => itemBtn(x.k, x.k === view.item, { name: label(x), n: spez ? '' : x.miss.length ? 'fehlt ' + x.miss.length + ' ×' : '✓' }, x.it.time, x.it.price != null ? cr(x.it.price) : '')) : [h('p', { class: 'muted', style: 'padding:10px 14px' }, 'Für diese Gebäudeart gibt es hier nichts zu bauen.')]));
-    const cur = items.find((x) => x.k === view.item);
-    if (!cur) { el.list.replaceChildren(); return; }
-    const name = label(cur);
-    let miss = cur.miss;
-    // Spezialisierungen brauchen die passende Erweiterung, und es geht immer nur eine zur gleichen Zeit
-    if (spez) miss = miss.filter((b) => !b.specialization);
-    if (spez && cur.it.need) miss = miss.filter((b) => exts(b).some((e) => e.available && e.caption === cur.it.need));
-    pickList(el, miss, ['Preis'], () => [cur.it.price != null ? cr(cur.it.price) : '?'], (b) => (cur.it.price != null ? { b, kind: cur.it.kind, id: cur.it.id, label: cur.it.name, price: cur.it.price } : null), {
-      label: (j, s) => (j.length ? j.length + ' × bauen für ' + cr(s) : 'Gebäude auswählen'),
-      question: (j, s) => j.length + ' × ' + name + ' für zusammen ' + cr(s) + ' bauen?',
-      yes: 'Ja, bauen', verb: 'gebaut', one: buildOne
+  function panel(key, kind) {
+    const rows = rowsOf(key, kind), sw = kind === 'schalten', lv = kind === 'stufe';
+    if (!rows.length) return h('p', { class: 'muted', style: 'text-align:center;margin:10px 0' }, 'Hier ist nichts zu tun.');
+    const ls = new Map(src().filter((b) => b.building_type === 7).map((b) => [b.id, b.caption]));
+    const change = (fn) => { view.ask = null; view.note = null; fn(); redraw(key); };
+    const put = (r, o, on) => { if (on) view.pick.set(pk(r, o), o.job); else view.pick.delete(pk(r, o)); };
+    // Kopfzeile: dasselbe bei allen Wachen auf einmal an- oder abwählen
+    const groups = new Map();
+    rows.forEach((r) => r.opts.filter(buyable).forEach((o) => { const g = o.to || o.id || o.k; if (!groups.has(g)) groups.set(g, { label: o.label, tip: o.tip, l: [] }); groups.get(g).l.push([r, o]); }));
+    const order = lv ? [...groups].sort((a, b) => a[0] - b[0]) : [...groups].sort((a, b) => a[1].label.localeCompare(b[1].label, 'de', { numeric: true }));
+    const global = order.flatMap(([g, x]) => {
+      const chip = (l, label, title) => { const on = l.length > 0 && l.every(([r, o]) => exact(r, o)); return h('button', { class: 'lem-chip', 'data-f': 'g' + g + label, 'aria-pressed': String(on), disabled: !l.length, title, onclick: () => change(() => l.forEach(([r, o]) => put(r, o, !on))) }, label, ' ', h('small', {}, '× ' + l.length)); };
+      return sw ? [chip(x.l.filter(([, o]) => !o.state), x.label + ' an', 'Bei allen einschalten'), chip(x.l.filter(([, o]) => o.state), x.label + ' aus', 'Bei allen ausschalten')].filter((c) => !c.disabled) : [chip(x.l, x.label, x.tip || 'Bei allen auf Stufe ' + x.label)];
     });
-    if (spez && !miss.length) el.list.replaceChildren(h('p', { class: 'muted' }, cur.it.need ? 'Kein Gebäude ohne Spezialisierung hat die nötige Erweiterung „' + cur.it.need + '“.' : 'Hier ist nichts zu tun.'));
+    const max = view.limit[key] || 60;
+    const body = rows.slice(0, max).map((r) => {
+      const mine = [...new Set(r.opts.map((o) => pk(r, o)))].map((k) => view.pick.get(k)).filter((j) => j && (!lv || j.kind === 'stufe'));
+      return h('tr', {}, h('td', {}, ls.get(r.b.leitstelle_building_id) || ''), h('td', {}, h('a', { href: '/buildings/' + r.b.id, target: '_blank', title: 'Im Spiel öffnen' }, r.b.caption)), lv ? h('td', {}, String(r.b.level)) : null,
+        h('td', {}, h('div', { class: 'lem-chips' }, r.opts.map((o) => h('button', { class: 'lem-chip' + (sw ? (o.state ? ' on' : ' aus') : ''), 'data-f': pk(r, o) + (o.to || o.id || ''), 'aria-pressed': String(picked(r, o)), disabled: !buyable(o), title: sw ? (o.state ? 'Ist an, Klick merkt Ausschalten vor' : 'Ist aus, Klick merkt Einschalten vor') : lv ? (buyable(o) ? cr(o.job.price) : 'Preis unbekannt') : o.tip, onclick: () => change(() => put(r, o, !exact(r, o))) }, o.label)))),
+        h('td', {}, h('button', { class: 'lem-btn go', 'data-f': 'r' + r.b.id, disabled: !mine.length, onclick: () => { view.ask = mine; view.note = null; foot(); } }, sw ? mine.length + ' umschalten' : cr(sumOf(mine)))));
+    });
+    return [h('table', {}, h('thead', {}, h('tr', {}, ['Leitstelle', 'Wache'].concat(lv ? ['Stufe', 'Ausbaustufe wählen'] : [sw ? 'Erweiterungen (grün = an, rot = aus)' : kind === 'spez' ? 'Mögliche Spezialisierung' : 'Es fehlt'], sw ? 'Umschalten' : 'Bauen mit Credits').map((x) => h('th', {}, x))),
+      h('tr', {}, h('th', { colspan: lv ? 3 : 2 }, 'Bei allen ' + rows.length + ' Wachen:'), h('th', { colspan: 2 }, h('div', { class: 'lem-chips' }, global)))), h('tbody', {}, body)),
+    rows.length > max ? h('div', { class: 'lem-row' }, h('button', { class: 'lem-btn', 'data-f': 'mehr', onclick: () => { view.limit[key] = max + 200; redraw(key); } }, 'Weitere Wachen zeigen (' + (rows.length - max) + ')')) : null];
   }
 
-  function drawLevels(el, list, cat) {
-    const targets = Object.keys(cat.levels).map(Number).sort((a, b) => a - b);
-    if (!targets.includes(+view.item)) view.item = targets[targets.length - 1] || null;
-    el.items.replaceChildren(...(targets.length ? targets.map((t) => { const n = list.filter((b) => b.level < t).length; return itemBtn(t, t === +view.item, { name: 'Bis Stufe ' + t, n: n ? n + ' Gebäude' : '✓' }, '', ''); }) : [h('p', { class: 'muted', style: 'padding:10px 14px' }, 'Hier lässt sich nichts ausbauen.')]));
-    if (!view.item) { el.list.replaceChildren(); return; }
-    const to = +view.item;
-    pickList(el, list.filter((b) => b.level < to), ['Stufe jetzt', 'Preis'], (b) => { const p = levelPrice(cat, b.level, to); return [String(b.level), p != null ? cr(p) : '?']; },
-      (b) => { const p = levelPrice(cat, b.level, to); return p != null ? { b, kind: 'stufe', to, price: p } : null; }, {
-        label: (j, s) => (j.length ? j.length + ' × ausbauen für ' + cr(s) : 'Gebäude auswählen'),
-        question: (j, s) => j.length + ' Gebäude für zusammen ' + cr(s) + ' auf Stufe ' + to + ' ausbauen?',
-        yes: 'Ja, ausbauen', verb: 'ausgebaut', one: buildOne
-      });
+  /* ---------- Fußleiste: Summe, Nachfrage, Ergebnis ---------- */
+  function foot() {
+    const run1 = document.getElementById('lem-run'), act = document.getElementById('lem-act');
+    if (!act || running) return;
+    const jobs = view.ask || [...view.pick.values()], sum = sumOf(jobs), sw = view.mode === 'schalten', low = !isAlly() && CREDITS != null && sum > CREDITS;
+    const kinds = {};
+    jobs.forEach((j) => { const l = j.label + (sw ? (j.on ? ' an' : ' aus') : ''); kinds[l] = (kinds[l] || 0) + 1; });
+    const what = Object.entries(kinds).map(([l, n]) => n + ' × ' + l).join(', ');
+    run1.replaceChildren(view.note ? h('ul', {}, view.note.map((x, i) => h('li', { class: i ? 'err' : 'ok' }, x))) : jobs.length ? h('span', {}, what) : h('span', { class: 'muted' }, isAlly() ? 'Bei Verbandsgebäuden bezahlst du so, wie es das Spiel auf der Gebäudeseite vorsieht.' : 'Klick an, was gebaut werden soll. Gebaut wird nur mit Credits und erst nach deiner Bestätigung.'));
+    if (!jobs.length) { act.replaceChildren(); return; }
+    const text = sw ? jobs.length + ' × umschalten' : jobs.length + ' × bauen für ' + cr(sum);
+    if (!view.ask) {
+      act.replaceChildren(h('button', { class: 'lem-btn', onclick: () => { view.pick.clear(); page(); } }, 'Auswahl löschen'), h('button', { class: 'lem-btn go', onclick: () => { view.ask = jobs; view.note = null; foot(); } }, text));
+      return;
+    }
+    act.replaceChildren(h('b', {}, (sw ? jobs.length + ' × umschalten' : jobs.length + ' × für zusammen ' + cr(sum) + ' bauen') + '?'), low ? h('span', { class: 'err' }, 'Dafür reichen deine Credits nicht.') : '',
+      h('button', { class: 'lem-btn go', disabled: low, onclick: () => run(jobs, sw ? switchOne : buildOne, sw ? 'umgeschaltet' : 'gebaut') }, sw ? 'Ja' : 'Ja, bauen'), h('button', { class: 'lem-btn', onclick: () => { view.ask = null; foot(); } }, 'Abbrechen'));
   }
 
-  function drawBuilding(el, list) {
+  function inWork() {
     const rows = [];
-    list.forEach((b) => exts(b).map((e) => [e.caption, e]).concat(stores(b).map((e) => [e.upgrade_type, e])).forEach(([name, e]) => { if (e.available === false) rows.push({ b, name, at: e.available_at ? new Date(e.available_at) : null }); }));
+    shown().forEach((b) => exts(b).map((e) => [e.caption, e]).concat(stores(b).map((e) => [e.upgrade_type, e])).forEach(([name, e]) => { if (e.available === false) rows.push({ b, name, at: e.available_at ? new Date(e.available_at) : null }); }));
     rows.sort((a, b) => (a.at || Infinity) - (b.at || Infinity));
     const fmt = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const left = (d) => { const m = Math.max(0, Math.round((d - Date.now()) / 60000)); return m >= 1440 ? Math.floor(m / 1440) + ' T. ' + Math.floor(m % 1440 / 60) + ' Std.' : m >= 60 ? Math.floor(m / 60) + ' Std. ' + m % 60 + ' Min.' : m + ' Min.'; };
-    el.list.replaceChildren(rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Fertig', 'Noch', 'Erweiterung', 'Gebäude'].map((x) => h('th', {}, x)))),
-      h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.at ? fmt.format(r.at) : '?'), h('td', {}, r.at ? left(r.at) : ''), h('td', {}, r.name), h('td', {}, h('a', { href: '/buildings/' + r.b.id, target: '_blank' }, r.b.caption)))))) : h('p', { class: 'muted' }, 'Gerade ist nichts im Bau.'));
+    return rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Fertig', 'Noch', 'Erweiterung', 'Gebäude'].map((x) => h('th', {}, x)))),
+      h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.at ? fmt.format(r.at) : '?'), h('td', {}, r.at ? left(r.at) : ''), h('td', {}, r.name), h('td', {}, h('a', { href: '/buildings/' + r.b.id, target: '_blank' }, r.b.caption)))))) : h('p', { class: 'muted', style: 'margin:20px 0;text-align:center' }, 'Gerade ist nichts im Bau.');
   }
 
   // Umschalten: das Spiel kennt nur „wechseln“, deshalb wird der Stand vorher auf der Gebäudeseite geprüft
@@ -351,35 +424,16 @@
     if (nowOn === j.on) return;
     await post(a.getAttribute('href'), 'post');
   }
-  function drawSwitch(el, list) {
-    const items = {};
-    list.forEach((b) => exts(b).forEach((e) => { if (!e.available) return; const it = items[e.type_id] = items[e.type_id] || { name: e.caption, on: 0, off: 0 }; if (e.enabled) it.on++; else it.off++; }));
-    const keys = Object.keys(items).sort((a, b) => items[a].name.localeCompare(items[b].name, 'de') || a - b);
-    const seen = {};
-    keys.forEach((k) => { const it = items[k]; seen[it.name] = (seen[it.name] || 0) + 1; it.label = keys.filter((x) => items[x].name === it.name).length > 1 ? it.name + ' ' + seen[it.name] : it.name; });
-    if (!items[view.item]) view.item = keys.find((k) => items[k].off) || keys[0] || null;
-    el.items.replaceChildren(...(keys.length ? keys.map((k) => itemBtn(k, k === String(view.item), { name: items[k].label, n: items[k].off ? items[k].off + ' aus' : '' }, '', items[k].on + ' an')) : [h('p', { class: 'muted', style: 'padding:10px 14px' }, 'Keine Erweiterungen vorhanden.')]));
-    if (!view.item) { el.list.replaceChildren(); return; }
-    const id = String(view.item), state = (b) => (exts(b).find((e) => String(e.type_id) === id && e.available) || {}).enabled;
-    const mine = list.filter((b) => state(b) !== undefined);
-    const name = items[id].label;
-    const pick = (on) => ({ label: () => '', question: (j) => j.length + ' × ' + name + (on ? ' einschalten?' : ' ausschalten?'), yes: 'Ja', verb: 'umgeschaltet', one: switchOne });
-    const update = () => {
-      const jobs = (on) => mine.filter((b) => view.sel.has(b.id) && state(b) !== on).map((b) => ({ b, id, on, price: 0 }));
-      const btn = (on, l) => { const j = jobs(on); return h('button', { class: 'lem-btn', disabled: !j.length, onclick: () => ask(el, j, 0, pick(on)) }, j.length + ' ' + l); };
-      el.act.replaceChildren(btn(true, 'einschalten'), ' ', btn(false, 'ausschalten'));
-    };
-    pickList(el, mine, ['Zustand'], (b) => [state(b) ? 'an' : h('span', { class: 'err' }, 'aus')], (b) => ({ b }), { label: () => '' });
-    update();
-    el.list.addEventListener('change', () => setTimeout(update));
-  }
 
-  /* ---------- Menü ---------- */
+  /* ---------- Eintrag im Profil-Menü ---------- */
   function addEntry(tries) {
     if (document.getElementById('lem-nav')) return;
-    const menu = document.querySelector('.dropdown-menu');
+    const out = document.querySelector('.dropdown-menu a[href*="sign_out"]'), menu = out && out.closest('.dropdown-menu');
     if (!menu) { if (tries < 20) setTimeout(() => addEntry(tries + 1), 500); return; }
-    menu.append(h('li', { id: 'lem-nav', role: 'presentation' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); open(); } }, 'Erweiterungs-Manager')));
+    const item = h('li', { id: 'lem-nav', role: 'presentation' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); open(); } },
+      h('span', { class: 'glyphicon glyphicon-wrench', 'aria-hidden': 'true', style: 'width:24px;margin-right:6px;text-align:center' }), 'Erweiterungs-Manager'));
+    const div = menu.querySelector(':scope > li.divider');
+    if (div) div.before(item); else menu.prepend(item);
   }
   addEntry(0);
   window.__lssErweiterungsManager = { kind: LSZ_KIND, open, readBuilding, readLevels };

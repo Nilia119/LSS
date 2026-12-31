@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Dashboard
 // @namespace    lss-dashboard
-// @version      0.1.0
+// @version      0.1.1
 // @description  Überblick über alles, was dir gehört: Zahl der Gebäude und Fahrzeuge, Personal, Wasser und Schaummittel, Fahrzeuge nach Typ und Status und der Ausbau aller Gebäude. Mit Listen zum Anklicken.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,6 +12,7 @@
 (function () {
   'use strict';
   const LSZ_KIND = 'erweiterung';
+  const LSZ_MENU_VISIBLE = true;
   const STORE_KEY = 'lssDashboard.v1';
   if (window.__lssDashboard || window.top !== window || location.pathname !== '/') return;
   const DEFAULTS = { theme: 'dark' };
@@ -190,9 +191,12 @@
 
   function addEntry(tries) {
     if (document.getElementById('ldb-nav')) return;
-    const menu = document.querySelector('.dropdown-menu');
+    const out = document.querySelector('.dropdown-menu a[href*="sign_out"]'), menu = out && out.closest('.dropdown-menu');
     if (!menu) { if (tries < 20) setTimeout(() => addEntry(tries + 1), 500); return; }
-    menu.append(h('li', { id: 'ldb-nav', role: 'presentation' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); open(); } }, 'Dashboard')));
+    const item = h('li', { id: 'ldb-nav', role: 'presentation' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); open(); } },
+      h('span', { class: 'glyphicon glyphicon-th-large', 'aria-hidden': 'true', style: 'width:24px;margin-right:6px;text-align:center' }), 'Dashboard'));
+    const div = menu.querySelector(':scope > li.divider');
+    if (div) div.before(item); else menu.prepend(item);
   }
   addEntry(0);
   window.__lssDashboard = { kind: LSZ_KIND, open };

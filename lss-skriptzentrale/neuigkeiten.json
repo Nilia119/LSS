@@ -1,4 +1,14 @@
 [
+  { "datum": "2026-12-31", "modul": "erweiterungs-manager", "version": "0.2.0", "text": [
+    "Neu aufgebaut: Alle Gebäudearten stehen auf einer Seite, mit farbigen Knöpfen für Erweiterungen, Lagerräume, Ausbaustufen und Spezialisierung. Ein Klick klappt die Wachen darunter auf.",
+    "Was fehlt, lässt sich je Wache direkt anklicken oder bei allen auf einmal wählen. Je Gebäudeart legst du unter „Einstellungen“ fest, was angezeigt und mitgebaut wird.",
+    "Der Erweiterungs-Manager steht jetzt mit Symbol im Profil-Menü."] },
+  { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.4", "text": [
+    "Jedes Modul hat jetzt ein Symbol, in der Übersicht und im Menü „Erweiterungen“."] },
+  { "datum": "2026-12-31", "modul": "ausbau-planer", "version": "0.12.3", "text": [
+    "Eigenes Symbol im Profil-Menü, damit er sich von der Statistik unterscheidet."] },
+  { "datum": "2026-12-31", "modul": "dashboard", "version": "0.1.1", "text": [
+    "Das Dashboard steht jetzt mit Symbol im Profil-Menü."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.3.0", "text": [
     "Zwei Spalten: links die Fahrzeuge, rechts Personal, Mittel, Patienten und der Rest untereinander. Auf Wunsch wieder nebeneinander.",
     "Ersatzfahrzeuge stehen klein unter dem Fahrzeug, das sie ersetzen dürfen, oder als eigene Liste. Neue Sortierung nach Wahrscheinlichkeit.",
