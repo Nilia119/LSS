@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzhelfer
 // @namespace    lss-einsatzhelfer
-// @version      0.3.0
+// @version      0.4.0
 // @description  Zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht: Fahrzeuge mit Wahrscheinlichkeit, Patienten, Gefangene, Wasser, Personal, Credits und mögliche weitere Einsätze.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -29,7 +29,9 @@
     { "k": "pos", "t": "select", "d": "right", "l": "Platz im Einsatzfenster", "o": [["right", "rechts über den Fahrzeugen"], ["top", "über den AAO"]], "h": "Auf schmalen Bildschirmen steht er immer über den AAO." },
     { "k": "color", "t": "color", "d": "#c0392b", "l": "Farbe des Kastens" },
     { "k": "followMax", "t": "num", "d": 30, "l": "Höchstens so viele Ausbreitungen zeigen" },
-    { "k": "transport", "t": "bool", "d": true, "l": "Bei Krankentransporten ausblenden" }
+    { "k": "transport", "t": "bool", "d": true, "l": "Bei Krankentransporten ausblenden" },
+    { "k": "days", "t": "num", "d": 1, "l": "Angaben je Einsatzart merken, so viele Tage", "s": "Laden", "h": "Danach steht der gemerkte Stand sofort da und wird im Hintergrund geprüft. 0 = jedes Mal neu laden." },
+    { "k": "state", "t": "bool", "d": true, "l": "Symbol, ob die Angaben gemerkt oder frisch geladen sind (Klick lädt neu)" }
   ];
   if (window.__lssEinsatzhelfer || !/^\/missions\/\d+\/?$/.test(location.pathname)) return;
   const link = document.querySelector('#mission_help, #mission-type-helper-mobile');
@@ -47,6 +49,8 @@
   style.textContent = `
   #leh{clear:both;margin:0 0 12px;padding:8px 14px 10px;background:${BG};color:${INK};border-radius:5px;box-shadow:0 1px 4px rgba(0,0,0,.4);font-size:14px}
   #leh summary{display:list-item;cursor:pointer;font-size:20px;line-height:1.3}
+  #leh .leh-st{float:right;margin:2px 0 0 8px;padding:3px 9px;border:0;border-radius:10px;background:rgba(0,0,0,.6);font-size:13px;line-height:1}
+  #leh .leh-st .glyphicon{top:1px;color:#5fe07a}#leh .leh-st.pruef .glyphicon{color:#ffd23f}#leh .leh-st.neu .glyphicon{color:#6cc4ff}#leh .leh-st.fehler .glyphicon{color:#ff9a8f}
   #leh summary small{color:inherit;opacity:.85;font-size:13px}
   #leh a{color:inherit;text-decoration:underline}
   #leh .leh-cols{display:flex;flex-wrap:wrap;gap:8px 30px;margin-top:6px}
@@ -62,6 +66,7 @@
   #leh li{break-inside:avoid;line-height:1.55}
   #leh b{font-variant-numeric:tabular-nums}
   #leh .leh-n{display:inline-block;min-width:24px;margin-right:7px;text-align:right}
+  #leh .leh-long{display:inline;text-indent:0}
   #leh .leh-tags{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:8px}
   #leh .leh-tag,#leh .leh-tags a,#leh .leh-p{padding:1px 9px;border-radius:10px;background:rgba(0,0,0,.35);color:#fff;font-size:12px;font-weight:700;line-height:1.5;text-decoration:none;white-space:nowrap}
   #leh .leh-tags a:hover{background:rgba(0,0,0,.6)}
@@ -82,14 +87,17 @@
     const out = [];
     doc.querySelectorAll('.col-md-4 table').forEach((t) => t.querySelectorAll('tr').forEach((r) => {
       if (r.cells.length !== 2 || r.querySelector('th')) return;
-      out.push({ k: clean(r.cells[0].textContent), v: clean(r.cells[1].textContent), cell: r.cells[1] });
+      const cell = r.cells[1], row = { k: clean(r.cells[0].textContent), v: clean(cell.textContent) };
+      const a = [...cell.querySelectorAll('a[href]')].map((x) => [clean(x.textContent), x.getAttribute('href')]).filter((x) => /^\/(einsaetze|buildings)\//.test(x[1]));
+      if (a.length) row.a = a;
+      if (/^POI/.test(row.k)) row.v = [...cell.childNodes].map((n) => clean(n.textContent)).filter(Boolean).join(', ');
+      out.push(row);
     }));
     return out;
   }
-  function links(cell, max) {
+  function links(row, max) {
     const seen = new Set();
-    const uniq = [...cell.querySelectorAll('a[href]')].map((x) => [clean(x.textContent), x.getAttribute('href')])
-      .filter((x) => /^\/(einsaetze|buildings)\//.test(x[1]) && !seen.has(x[1]) && seen.add(x[1]));
+    const uniq = (row.a || []).filter((x) => !seen.has(x[1]) && seen.add(x[1]));
     const res = uniq.slice(0, max).map((x) => el('a', { href: x[1], target: '_blank' }, x[0]));
     if (uniq.length > max) res.push(tag('+' + (uniq.length - max) + ' weitere'));
     return res;
@@ -106,13 +114,13 @@
     // Kopfzeile
     const credits = take(/^Credits/)[0], kind = take(/^Einsatzart/)[0], poi = take(/^POI/)[0], noPoi = take(/ohne POI/)[0], src = take(/^Generiert von/)[0];
     const need = take(/Voraussetzung|^(Min|Max)\. /).filter((r) => !/Pumpenleistung/.test(r.k) || (used.delete(r), false));
-    const from = S.source && src ? links(src.cell, 1) : [];
+    const from = S.source && src ? links(src, 1) : [];
     const head = el('summary', {}, title, S.source && src ? el('small', {}, ' von ', ...(from.length ? from : [src.v])) : null);
     const facts = [];
     if (S.reward) {
       if (credits) facts.push(tag('~ ' + num(credits.v) + ' Credits'));
       if (kind) facts.push(tag(kind.v));
-      if (poi) facts.push(tag('POI: ' + [...poi.cell.childNodes].map((n) => clean(n.textContent)).filter(Boolean).join(', ') + (noPoi ? ' (auch ohne POI)' : '')));
+      if (poi) facts.push(tag('POI: ' + poi.v + (noPoi ? ' (auch ohne POI)' : '')));
     }
 
     // Fahrzeuge: „Benötigte X“ mit „X Anforderungswahrscheinlichkeit“ zusammenlegen
@@ -120,6 +128,9 @@
     const staff = take(/^Benötigte Minimum/).concat(take(/bedarf$|Pumpenleistung|abzupumpen|^Pumpeneinsatz|^Dauer/));
     const skilled = take(/^Benötigtes Personal mit Ausbildung/).flatMap((r) => r.v.split(/,\s*(?=\d)/)).map((x) => { const m = x.match(/^(\d+)\s*x\s*(.+)$/); return m ? [el('b', {}, m[1]), ' ' + m[2] + ' (Ausbildung)'] : [x]; });
     let veh = take(/^Benötigte /).map((r) => ({ name: r.k.replace(/^Benötigte /, ''), n: r.v }));
+    // „1 pro 250 Betroffene und Einsatzkräfte“ ist keine Stückzahl und gehört zu den Mitteln
+    const gear = S.staff ? veh.filter((v) => !/^[\d.]+$/.test(v.n)) : [];
+    veh = veh.filter((v) => !gear.includes(v));
     veh.forEach((v) => {
       // Die Wahrscheinlichkeit nennt lange Namen verkürzt, z. B. „Schlauchwagen“ ohne die Klammer
       const key = chances.has(v.name) ? v.name : [...chances.keys()].find((k) => v.name.startsWith(k + ' ('));
@@ -139,7 +150,7 @@
       const hit = S.swapAs === 'line' && of && (veh.find((v) => v.name === of) || veh.find((v) => v.name.startsWith(of) && /^(e|n|en|er|s)?$/.test(v.name.slice(of.length))));
       if (hit) (hit.by = hit.by || []).push(by); else swap.push(of ? [el('b', {}, of), ': auch ' + by] : [r.k + ': ' + r.v]);
     });
-    veh = veh.map((v) => [el('b', { className: 'leh-n' }, num(v.n)), v.name, S.chance && v.c && v.c !== '100' ? el('span', { className: 'leh-p' }, v.c + ' %') : null,
+    veh = veh.map((v) => [el('b', { className: 'leh-n' + (/^[\d.]+$/.test(v.n) ? '' : ' leh-long') }, num(v.n)), v.name, S.chance && v.c && v.c !== '100' ? el('span', { className: 'leh-p' }, v.c + ' %') : null,
       v.by ? el('span', { className: 'leh-swap' }, 'auch möglich: ' + v.by.join(', ')) : null]);
     chances.forEach((c, k) => { if (!/^(NEF|RTH|ITH|RTW|KTW|NAW|LNA|OrgL|Tragehilfe)|Winde/.test(k)) { veh.push([el('b', {}, c + ' %'), ' ' + k]); chances.delete(k); } });
     const only = take(/nur (angefordert, )?wenn vorhanden|nur angefordert/);
@@ -153,7 +164,7 @@
     if (S.staff) add(sec('Personal und Mittel', staff.map((r) => {
       const k = r.k.replace(/^Benötigte Minimum /, '');
       return k === 'Dauer' || k === 'Pumpeneinsatz' ? [k + ': ', el('b', {}, r.v)] : k === r.k ? [k + ': ', el('b', {}, num(r.v))] : [el('b', {}, r.v), ' ' + k];
-    }).concat(skilled)));
+    }).concat(skilled, gear.map((v) => [v.name + ': ', el('b', {}, v.n)]))));
     if (S.patients && (pat.length || chances.size)) {
       const now = document.querySelectorAll('.mission_patient').length;
       const items = now ? [[el('b', {}, String(now)), ' aktuell']] : [];
@@ -172,34 +183,87 @@
     const more = take(/^(Ausbreitungs|Folgeeins|Anschlusseins)/);
     if (S.require) add(sec('Voraussetzungen', need.map(val)));
     if (two && side.children.length) cols.append(side);
-    const rowsOf = S.follow ? more.map((r) => { const l = links(r.cell, Math.max(1, +S.followMax || 30)); return tags(r.k.replace('Ausbreitungsmöglichkeiten', 'Ausbreitungen') + ':', ...(l.length ? l : [tag(r.v)])); }) : [];
+    const rowsOf = S.follow ? more.map((r) => { const l = links(r, Math.max(1, +S.followMax || 30)); return tags(r.k.replace('Ausbreitungsmöglichkeiten', 'Ausbreitungen') + ':', ...(l.length ? l : [tag(r.v)])); }) : [];
     return el('details', { id: 'leh', open: S.open !== false }, head, cols, facts.length ? tags(...facts) : null, ...rowsOf);
   }
 
-  fetch(link.getAttribute('href'), { credentials: 'include' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then((html) => {
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    const rows = read(doc);
-    const h = doc.querySelector('h1, h3');
-    const title = clean(h && h.textContent) || clean(info.getAttribute('data-mission-title'));
-    if (!rows.length || (S.transport && /krankentransport/i.test(title + ' ' + (rows.find((r) => r.k === 'Einsatzart') || {}).v))) return;
-    const box = build(rows, title);
-    box.addEventListener('toggle', () => {
-      if (box.open === (S.open !== false)) return;
-      S.open = box.open;
+  /* ---------- Laden und Merken ----------
+   * Gemerkt wird je Einsatzart. Zum einzelnen Einsatz gehören nur die erzeugende Wache und die genaue Personalzahl,
+   * die kommen bei bekannten Einsatzarten von der Seite selbst bzw. werden im Hintergrund nachgeladen. */
+  const url = new URL(link.getAttribute('href'), location.origin), ownRow = /^(Generiert von|Benötigte Minimum )/;
+  const key = new URL(url);
+  key.searchParams.delete('mission_id');
+  const DAYS = Math.max(0, +S.days || 0), CACHE = 'lssEinsatzhelfer.v1';
+  const store = () => (DAYS && window.caches ? caches.open(CACHE).catch(() => null) : Promise.resolve(null));
+  const recall = () => store().then((c) => c && c.match(key.href)).then((x) => x && x.json()).then((x) => (x && Array.isArray(x.rows) ? x : null)).catch(() => null);
+  const remember = (d) => store().then((c) => c && c.put(key.href, new Response(JSON.stringify(d)))).catch(() => {});
+  const load = () => fetch(url, { credentials: 'include' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then((html) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html'), h = doc.querySelector('h1, h3'), rows = read(doc);
+    if (!rows.length) throw new Error('Hilfeseite ohne Angaben');
+    return { at: Date.now(), title: clean(h && h.textContent) || clean(info.getAttribute('data-mission-title')), rows };
+  });
+  const same = (a, b) => { const f = (d) => JSON.stringify([d.title, d.rows.filter((r) => !ownRow.test(r.k))]); return f(a) === f(b); };
+  // Gemerkte Angaben auf diesen Einsatz umschreiben. full = nichts mehr nachzuladen
+  async function adapt(d) {
+    const id = info.getAttribute('data-generating-building-id');
+    let b = null, full = true;
+    if (id && S.source) {
+      b = window.__lssData && window.__lssData.building ? await window.__lssData.building(id).catch(() => null) : null;
+      if (!b) full = false;
+    }
+    const rows = d.rows.filter((r) => !/^Generiert von/.test(r.k)).map((r) => (/^Benötigte Minimum /.test(r.k) ? (S.staff && (full = false), { k: r.k, v: '…' }) : r));
+    if (b) rows.push({ k: 'Generiert von', v: b.caption, a: [[b.caption, '/buildings/' + id]] });
+    return { d: { at: d.at, title: d.title, rows }, full };
+  }
+
+  const STATE = { ok: ['ok-circle', 'Gemerkte Angaben, zuletzt geprüft '], pruef: ['refresh', 'Gemerkte Angaben, werden gerade geprüft. Zuletzt geprüft '], neu: ['cloud-download', 'Neu aus dem Spiel geladen '], fehler: ['alert', 'Prüfen fehlgeschlagen, gemerkte Angaben von '] };
+  const right = document.getElementById('col_right'), wide = window.matchMedia('(min-width:1200px)');
+  let box = null;
+  // Rechts über die freien Fahrzeuge. Stehen die Spalten untereinander, wäre das weit unten: dann über Meldungen und AAO
+  function put() {
+    if (!box) return;
+    if (S.pos !== 'top' && right && wide.matches) { right.prepend(box); return; }
+    const at = document.querySelector('#lef-wrap, #missing_text');
+    const aao = document.getElementById('patient_button_form') || document.getElementById('mission-aao-group');
+    if (at) at.after(box); else if (aao) aao.before(box); else info.parentElement.after(box);
+  }
+  function mark(st, at) {
+    const head = box && box.querySelector('summary');
+    if (!head || !S.state) return;
+    const old = head.querySelector('.leh-st'), when = new Date(at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const text = STATE[st][1] + 'am ' + when.replace(', ', ' um ') + ' Uhr. Klick lädt neu.';
+    const b = el('button', { type: 'button', className: 'leh-st ' + st, title: text.replace('von am', 'vom') }, el('span', { className: 'glyphicon glyphicon-' + STATE[st][0] }));
+    b.setAttribute('aria-label', b.title);
+    b.addEventListener('click', (e) => { e.preventDefault(); if (st !== 'pruef') update(cur, true); });
+    if (old) old.replaceWith(b); else head.append(b);
+  }
+  let cur = null;   // was gerade gezeigt wird
+  function show(d, st) {
+    cur = d;
+    if (S.transport && /krankentransport/i.test(d.title + ' ' + (d.rows.find((r) => r.k === 'Einsatzart') || {}).v)) { if (box) box.remove(); box = null; return; }
+    const next = build(d.rows, d.title);
+    next.addEventListener('toggle', () => {
+      if (next.open === (S.open !== false)) return;
+      S.open = next.open;
       let saved = {};
       try { saved = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { saved = {}; }
-      saved.open = box.open;
+      saved.open = next.open;
       localStorage.setItem(STORE_KEY, JSON.stringify(saved));
     });
-    // Rechts über die freien Fahrzeuge. Stehen die Spalten untereinander, wäre das weit unten: dann über Meldungen und AAO
-    const right = document.getElementById('col_right'), wide = window.matchMedia('(min-width:1200px)');
-    const put = () => {
-      if (S.pos !== 'top' && right && wide.matches) { right.prepend(box); return; }
-      const at = document.querySelector('#lef-wrap, #missing_text');
-      const aao = document.getElementById('patient_button_form') || document.getElementById('mission-aao-group');
-      if (at) at.after(box); else if (aao) aao.before(box); else info.parentElement.after(box);
-    };
-    put();
+    if (box) { box.replaceWith(next); box = next; } else { box = next; put(); }
+    mark(st, d.at);
+  }
+  // Frisch laden. old = gemerkter Stand, der bis dahin stehen bleibt
+  function update(old, click) {
+    if (old) mark('pruef', old.at);
+    return load().then((d) => { remember(d); show(d, old && !click && same(old, d) ? 'ok' : 'neu'); })
+      .catch((e) => { if (!old) throw e; mark('fehler', old.at); });
+  }
+  recall().then(async (d) => {
     wide.addEventListener('change', put);
+    if (!d) return update(null);
+    const a = await adapt(d);
+    show(a.d, 'ok');
+    return a.full && Date.now() - d.at < DAYS * 864e5 ? null : update(a.d);
   }).catch((e) => console.warn('[Einsatzhelfer]', e));
 })();

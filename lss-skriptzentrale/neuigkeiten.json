@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.4.0", "text": [
+    "Der Einsatzhelfer merkt sich die Angaben je Einsatzart und ist damit beim nächsten Mal sofort da. Nach einem Tag werden sie im Hintergrund geprüft, die Dauer ist einstellbar.",
+    "Ein Symbol oben rechts zeigt den Stand: Grün = gemerkt und aktuell, Gelb = wird geprüft, Blau = neu geladen, Rot = Prüfen fehlgeschlagen. Ein Klick darauf lädt neu.",
+    "Betreuungs- und Verpflegungsausstattung steht jetzt bei „Personal und Mittel“ und ragt nicht mehr aus dem Kasten."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.1", "text": [
     "Die Anfahrtszeit im Knopf „Alarmieren“ steht jetzt als „02 Min. 44 Sek.“ da."] },
   { "datum": "2026-12-31", "modul": "erweiterungs-manager", "version": "0.2.0", "text": [
