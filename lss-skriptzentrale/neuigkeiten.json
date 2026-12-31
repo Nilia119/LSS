@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.7.0", "text": [
+    "Neue Einstellung „Bei zwei Spalten steht rechts“: Auf Wunsch stehen Credits, Ausbreitungen und Folgeeinsätze rechts und dafür Personal und Patienten unten."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.6.2", "text": [
     "Bei mehreren Patienten steht darunter eine Summe: wie viele Transporte, NEF und RTH zu erwarten sind."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.6.1", "text": [

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzhelfer
 // @namespace    lss-einsatzhelfer
-// @version      0.6.2
+// @version      0.7.0
 // @description  Zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht: Fahrzeuge mit Wahrscheinlichkeit, Patienten, Gefangene, Wasser, Personal, Credits und mögliche weitere Einsätze.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -27,6 +27,7 @@
     { "k": "require", "t": "bool", "d": false, "l": "Voraussetzungen (Zahl der Wachen und Erweiterungen)" },
     { "k": "sort", "t": "select", "d": "name", "l": "Fahrzeuge sortieren nach", "o": [["name", "Name"], ["org", "Organisation, darin nach Name"], ["count", "Anzahl, meiste zuerst"], ["chance", "Wahrscheinlichkeit, sichere zuerst"], ["game", "Reihenfolge des Spiels"]], "s": "Darstellung" },
     { "k": "layout", "t": "select", "d": "two", "l": "Aufteilung", "o": [["two", "zwei Spalten: links Fahrzeuge, rechts Personal, Patienten und der Rest"], ["flow", "alle Listen nebeneinander, soweit Platz ist"]] },
+    { "k": "right", "t": "select", "d": "need", "l": "Bei zwei Spalten steht rechts", "o": [["need", "Personal, Patienten und Mittel (Credits und Ausbreitungen unten)"], ["facts", "Credits, Ausbreitungen und Folgeeinsätze (Personal und Patienten unten)"]] },
     { "k": "pos", "t": "select", "d": "right", "l": "Platz im Einsatzfenster", "o": [["right", "rechts über den Fahrzeugen"], ["top", "über den AAO"]], "h": "Auf schmalen Bildschirmen steht er immer über den AAO." },
     { "k": "color", "t": "color", "d": "#c0392b", "l": "Farbe des Kastens" },
     { "k": "followMax", "t": "num", "d": 30, "l": "Höchstens so viele Ausbreitungen zeigen" },
@@ -60,6 +61,7 @@
   #leh .leh-cols{display:flex;flex-wrap:wrap;gap:8px 30px;margin-top:6px}
   #leh .leh-cols>div{max-width:100%}
   #leh .leh-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));align-items:start}
+  #leh .leh-two .leh-tags:first-child{margin-top:0}
   #leh .leh-side{display:grid;gap:10px}
   #leh .leh-swap{display:block;margin-left:31px;font-size:12px;line-height:1.3;opacity:.85}
   #leh .leh-two li{padding-left:31px;text-indent:-31px}#leh .leh-two .leh-side li{padding-left:0;text-indent:0}#leh .leh-two .leh-swap{margin-left:0;text-indent:0}
@@ -212,10 +214,16 @@
     add(sec('Ersatz', swap));
     const more = take(/^(Ausbreitungs|Folgeeins|Anschlusseins)/);
     if (S.require) add(sec('Voraussetzungen', need.map(val)));
-    if (two && side.children.length) cols.append(side);
     const rest = S.reward ? rows.filter((r) => !used.has(r) && !/^Einsatzvarianten/.test(r.k)).map((r) => tag(r.k + (r.v === 'Ja' ? '' : ': ' + r.v))) : [];
     const rowsOf = S.follow ? more.map((r) => { const l = links(r, Math.max(1, +S.followMax || 30)); return tags(r.k.replace('Ausbreitungsmöglichkeiten', 'Ausbreitungen') + ':', ...(l.length ? l : [tag(r.v)])); }) : [];
-    return el('details', { id: 'leh', open: S.open !== false }, head, cols, facts.length || rest.length ? tags(...facts, ...rest) : null, ...rowsOf);
+    const foot = [facts.length || rest.length ? tags(...facts, ...rest) : null, ...rowsOf].filter(Boolean);
+    let below = foot;
+    if (two && S.right === 'facts') {
+      if (foot.length) cols.append(el('div', {}, ...foot));
+      side.className = 'leh-cols leh-below';
+      below = side.children.length ? [side] : [];
+    } else if (two && side.children.length) cols.append(side);
+    return el('details', { id: 'leh', open: S.open !== false }, head, cols, ...below);
   }
 
   /* ---------- Laden und Merken ----------
