@@ -1221,18 +1221,22 @@
     if (box) { box.remove(); checkRemind(); }
   }
   function checkNews() {
-    // Änderungen an ausgeschalteten Modulen stehen nur im Reiter
-    const list = unseenNews().filter((n) => { const m = MODULES.find((x) => x.id === n.modul); return !m || isOn(m); });
+    // Änderungen an ausgeschalteten Modulen stehen nur im Reiter. Ausnahme: Eine neue Erweiterung ist zuerst immer
+    // aus, deshalb wird ihr erster Eintrag trotzdem gemeldet.
+    const isIntro = (n, m) => !!(m && m.ext && !isOn(m) && NEWS.filter((x) => x.modul === n.modul).pop() === n);
+    const list = unseenNews().filter((n) => { const m = MODULES.find((x) => x.id === n.modul); return !m || isOn(m) || isIntro(n, m); });
+    const off = list.filter((n) => isIntro(n, MODULES.find((x) => x.id === n.modul)));
     if (!list.length || ['lsz-news', 'lsz-hello', 'lsz-overlay'].some((id) => document.getElementById(id))) return;
     const ask = document.getElementById('lsz-ask');
     if (ask && ask.dataset.busy) return;   // Export läuft, dann beim nächsten Laden
     if (ask) ask.remove();
     document.body.append(h('div', { id: 'lsz-news', class: CFG.theme === 'light' ? 'light' : '', role: 'dialog', 'aria-label': 'Was ist neu' },
       h('p', null, h('b', null, 'Skriptzentrale aktualisiert: Was ist neu?')),
-      h('div', { class: 'list' }, list.flatMap((n) => [h('b', null, newsName(n)), newsList(n)])),
+      h('div', { class: 'list' }, list.flatMap((n) => [h('b', null, newsName(n)), off.includes(n) ? h('span', { class: 'muted' }, ' (noch ausgeschaltet)') : null, newsList(n)])),
       h('div', { class: 'row' },
         h('button', { class: 'lsz-btn primary', onclick: () => { saveNewsSeen(NEWS); closeNews(); } }, 'Verstanden'),
-        h('button', { class: 'lsz-btn', onclick: () => openUI('news') }, 'Alle Neuigkeiten'))));
+        h('button', { class: 'lsz-btn', onclick: () => openUI('news') }, 'Alle Neuigkeiten'),
+        off.length ? h('button', { class: 'lsz-btn', onclick: () => { saveNewsSeen(NEWS); closeNews(); openUI('ext'); } }, 'Erweiterungen einschalten') : null)));
   }
   window.addEventListener('storage', (e) => { if (e.key === NEWS_KEY && !unseenNews().length) closeNews(); });   // in einem anderen Tab bestätigt
 
