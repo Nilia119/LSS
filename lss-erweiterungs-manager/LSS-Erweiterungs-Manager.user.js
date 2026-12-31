@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Erweiterungs-Manager
 // @namespace    lss-erweiterungs-manager
-// @version      0.2.1
+// @version      0.2.2
 // @description  Erweiterungen, Lagerräume, Ausbaustufen und Spezialisierungen für viele Gebäude auf einmal bauen, nur mit Credits und nie ohne Nachfrage. Dazu alles, was gerade im Bau ist, und Erweiterungen gesammelt ein- oder ausschalten.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -313,7 +313,7 @@
     box.replaceChildren(
       h('header', {}, h('h3', {}, 'Erweiterungs-Manager'), CREDITS != null ? h('span', { class: 'ok' }, cr(CREDITS)) : null, h('span', { class: 'fill' }), search,
         centers.length > 1 ? h('select', { disabled: busy, 'aria-label': 'Leitstelle', onchange: (e) => { view.ls = e.target.value; page(); } }, h('option', { value: '' }, 'Alle Leitstellen'), centers.map((c) => h('option', { value: String(c.id), selected: view.ls === String(c.id) }, c.caption))) : null,
-        mode('schalten', 'Ein- und ausschalten', 'sw'), mode('bau', 'Im Bau', 'bau'),
+        mode('schalten', 'Ein- und ausschalten', 'sw'), mode('bau', 'Im Bau', 'bau'), mode('cfg', 'Einstellungen', ''),
         h('button', { class: 'lem-btn ally', disabled: busy, 'aria-expanded': String(isAlly()), onclick: () => { view.pick.clear(); setv({ side: isAlly() ? 'own' : 'ally', ls: '', open: {} }); } }, 'Verbandsgebäude'),
         h('button', { class: 'lem-btn', disabled: busy, title: 'Gebäude und Preise neu vom Spiel holen', onclick: () => { PRICES = {}; load(true).then(render); } }, 'Neu laden'),
         h('button', { class: 'lem-btn all', disabled: busy, onclick: close }, 'Schließen')),
@@ -330,7 +330,8 @@
     else if (view.mode === 'bau') p.replaceChildren(inWork());
     else {
       p.replaceChildren(...allKeys().filter((k) => view.mode !== 'schalten' || switchNames(k).length).map((k) => h('section', { 'data-key': k }, section(k))));
-      if (view.mode === 'bauen') fetchPrices();
+      if (view.mode === 'cfg') p.prepend(general());
+      if (view.mode !== 'schalten') fetchPrices();
     }
     foot();
   }
@@ -346,7 +347,7 @@
   async function fetchPrices() {
     const my = ++loading, side = view.side;
     for (const k of allKeys()) {
-      const c = cat(k), alive = () => my === loading && document.getElementById('lem-page') && view.side === side && view.mode === 'bauen' && !running;
+      const c = cat(k), alive = () => my === loading && document.getElementById('lem-page') && view.side === side && view.mode !== 'schalten' && view.mode !== 'bau' && !running;
       if (!alive()) return;
       if (c && Date.now() - c.at < 7 * 864e5) continue;
       try { await catalog(k); delete failed[k]; } catch (e) { failed[k] = e.message; }
@@ -365,15 +366,23 @@
     if (!c) return [head, h('p', { class: failed[key] ? 'err' : 'muted', style: 'text-align:center;margin:0' }, failed[key] ? 'Preise konnten nicht gelesen werden (' + failed[key] + ').' : 'Preise werden gelesen …')];
     const kinds = Object.keys(KINDS).filter((k) => (k === 'stufe' ? Object.keys(c.levels).length : itemsOf(key, k).length));
     if (!kinds.length) return [];   // z. B. Schulen und Leitstellen: nichts zu bauen, nichts zeigen
+    if (view.mode === 'cfg') return kinds.some((k) => k !== 'stufe') ? [head, config(key)] : [];
     const buy = ['ext', 'lager'].filter((k) => kinds.includes(k)), miss = buy.flatMap((k) => rowsOf(key, k)).flatMap((r) => r.opts.filter(buyable).map((o) => [pk(r, o), o.job]));
     return [head, h('div', { class: 'lem-row' }, kinds.map((k) => toggle(k, KINDS[k], rowsOf(key, k).reduce((a, r) => a + (k === 'stufe' || k === 'spez' ? 1 : r.opts.length), 0))),
       buy.length ? h('button', { class: 'lem-btn all', disabled: !miss.length, title: 'Fragt vorher mit der Gesamtsumme nach', onclick: () => { view.pick = new Map(miss); view.ask = [...view.pick.values()]; page(); } }, 'Alles Fehlende bauen') : null,
       kinds.some((k) => k !== 'stufe') ? h('button', { class: 'lem-btn', 'aria-expanded': String(cur === 'cfg'), 'data-f': 'cfg', title: 'Festlegen, was bei dieser Gebäudeart angezeigt und gebaut wird', onclick: () => { view.open[key] = cur === 'cfg' ? null : 'cfg'; redraw(key); } }, 'Einstellungen') : null),
       cur === 'cfg' ? config(key) : cur ? panel(key, cur) : null];
   }
+  // Alle Einstellungen auf einer Seite: Allgemeines, darunter jede Gebäudeart
+  function general() {
+    return h('section', {}, h('h4', {}, 'Allgemein'), h('div', { class: 'lem-cfg' },
+      h('label', {}, 'Farben ', h('select', { onchange: (e) => { S.theme = e.target.value; save(); document.getElementById('lem-overlay').classList.toggle('light', S.theme === 'light'); } }, h('option', { value: 'dark', selected: S.theme !== 'light' }, 'dunkel'), h('option', { value: 'light', selected: S.theme === 'light' }, 'hell'))),
+      h('label', {}, 'Pause zwischen zwei Bauten ', h('select', { onchange: (e) => { S.pause = +e.target.value; save(); } }, [...new Set([100, 250, 500, 1000, 2000, +S.pause || 250])].sort((a, b) => a - b).map((n) => h('option', { value: String(n), selected: n === +S.pause }, (n / 1000).toLocaleString('de-DE') + ' Sek.')))),
+      h('p', { class: 'muted' }, 'Alles gilt sofort. Darunter legst du je Gebäudeart fest, was angezeigt und mit „Alles Fehlende bauen“ gebaut wird.')));
+  }
   function config(key) {
     const id = view.side + ':' + key, hide = hidden(key);
-    return h('div', { class: 'lem-cfg' }, h('p', { class: 'muted' }, 'Nur was hier angehakt ist, wird bei dieser Gebäudeart angezeigt und mit „Alles Fehlende bauen“ gebaut.'),
+    return h('div', { class: 'lem-cfg' }, view.mode === 'cfg' ? null : h('p', { class: 'muted' }, 'Nur was hier angehakt ist, wird bei dieser Gebäudeart angezeigt und mit „Alles Fehlende bauen“ gebaut.'),
       ['ext', 'lager', 'spez'].flatMap((k) => itemsOf(key, k)).map(([k, label]) => h('label', {}, h('input', { type: 'checkbox', 'data-f': 'c' + k, checked: !hide.includes(k), onchange: (e) => {
         S.hide = Object.assign({}, S.hide, { [id]: e.target.checked ? hidden(key).filter((x) => x !== k) : hidden(key).concat(k) });
         save();
