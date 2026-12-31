@@ -20,6 +20,10 @@
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
     "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.4", "text": [
+    "Ein einzelner Patient wird nicht mehr über die ganze Breite gezogen."] },
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.16.1", "text": [
+    "„Fehlend“ zeigt nur noch, was am Ende wirklich nicht angehakt ist. Meldet das Spiel vor dem Nachladen „Es fehlen: 1 ELW 1 (SEG)“ und wird der ELW 1 (SEG) danach doch gefunden, verschwindet er aus „Fehlend“. Im Status steht dann „Vor dem Nachladen fehlte …, jetzt vorgewählt“."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.3", "text": [
     "Freigeben, Anheften und Einklappen stehen jetzt rechts, links steht nur noch der Alarm-Knopf."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.2", "text": [
