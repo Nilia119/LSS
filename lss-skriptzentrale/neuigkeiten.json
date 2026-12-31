@@ -24,6 +24,9 @@
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
     "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.0", "text": [
+    "Die Restzeit steht jetzt auch dann im Balken, wenn noch Fahrzeuge fehlen: Sie zählt die ganze Dauer (geschätzt, mit ~) und zeigt ⏸, solange der Einsatz steht.",
+    "Die Restzeit beim Abpumpen steht als Kasten links direkt hinter dem Text."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.4.1", "text": [
     "Patienten bleiben immer einzeilig: Ist der Bedarf zu lang, wird er gekürzt. Vollständig steht er beim Darüberfahren und in der Summe."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.15.3", "text": [
