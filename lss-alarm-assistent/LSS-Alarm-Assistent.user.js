@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.3
+// @version      1.17.4
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.3';
+  const VERSION = '1.17.4';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1306,7 +1306,7 @@
 
   // Regeln „AAO ersetzen“: „RTH: RTHI“ = statt „RTH“ darf „RTHI“ geklickt werden, wenn dessen schnellstes freies
   // Fahrzeug schneller ist. Nur in diese Richtung. Fahrzeugtypen einer AAO: feste Typen, sonst bekannte Klassen.
-  const CLASS_TYPES = { rth_only: ['31', '157'] };
+  const CLASS_TYPES = { rth_only: ['31', '157'], hlf_or_rw_and_lf: ['30', '90', '163'] };
   function aaoTypes(aao) {
     const out = new Set();
     for (const [k, v] of Object.entries(aao.entries || {})) {
@@ -1492,6 +1492,11 @@
         });
       }
     });
+    // Zusätzlich gemerkte Anforderungen ohne eigenen AAO-Knopf (z. B. „12× Funkstreifenwagen“, „2× ELW 1“)
+    if (!lf.variant && Array.isArray(lf.entry.extra)) lf.entry.extra.forEach((r) => {
+      const types = typesForLabel(r.label);
+      for (let j = 0; j < (r.n || 0); j++) slots.push({ types, from: r.label });
+    });
     // Anforderungen: Fahrzeuge der Hilfeseite, dazu Rettungsdienst aus Patienten und Wahrscheinlichkeiten
     const need = reqs.req.map((r) => ({ label: r.label, n: r.n, chance: r.chance, types: typesForLabel(r.label) }));
     const pat = readPatients();
@@ -1516,11 +1521,20 @@
     const usedSlot = new Set();
     need.forEach((r) => {
       const set = new Set(r.types.map(String));
-      r.have = 0; r.maybe = 0;
+      r.have = 0; r.maybe = 0; r.slots = [];
       slots.forEach((sl, i) => {
-        if (sub(sl, set)) { r.have++; usedSlot.add(i); } else if (some(sl, set)) { r.maybe++; usedSlot.add(i); }
+        if (sub(sl, set)) { r.have++; r.slots.push(i); usedSlot.add(i); } else if (some(sl, set)) { r.maybe++; usedSlot.add(i); }
       });
-      r.more = Math.max(0, r.have - r.n);
+    });
+    // „zu viel“ nur für Fahrzeuge, die auch keine andere Anforderung braucht (5 FuStW sind für
+    // „Funkstreifenwagen oder Polizeimotorräder“ zu viel, werden aber bei „Funkstreifenwagen“ gebraucht)
+    // Ein überzähliges Fahrzeug wird nur bei einer Anforderung als „zu viel“ gezeigt.
+    need.forEach((r) => { r.more = 0; r.left = r.have; });
+    slots.forEach((sl, i) => {
+      const own = need.filter((o) => o.slots.includes(i));
+      if (!own.length || own.some((o) => o.left <= o.n)) return;
+      own.forEach((o) => o.left--);
+      own[0].more++;
     });
     const tname = (sl) => sl.types.length ? ' (' + sl.types.slice(0, 3).map((t) => LSS_TYPES[t] || t).join('/') + (sl.types.length > 3 ? ' …' : '') + ')' : ' (Fahrzeugart unbekannt)';
     const extra = {};

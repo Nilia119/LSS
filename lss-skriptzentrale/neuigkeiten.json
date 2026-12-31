@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.4", "text": [
+    "Abgleich: Zusätzlich gemerkte Anforderungen ohne eigenen AAO-Knopf (z. B. „12× Funkstreifenwagen“, „2× ELW 1“, über „+“ ergänzt) zählen jetzt mit und werden nicht mehr erneut vorgeschlagen.",
+    "Die AAO „HLF“ (HLF oder RW und LF) wird erkannt und zählt für Löschfahrzeuge und Rüstwagen, statt „Fahrzeugart unbekannt“.",
+    "Ein überzähliges Fahrzeug steht nur noch bei einer Anforderung als „zu viel“, nicht zugleich bei „Funkstreifenwagen“ und „Funkstreifenwagen oder Polizeimotorräder“."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.3", "text": [
     "Kein falsches „Fehlend“ mehr bei Gruppen-AAOs: Meldet das Spiel beim Klick auf „THW BrR Zg“ einen fehlenden BRmG R, den der Einsatz gar nicht verlangt (gebraucht wird nur der Anh DLE), erscheint er nicht mehr rot als fehlend.",
     "Solche Meldungen lösen auch kein unnötiges Nachladen mehr aus und werden nicht mehr als „Es fehlen N Fahrzeug(e)“ gezählt."] },
