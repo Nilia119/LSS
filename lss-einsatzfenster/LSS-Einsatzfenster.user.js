@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.3.3
+// @version      0.3.4
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -165,7 +165,7 @@
   const $ = window.jQuery;
   const style = document.createElement('style');
   style.textContent = `
-  #lef-wrap{clear:both;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:8px 24px;align-items:start;margin:0 0 10px;padding:12px 14px;border-radius:5px;background:#c0392b;overflow-x:auto}
+  #lef-wrap{clear:both;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(480px,calc(50% - 12px))),1fr));gap:8px 24px;align-items:start;margin:0 0 10px;padding:12px 14px;border-radius:5px;background:#c0392b;overflow-x:auto}
   #lef-wrap.lef-done{background:#16895f}
   #lef-wrap table{width:100%;margin:0;background:#2b2b2b;color:#fff;border-collapse:collapse}
   #lef-wrap th,#lef-wrap td{padding:5px 10px;text-align:right;font-variant-numeric:tabular-nums;border:0;border-top:1px solid #666}
@@ -284,7 +284,7 @@
       return el('tr', { className: rest ? '' : 'lef-ok', title: !x ? 'Diese Anforderung ist hier nicht hinterlegt, Anfahrt und Auswahl zählen nicht mit.' : r.crew ? 'Gezählt wird die volle Besatzung der Fahrzeuge.' : '' },
         el('td', {}, r.name), el('td', {}, show(x && x.d)), el('td', {}, show(n)), el('td', {}, rest ? show(rest) : '✓'), el('td', {}, show(x && x.s)));
     });
-    // Ab zwei Anforderungen zwei Tabellen: nebeneinander, wenn Platz ist, sonst untereinander.
+    // Immer zweispaltig (bei einer Anforderung bleibt rechts frei), auf schmalen Bildschirmen untereinander.
     // „Noch offen“ und nicht „Noch benötigt“: Daran erkennt der Alarm-Assistent fremde Tabellen, er soll hier die Meldung des Spiels lesen.
     const half = rows.length > 1 ? Math.ceil(rows.length / 2) : 1;
     const table = (part) => el('table', {}, el('thead', {}, el('tr', {}, ...['Anforderung', 'Anfahrt', 'Fehlend', 'Noch offen', 'Ausgewählt'].map((x) => el('th', {}, x)))), el('tbody', {}, ...part));

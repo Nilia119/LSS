@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.4", "text": [
+    "Die Tabelle der fehlenden Fahrzeuge ist immer zweispaltig, auch bei nur einer Anforderung."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.5.1", "text": [
     "Hinter dem Einsatznamen steht die Typnummer der Einsatzart, zum Beispiel „Typ 326“. Auf Wunsch im Kasten oder gar nicht."] },
   { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.7", "text": [
