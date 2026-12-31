@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.1.1
+// @version      0.1.2
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -21,7 +21,7 @@
     { "k": "patients", "t": "bool", "d": true, "l": "Zahl der Patienten" },
     { "k": "prisoners", "t": "bool", "d": false, "l": "Zahl der Gefangenen" },
     { "k": "event", "t": "bool", "d": true, "l": "Zeitlich begrenzte Einsätze mit einem Symbol kennzeichnen" },
-    { "k": "alarm", "t": "bool", "d": true, "l": "Alarm-Knopf groß und grün", "s": "Knöpfe" },
+    { "k": "alarm", "t": "bool", "d": true, "l": "Alarm-Knopf breit und grün", "s": "Knöpfe" },
     { "k": "pin", "t": "bool", "d": true, "l": "Einsätze anheften (stehen dann oben in ihrer Liste)" },
     { "k": "fold", "t": "bool", "d": true, "l": "Einsätze einklappen" },
     { "k": "share", "t": "bool", "d": true, "l": "Eigene Einsätze im Verband freigeben" },
@@ -63,7 +63,7 @@
   .lel-pat[hidden]{display:none}
   .lel-time{font-size:11px;font-variant-numeric:tabular-nums}
   .lel-ptime{float:right;font-variant-numeric:tabular-nums;opacity:.85}` + (S.alarm ? `
-  #missions_outer .mission-alarm-button{background:#2e9e3f none;border-color:#23802f;color:#fff;font-size:14px;font-weight:700;line-height:1.4;padding:3px 14px;text-shadow:none}
+  #missions_outer .mission-alarm-button{background:#2e9e3f none;border-color:#23802f;color:#fff;font-size:12px;font-weight:700;line-height:1.5;padding:1px 17px;vertical-align:middle;text-shadow:none}
   #missions_outer .mission-alarm-button:hover,#missions_outer .mission-alarm-button:focus{background:#37b54a none;color:#fff}` : '');
   document.head.append(style);
 
