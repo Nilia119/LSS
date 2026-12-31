@@ -343,6 +343,8 @@
   #lsz-ask p,#lsz-hello p,#lsz-news p{margin:0 0 10px;color:var(--fg)}
   #lsz-ask .row,#lsz-hello .row,#lsz-news .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   #lsz-news ul,#lsz-box .lsz-news ul{margin:2px 0 10px;padding-left:18px;color:var(--fg)}
+  #lsz-box .lsz-day{border-top:1px solid var(--line);padding:8px 0}
+  #lsz-box .lsz-day summary{display:list-item;cursor:pointer;font-weight:600;font-size:14px;margin-bottom:6px}
   #lsz-news .list{max-height:min(320px,50vh);overflow:auto;margin-bottom:10px}
   .lsz-chip.new{border-color:var(--ok);color:var(--ok) !important}
   #lsz-ask .err{color:var(--err)}
@@ -662,11 +664,26 @@
     return [o.s ? h('h5', { class: 'lsz-group' }, o.s) : null,
       h('div', { class: 'row lsz-opt' }, o.t === 'bool' ? [inp, lab] : [lab, inp], o.h ? h('span', { class: 'muted', style: { fontSize: '12px' } }, o.h) : null)];
   }
+  const EXT_GROUPS = [
+    ['Einsätze', ['einsatzliste', 'einsatzfenster', 'einsatzhelfer']],
+    ['Funk und Fahrzeuge', ['statuszaehler', 'sprechwuensche']],
+    ['Gebäude', ['gebaeudeansicht', 'erweiterungs-manager', 'schnellknoepfe']],
+    ['Übersichten', ['dashboard', 'tagescredits', 'profil']],
+    ['Allgemein', []]];   // auch alles, was oben nicht genannt ist
+  function extGroups(list) {
+    const known = EXT_GROUPS.flatMap((g) => g[1]);
+    return EXT_GROUPS.map(([title, ids], i) => [title, i === EXT_GROUPS.length - 1
+      ? list.filter((m) => !known.includes(m.id)) : ids.map((id) => list.find((m) => m.id === id)).filter(Boolean)]).filter((g) => g[1].length);
+  }
   function renderExt(body) {
     const list = MODULES.filter((m) => m.ext);
     if (list.some((m) => isOn(m) !== startedWith[m.id]) || extDirty) body.append(reloadBanner());
     body.append(h('p', { class: 'muted' }, 'Jede Erweiterung lässt sich einzeln einschalten. Neue Erweiterungen sind erst einmal aus.'));
-    for (const m of list) {
+    for (const [title, group] of extGroups(list)) {
+      body.append(h('h5', { class: 'lsz-group' }, title + ' (' + group.length + ')'));
+      group.forEach(extCard);
+    }
+    function extCard(m) {
       const card = moduleCard(m);
       if (m.options.length) {
         const box = h('div', { class: 'lsz-opts' });
@@ -887,15 +904,16 @@
     return { write, read, sum: (t) => crc32(enc.encode(t)).toString(16) };
   })();
 
-  const SHEET = 'Sicherung', STAT_KEY = '#statistik', CELL_MAX = 30000;
+  const SHEET = 'Sicherung', STAT_KEY = '#statistik', USE_KEY = '#auslastung', CELL_MAX = 30000;
   // „_x“ hat in XLSX eine Sonderbedeutung (_x000D_), deshalb wird auch das x maskiert
   const ascii = (o) => JSON.stringify(o).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')).replace(/_x/g, '_\\u0078');
 
   async function buildXlsx() {
     const local = SAFE.collect();
     const st = window.__lssStatistik ? await window.__lssStatistik.exportJson() : null;
+    const use = window.__lssAuslastung ? await window.__lssAuslastung.exportData() : null;
     const save = [['Schlüssel', 'Teil', 'Inhalt', 'Prüfsumme']];
-    for (const [k, v] of Object.entries(local).concat(st ? [[STAT_KEY, st]] : [])) {
+    for (const [k, v] of Object.entries(local).concat(st ? [[STAT_KEY, st]] : [], use ? [[USE_KEY, use]] : [])) {
       const t = ascii(v), n = Math.ceil(t.length / CELL_MAX);
       for (let i = 0; i < n; i++) save.push([k, (i + 1) + ' von ' + n, t.slice(i * CELL_MAX, (i + 1) * CELL_MAX), 'x' + XLSX.sum(t)]);
     }
@@ -905,6 +923,7 @@
       ['Erstellt am', new Date().toLocaleString('de-DE')],
       ['Skriptzentrale', 'v' + VERSION],
       ['Statistik', st ? days.length + ' Tage' : 'nicht enthalten, das Modul war ausgeschaltet'],
+      ['Auslastung', use ? use.use.length + ' Tage' : 'nicht enthalten, das Modul war ausgeschaltet'],
       ['Wieder einlesen', 'Im Spiel: Skriptzentrale → Sicherung → Datei wählen'],
       ['Wichtig', 'Das Blatt „' + SHEET + '“ nicht verändern, daraus wird eingelesen.']];
     const blob = await XLSX.write([
@@ -926,18 +945,20 @@
       sums[k] = sum;
     }
     const local = {};
-    let stat = null;
+    let stat = null, use = null;
     for (const [k, p] of Object.entries(parts)) {
       let v;
       try { if (p.some((x) => x == null) || 'x' + XLSX.sum(p.join('')) !== sums[k]) throw new Error(); v = JSON.parse(p.join('')); } catch (e) { throw new Error('Die Datei ist unvollständig oder verändert: „' + k + '“ lässt sich nicht lesen. Es wurde nichts eingelesen.'); }
       if (k === STAT_KEY) stat = v;
+      else if (k === USE_KEY) use = v;
       else if (SAFE.accepts(k) && typeof v === 'string') local[k] = v;
     }
-    return { local, stat };
+    return { local, stat, use };
   }
   // Statistik zuerst: Sie wird zusammengeführt. Schlägt das fehl, bleiben die Einstellungen unberührt.
-  async function applyXlsx({ local, stat }) {
+  async function applyXlsx({ local, stat, use }) {
     if (stat && window.__lssStatistik) await window.__lssStatistik.importJson(JSON.stringify(stat));
+    if (use && window.__lssAuslastung) await window.__lssAuslastung.importData(use);
     for (const [k, v] of Object.entries(local)) localStorage.setItem(k, v);
     CFG = loadCfg();
     SAFE.run();
@@ -1014,7 +1035,7 @@
         }).catch(fail);
       } }, 'Einlesen');
       msg.replaceChildren(h('span', null, Object.keys(x.local).length + ' Einträge' + (days ? ' und ' + days + ' Tage Statistik' : '') + ' gefunden. Die Einstellungen in diesem Browser werden ersetzt. '
-        + (!days ? '' : window.__lssStatistik ? 'Die Statistik wird mit der vorhandenen zusammengeführt.' : 'Die Statistik wird ausgelassen, weil das Modul ausgeschaltet ist.')), go);
+        + (!days ? '' : window.__lssStatistik ? 'Die Statistik wird mit der vorhandenen zusammengeführt.' : 'Achtung: Die Statistik wird ausgelassen, weil das Modul ausgeschaltet ist. Schalte es zuerst ein und lade die Seite neu.')), go);
     };
     const rem = remind();
     const state = h('span', { class: 'muted' }, rem.at ? 'Zuletzt ' + new Date(rem.at).toLocaleString('de-DE') + '.' : '');
@@ -1247,7 +1268,7 @@
   function checkNews() {
     // Änderungen an ausgeschalteten Modulen stehen nur im Reiter. Ausnahme: Eine neue Erweiterung ist zuerst immer
     // aus, deshalb wird ihr erster Eintrag trotzdem gemeldet.
-    const isIntro = (n, m) => !!(m && m.ext && !isOn(m) && NEWS.filter((x) => x.modul === n.modul).pop() === n);
+    const isIntro = (n, m) => !!(m && m.ext && !isOn(m) && n.erste);
     const list = unseenNews().filter((n) => { const m = MODULES.find((x) => x.id === n.modul); return !m || isOn(m) || isIntro(n, m); });
     const off = list.filter((n) => isIntro(n, MODULES.find((x) => x.id === n.modul)));
     if (!list.length || ['lsz-news', 'lsz-hello', 'lsz-overlay'].some((id) => document.getElementById(id))) return;
@@ -1266,15 +1287,28 @@
 
   function renderNews(body) {
     const fresh = unseenNews();
-    let day = '';
-    for (const n of NEWS) {
-      if (n.datum !== day) {
-        day = n.datum;
-        body.append(h('h4', { style: { margin: '14px 0 8px', fontSize: '14px' } }, day.split('-').reverse().join('.')));
-      }
-      body.append(h('div', { class: 'lsz-news' },
-        h('b', null, newsName(n)), ' ', h('span', { class: 'muted' }, 'v' + n.version), ' ', fresh.includes(n) ? h('span', { class: 'lsz-chip new' }, 'neu') : null, newsList(n)));
+    const LATEST = 3;
+    const chip = (list) => (list.some((n) => fresh.includes(n)) ? h('span', { class: 'lsz-chip new' }, 'neu') : null);
+    const entry = (list) => h('div', { class: 'lsz-news' }, h('b', null, newsName(list[0])), ' ',
+      h('span', { class: 'muted' }, (list.length > 1 ? 'v' + list[list.length - 1].version + ' bis ' : '') + 'v' + list[0].version), ' ', chip(list),
+      h('ul', null, list.flatMap((n) => n.text).map((t) => h('li', null, t))));
+    body.append(h('h5', { class: 'lsz-group' }, 'Neueste Updates'), ...NEWS.slice(0, LATEST).map((n) => entry([n])));
+    // Alles andere nach Tag und darin nach Modul
+    const days = new Map();
+    for (const n of NEWS.slice(LATEST)) {
+      if (!days.has(n.datum)) days.set(n.datum, new Map());
+      const mods = days.get(n.datum);
+      mods.set(n.modul, (mods.get(n.modul) || []).concat(n));
     }
+    let first = true;
+    for (const [day, mods] of days) {
+      const lists = [...mods.values()];
+      body.append(h('details', { class: 'lsz-day', open: first || lists.some((l) => l.some((n) => fresh.includes(n))) },
+        h('summary', null, day.split('-').reverse().join('.') + ' ', h('span', { class: 'muted' }, lists.length + (lists.length === 1 ? ' Modul' : ' Module'))),
+        ...lists.map(entry)));
+      first = false;
+    }
+    body.append(h('p', { class: 'muted', style: { fontSize: '12px' } }, 'Meldungen, die älter als 90 Tage sind, entfallen. Die letzten 10 Tage mit Änderungen bleiben immer stehen.'));
     saveNewsSeen(NEWS);
     closeNews();
     const nb = document.querySelector('#lsz-tabs button[data-k="news"] .lsz-count');
@@ -1339,7 +1373,7 @@
       h('a', { href: '#', role: 'button', class: 'dropdown-toggle', 'data-toggle': 'dropdown' }, 'Erweiterungen ', h('b', { class: 'caret' })),
       h('ul', { class: 'dropdown-menu', role: 'menu' },
         open.map((m) => go(m.name, () => openModule(m, null), m)), open.length ? h('li', { class: 'divider' }) : null,
-        on.map((m) => go(m.name, () => show(m), m)), on.length ? h('li', { class: 'divider' }) : null,
+        extGroups(on).flatMap(([title, group]) => [h('li', { class: 'dropdown-header' }, title), ...group.map((m) => go(m.name, () => show(m), m))]), on.length ? h('li', { class: 'divider' }) : null,
         go('Ein- und ausschalten', () => { extOpen = null; openUI('ext'); }))));
   }
   // Einstellungen in einem anderen Tab geändert (z. B. Modul ein-/ausgeschaltet): Anzeige nachziehen

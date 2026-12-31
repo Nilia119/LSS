@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Auslastung
 // @namespace    lss-auslastung
-// @version      0.2.0
+// @version      0.2.1
 // @description  Zeigt, welche Fahrzeuge kaum ausrücken und welche ständig unterwegs sind, und schlägt vor, wo sich Umverteilen oder Nachkaufen lohnt. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -214,6 +214,30 @@
       for (const d in a) acc[d] = acc[d] ? mergeUse(acc[d], a[d]) : a[d];
       console.warn('[Auslastung] Speichern:', e);
     }
+  }
+  // Für die Sicherungsdatei der Skriptzentrale
+  async function exportData() {
+    await flush();
+    const out = {};
+    await tx(await db(), ['use', 'meta'], 'readonly', (t) => {
+      const u = t.objectStore('use').getAll(), s = t.objectStore('meta').get('seen');
+      u.onsuccess = () => { out.use = u.result; };
+      s.onsuccess = () => { out.seen = s.result || {}; };
+    });
+    return out;
+  }
+  // Je Tag gilt die längere Messung, nichts wird doppelt gezählt
+  async function importData(o) {
+    const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+    if (!isObj(o) || !Array.isArray(o.use)) throw new Error('Die Auslastung in der Sicherung ist beschädigt.');
+    const days = o.use.filter((u) => isObj(u) && /^\d{4}-\d\d-\d\d$/.test(u.d) && isFinite(u.obs) && isObj(u.busy) && isObj(u.typ));
+    await tx(await db(), ['use', 'meta'], 'readwrite', (t) => {
+      const s = t.objectStore('use'), m = t.objectStore('meta');
+      for (const u of days) { const r = s.get(u.d); r.onsuccess = () => { if (!r.result || r.result.obs < u.obs) s.put({ d: u.d, obs: +u.obs, busy: u.busy, typ: u.typ }); }; }
+      const r = m.get('seen');
+      if (isObj(o.seen)) r.onsuccess = () => m.put(Object.assign(r.result || {}, o.seen), 'seen');
+    });
+    return days.length;
   }
   let ticking = false;
   async function tick() {
@@ -695,5 +719,5 @@
     openUI();
   } else addProfileEntry(0);
 
-  window.__lssAuslastung = { open: openUI, analyse, measure, tick, flush, readStatistik, defaults: DEFAULTS, VERSION };
+  window.__lssAuslastung = { open: openUI, analyse, measure, tick, flush, exportData, importData, readStatistik, defaults: DEFAULTS, VERSION };
 })();

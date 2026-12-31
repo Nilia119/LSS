@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statistik
 // @namespace    lss-statistik
-// @version      0.8.0
+// @version      0.8.1
 // @description  Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.8.0';
+  const VERSION = '0.8.1';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -1195,8 +1195,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   }
   async function exportJson() {
     await flushAlarms();
-    const [days, veh, snaps, vmap, alarmSince] = await Promise.all([getAll('days'), getAll('veh'), getAll('snaps'), getMeta('vmap'), getMeta('alarmSince')]);
-    return { format: 'lss-statistik', version: 1, exportedAt: new Date().toISOString(), days, veh, snaps, vmap: vmap || {}, alarmSince };
+    const [days, veh, snaps, vmap, alarmSince, dist] = await Promise.all([getAll('days'), getAll('veh'), getAll('snaps'), getMeta('vmap'), getMeta('alarmSince'), getMeta('dist')]);
+    return { format: 'lss-statistik', version: 1, exportedAt: new Date().toISOString(), days, veh, snaps, vmap: vmap || {}, alarmSince, dist };
   }
   async function exportCsv() {
     const days = await getAll('days');
@@ -1220,17 +1220,34 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     const veh = (Array.isArray(o.veh) ? o.veh : []).filter((d) => d && isDay(d.d));
     const snaps = (Array.isArray(o.snaps) ? o.snaps : []).filter((s) => s && typeof s.t === 'number' && typeof s.cur === 'number');
     const vmap = Object.fromEntries(Object.entries(isObj(o.vmap) ? o.vmap : {}).filter(([k, x]) => /^\d+$/.test(k) && Array.isArray(x)).map(([k, x]) => [k, [+x[0], String(x[1])]]));
+    /*
+     * Kilometerstand aus der Datei: Ist dieser Browser neu, zählt er erst ab jetzt. Dann gilt der ältere Stand
+     * der Datei, und der nächste Abruf trägt alle seither gefahrenen Kilometer nach. Was hier an diesen Tagen
+     * schon gezählt wurde, steckt darin und wird deshalb verworfen.
+     */
+    const dist = isObj(o.dist) && isDay(o.dist.d) && isObj(o.dist.km) ? o.dist : null;
+    let base = false;
+    if (dist) {
+      const old = await getMeta('dist');
+      base = !old || (old.at > dist.at && !(await getAll('veh')).some((r) => r.d < dist.d && Object.keys(r.km || {}).length));
+    }
     await tx(['days', 'veh', 'snaps', 'meta'], 'readwrite', (t) => {
-      for (const d of days) change(t.objectStore('days'), d.d, (old) => mergeDay(old, d));
-      for (const d of veh) {
-        change(t.objectStore('veh'), d.d, (old) => {
-          const r = old || newVeh(d.d), n = numMap(d.n);
-          if (!Object.keys(r.n).length) r.n = n;
-          for (const f of ['km', 'al']) for (const [id, x] of Object.entries(numMap(d[f]))) r[f][id] = Math.max(r[f][id] || 0, x);
-          if (d.est) r.est = true;
-          return r;
-        });
+      if (base) {
+        t.objectStore('meta').put(dist, 'dist');
+        t.objectStore('veh').openCursor(IDBKeyRange.lowerBound(dist.d)).onsuccess = (e) => { const c = e.target.result; if (c) { c.update(Object.assign(c.value, { km: {} })); c.continue(); } else addVeh(); };
+      } else addVeh();
+      function addVeh() {
+        for (const d of veh) {
+          change(t.objectStore('veh'), d.d, (old) => {
+            const r = old || newVeh(d.d), n = numMap(d.n);
+            if (!Object.keys(r.n).length) r.n = n;
+            for (const f of ['km', 'al']) for (const [id, x] of Object.entries(numMap(d[f]))) r[f][id] = Math.max(r[f][id] || 0, x);
+            if (d.est) r.est = true;
+            return r;
+          });
+        }
       }
+      for (const d of days) change(t.objectStore('days'), d.d, (old) => mergeDay(old, d));
       for (const s of snaps) t.objectStore('snaps').put({ t: s.t, cur: s.cur, total: s.total, rank: s.rank });
       const m = t.objectStore('meta'), r = m.get('vmap');
       r.onsuccess = () => m.put(Object.assign(vmap, r.result || {}), 'vmap');

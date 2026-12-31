@@ -1,4 +1,12 @@
 [
+  { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.6", "text": [
+    "Die XLSX-Sicherung enthält zusätzlich die gemessene Auslastung. Ist die Statistik beim Einlesen ausgeschaltet, weist die Skriptzentrale deutlich darauf hin.",
+    "Die Erweiterungen sind nach Themen gruppiert, im Reiter und im Menü „Erweiterungen“.",
+    "Neuigkeiten sind nach Tag und Modul zusammengefasst, die drei neuesten stehen oben. Nach 90 Tagen entfallen sie, die letzten 10 Tage mit Änderungen bleiben immer."] },
+  { "datum": "2026-12-31", "modul": "statistik", "version": "0.8.1", "text": [
+    "Die Sicherung enthält jetzt auch den Kilometerstand. Beim Einlesen in einen neuen Browser werden die Kilometer seit der Sicherung nachgetragen."] },
+  { "datum": "2026-12-31", "modul": "auslastung", "version": "0.2.1", "text": [
+    "Die gemessene Auslastung ist jetzt auch in der XLSX-Sicherung enthalten."] },
   { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.5", "text": [
     "Mehrere Änderungen hintereinander, etwa beim Zuweisen von Personal, werden gesammelt gespeichert."] },
   { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.2.2", "text": [
