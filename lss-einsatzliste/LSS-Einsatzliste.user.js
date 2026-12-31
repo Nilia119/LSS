@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.5.0
+// @version      0.5.1
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -50,7 +50,7 @@
   style.textContent = `
   [id^=mission_list]:has(>.lel-pin){display:flex;flex-direction:column}
   [id^=mission_list]>.lel-pin{order:-1}
-  .lel-btns{display:inline-flex;gap:2px;margin:0 4px;vertical-align:middle}
+  .lel-btns{display:inline-flex;gap:2px;margin:0 4px 0 2px;vertical-align:middle}
   .lel-pin .lel-b-pin{color:#e0a100}
   .lel-fold .panel-body{display:none}
   .missionSideBarEntry .panel-heading{display:flow-root}
@@ -82,8 +82,8 @@
   .lel-compact [id^=mission_patients_] .alert{margin:1px 0;padding:0 5px;font-size:11px;line-height:14px;font-weight:700;border-radius:3px}
   .lel-compact [id^=mission_patients_]>.col-md-12 .alert{flex:0 0 100%;margin:0 0 3px;padding:3px 8px;font-size:15px;line-height:20px}
   .lel-ptime{float:right;font-variant-numeric:tabular-nums;opacity:.85}` + (S.alarm ? `
-  #missions_outer .mission-alarm-button{background:#2e9e3f none;border-color:#23802f;color:#fff;font-size:12px;font-weight:700;line-height:1.5;padding:1px 17px;vertical-align:middle;text-shadow:none}
-  #missions_outer .mission-alarm-button:hover,#missions_outer .mission-alarm-button:focus{background:#37b54a none;color:#fff}` : '');
+  #missions_outer .mission-alarm-button{background:#2e9e3f linear-gradient(#45b858,#17641f);border-color:#252525;color:#fff;font-size:12px;font-weight:700;line-height:1.5;padding:1px 17px;vertical-align:middle;text-shadow:none}
+  #missions_outer .mission-alarm-button:hover,#missions_outer .mission-alarm-button:focus{background:#37b54a linear-gradient(#52cc66,#1d7a28);color:#fff}` : '');
   document.head.append(style);
 
   function el(tag, cls, text, title) {
