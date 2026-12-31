@@ -306,7 +306,7 @@
         tile('Personal', num.format(sum(bs, 'personal_count')), num.format(sum(vs, 'assigned_personnel_count')) + ' fest zugewiesen'),
         tile('Wasser', num.format(water) + ' l', bonus ? 'mit Bonus ' + num.format(Math.round(water * (1 + bonus / 100))) + ' l' : '', bonus ? 'Bonus von Schlauchwagen und Pumpen zusammen: ' + num.format(bonus) + ' %. Er gilt nur, wenn alle am selben Einsatz sind.' : null), tile('Schaummittel', num.format(foam) + ' l'),
         max[0] ? tile('Maximale Einsätze', num.format(max[0]), max[1] ? 'und ' + num.format(max[1]) + ' Sicherheitswachen' : '') : null,
-        tile('Hubschrauber je Organisation', num.format(heliMax(B.length)), HELI.map(([, l, t]) => l + ' ' + num.format(V.filter((v) => t.includes(v.vehicle_type)).length)).join(' · ') + ' vorhanden',
+        tile('Mögliche Hubschrauber je Org.', num.format(heliMax(B.length)), 'Hast: ' + HELI.map(([, l, t]) => l + ' ' + num.format(V.filter((v) => t.includes(v.vehicle_type)).length)).join(' · '),
           'So viele Hubschrauber sind jeweils bei Rettungsdienst, Polizei und Seenotrettung möglich. Der nächste kommt mit ' + num.format((heliMax(B.length) + 1) * 25) + ' Gebäuden dazu.')),
       h('section', { class: 'ldb-card' }, h('div', { class: 'ldb-head' }, h('b', {}, 'Gebäude nach Organisation'),
         h('label', {}, h('input', { type: 'checkbox', checked: !!S.plain, onchange: (e) => { S.plain = e.target.checked; save(); render(); } }), ' Einfache Balken'), saveBtn(() => chartB, 'Gebäude')), chartB),
