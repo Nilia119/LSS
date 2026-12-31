@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.11", "text": [
+    "TLF-W werden wieder vorgewählt: Eine gemerkte Wasser-AAO wie „TLF“ (100 l nur TLF) wird jetzt immer nach den Fahrzeug-AAOs geklickt. Vorher konnte sie einen TLF-W wegnehmen, sodass „W-TLF“ keinen mehr fand."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.10", "text": [
     "Wasser-AAOs werden jetzt zuletzt geklickt: Die Fahrzeuge bringen selbst Wasser mit, und eine Wasser-AAO wie „TLF“ nimmt keine TLF-W mehr weg, die für eine eigene Anforderung gebraucht werden.",
     "„Fehlend“ zeigt ein Fahrzeug nicht mehr, wenn eine andere AAO ein passendes schon angehakt hat (z. B. „1 TLF-W“, obwohl 3 TLF-W ausgewählt waren)."] },
