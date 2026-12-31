@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.16.3
+// @version      1.17.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.16.3';
+  const VERSION = '1.17.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -703,7 +703,7 @@
     const h1 = doc.querySelector('h1');
     const name = h1 ? h1.textContent.replace(/\s+/g, ' ').trim() : '';
     const table = Array.from(doc.querySelectorAll('table')).find((t) => /Benötigte Fahrzeuge/i.test(t.querySelector('thead') ? t.querySelector('thead').textContent : ''));
-    const req = []; const chances = []; let water = 0;
+    const req = []; const chances = []; let water = 0; const patients = {};
     if (table) {
       table.querySelectorAll('tbody tr').forEach((tr) => {
         const td = tr.querySelectorAll('td');
@@ -716,6 +716,8 @@
         const ch = a.match(/^(.*?)\s*Anforderungswahrscheinlichkeit$/i);
         if (ch) { chances.push([ch[1], n]); return; }
         if (/^Wahrscheinlichkeit, dass ein Patient transportiert/i.test(a)) { chances.push(['Transport', n]); return; }
+        if (/^Mindest Patientenanzahl/i.test(a)) { patients.min = n; return; }
+        if (/^Maximale Patientenanzahl/i.test(a)) { patients.max = n; return; }
         if (/^Wasserbedarf/i.test(a)) { water = n; return; }
         if (NOT_VEHICLE.test(a.replace(/^Benötigte\s+/i, ''))) return;
         req.push({ label: a.replace(/^Benötigte\s+/i, ''), n });
@@ -727,17 +729,17 @@
       const hit = req.find((r) => norm(r.label) === nl) || req.filter((r) => norm(r.label).startsWith(nl) || nl.startsWith(norm(r.label))).sort((x, y) => x.label.length - y.label.length)[0];
       if (hit) hit.chance = p;
     });
-    return { name, req, water, chances: Object.fromEntries(chances) };
+    return { name, req, water, chances: Object.fromEntries(chances), patients };
   }
 
   async function loadRequirements(info, needChances) {
     const cache = readReqCache();
     const hit = cache[info.key];
-    if (hit && Date.now() - hit.t < REQ_TTL && (!needChances || hit.chances)) return hit;
+    if (hit && Date.now() - hit.t < REQ_TTL && (!needChances || (hit.chances && hit.patients))) return hit;
     const res = await fetch(info.helpUrl, { credentials: 'same-origin' });
     if (!res.ok) throw new Error('Einsatz-Hilfeseite: HTTP ' + res.status);
     const parsed = parseHelpPage(await res.text());
-    const entry = { t: Date.now(), name: parsed.name || info.name, req: parsed.req, water: parsed.water, chances: parsed.chances };
+    const entry = { t: Date.now(), name: parsed.name || info.name, req: parsed.req, water: parsed.water, chances: parsed.chances, patients: parsed.patients };
     cache[info.key] = entry;
     writeReqCache(cache);
     return entry;
@@ -1464,6 +1466,68 @@
   }
 
   let applying = false;
+  /* ---------- Abgleich: gemerkte Zuordnung gegen die Vorgabe der Einsatzart ---------- */
+  // Jede gemerkte AAO wird in „Plätze“ zerlegt (ein Platz = ein Fahrzeug mit den Typen, die dort fahren können).
+  // Jede Anforderung bekommt passende Plätze, engste Anforderung zuerst. Ändert nichts, zeigt nur an.
+  function keyTypes(k) {
+    if (k.startsWith('t:')) return k.slice(2).split(',');
+    if (CLASS_TYPES[k]) return CLASS_TYPES[k];
+    const label = Object.keys(CLASS_MAP).find((l) => (CLASS_MAP[l] || [])[0] === k) || Object.keys(CLASS_MAP).find((l) => (CLASS_MAP[l] || []).includes(k));
+    return label ? typesForLabel(label) : [];
+  }
+  async function compareLearned(info) {
+    const lf = findLearned(info);
+    if (!lf) return null;
+    const aaos = await loadAaos();
+    const reqs = await loadRequirements(info, true);
+    const slots = [];
+    Object.entries(lf.entry.picks || {}).forEach(([id, n]) => {
+      const a = aaos.find((x) => x.id === String(id));
+      if (!a) { slots.push({ types: [], from: 'AAO ' + id, unknown: true }); return; }
+      for (let i = 0; i < n; i++) {
+        Object.entries(a.entries || {}).forEach(([k, v]) => {
+          if (!(v > 0) || NON_VEHICLE_KEYS.test(k)) return;
+          const types = keyTypes(k);
+          for (let j = 0; j < v; j++) slots.push({ types, from: a.caption, key: k });
+        });
+      }
+    });
+    // Anforderungen: Fahrzeuge der Hilfeseite, dazu Rettungsdienst aus Patienten und Wahrscheinlichkeiten
+    const need = reqs.req.map((r) => ({ label: r.label, n: r.n, chance: r.chance, types: typesForLabel(r.label) }));
+    const pat = readPatients();
+    const P = pat.n || (reqs.patients && (reqs.patients.max || reqs.patients.min)) || 0;
+    const ch = reqs.chances || {};
+    const hasReq = (lab) => need.some((r) => norm(r.label) === norm(lab));
+    if (P > 0 && !hasReq('RTW')) need.push({ label: 'RTW', n: P, types: Object.keys(rdTypeWeights('RTW')), rd: true, note: P + ' Patient' + (P === 1 ? '' : 'en') });
+    const NEF_TYPES = Object.keys(LSS_TYPES).filter((t) => ['NEF', 'NAW', 'RTH', 'RTH Winde', 'ITH', 'GW-Bergrettung (NEF)'].includes(LSS_TYPES[t]));
+    Object.entries(ch).forEach(([lab, p]) => {
+      if (/^Transport$/i.test(lab) || hasReq(lab) || !P) return;
+      const types = norm(lab) === norm('NEF') ? NEF_TYPES : typesForLabel(lab);
+      if (!types.length) return;
+      need.push({ label: lab, n: Math.max(1, Math.ceil(P * p / 100 - 1e-9)), chance: p, types, rd: true });
+    });
+    // engste Anforderung zuerst, dann passende Plätze mit den wenigsten Typen
+    const used = new Set();
+    need.slice().sort((a, b) => (a.types.length || 99) - (b.types.length || 99)).forEach((r) => {
+      const set = new Set(r.types.map(String));
+      const cands = slots.map((sl, i) => ({ sl, i })).filter(({ sl, i }) => !used.has(i) && sl.types.length && sl.types.some((t) => set.has(String(t))))
+        .sort((x, y) => x.sl.types.length - y.sl.types.length);
+      r.have = 0;
+      cands.forEach(({ i }) => { if (r.have < r.n) { used.add(i); r.have++; } });
+      r.more = cands.length - r.have; // weitere passende Plätze = zu viel
+    });
+    const extra = {};
+    slots.forEach((sl, i) => { if (used.has(i)) return; const k = sl.from + (sl.types.length === 1 && norm(LSS_TYPES[sl.types[0]]) !== norm(sl.from) ? ' (' + LSS_TYPES[sl.types[0]] + ')' : ''); extra[k] = (extra[k] || 0) + 1; });
+    // überzählige Plätze, die zu einer Anforderung passen, stehen dort als „zu viel“, nicht doppelt als „zusätzlich“
+    need.forEach((r) => { r.more = 0; });
+    slots.forEach((sl, i) => {
+      if (used.has(i) || !sl.types.length) return;
+      const r = need.find((x) => x.types.some((t) => sl.types.map(String).includes(String(t))));
+      if (r) { r.more++; const k = sl.from + (sl.types.length === 1 && norm(LSS_TYPES[sl.types[0]]) !== norm(sl.from) ? ' (' + LSS_TYPES[sl.types[0]] + ')' : ''); extra[k]--; if (!extra[k]) delete extra[k]; }
+    });
+    return { key: lf.key, variant: !!lf.variant, need, extra, water: reqs.water || 0, P, transport: ch.Transport };
+  }
+
   /* ---------- Knopf „Rettungsdienst“ ---------- */
   // Patienten im Einsatzfenster. Jeder Patient braucht ein RTW (oder NAW, RTH, ITH; GRTW = 3).
   // „Wir benötigen: NEF, LNA, RTW“ je Patient zählt zusätzlich als Mindestbedarf.
@@ -1745,6 +1809,10 @@
   const CSS = `
   .laa-theme{${VARS}}
   .laa-theme.light{${VARS_LIGHT}}
+  #laa-panel .laa-cmp{border:1px solid var(--line);border-radius:4px;padding:3px 6px;margin:4px 0}
+  #laa-panel .laa-cmp-h{font-weight:600;margin-bottom:2px}
+  #laa-panel .laa-cmp-r{margin:1px 0}
+  #laa-panel .ok{color:var(--ok)} #laa-panel .err{color:var(--err);font-weight:600}
   #laa-panel .laa-missing{color:var(--err);font-weight:600;border:1px solid var(--err);border-radius:4px;padding:3px 6px;margin:4px 0}
   #laa-panel .laa-miss-hint{font-weight:400;color:var(--fg2)}
   #laa-panel.laa-flagged{border:2px solid var(--warn);border-left:4px solid var(--warn)}
@@ -1857,15 +1925,17 @@
     const missBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Liest die fehlenden Fahrzeuge aus dem Einsatzfenster (sonst die Anforderungen der Einsatzart) und wählt sie über deine AAO-Knöpfe und Gruppen vor. Alarmieren musst du selbst.' }, 'Fehlende vorwählen');
     const rdBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Wählt Rettungsdienst nach Patientenzahl vor: RTW je Patient und was unter ⚙ → Rettungsdienst eingestellt ist (z. B. NEF, RTH, ELW SEG). Fahrzeuge auf Anfahrt und vor Ort werden abgezogen.' }, 'RD');
     const flagBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Auswahl als fehlerhaft markieren (z. B. wenn nach dem Alarm Fahrzeuge fehlen). Beim nächsten Einsatz dieser Art wird das Feld umrahmt und ein Hinweis gezeigt.' }, '⚑');
-    let addOpen = false;
+    let addOpen = false; let cmpOpen = false;
+    const cmpBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' }, title: 'Gemerkte AAO mit der Vorgabe dieser Einsatzart vergleichen (ändert nichts)' }, 'Abgleich');
+    const cmpEl = h('div', { class: 'laa-cmp', style: { display: 'none' } });
     const addBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' }, title: 'Weitere AAO zur gemerkten Einsatzart hinzufügen' }, '+');
     const restBtn = h('button', { type: 'button', class: 'laa-btn primary', style: { display: 'none' }, title: 'Wählt die Fahrzeuge vor, die wegen der Höchstzahl je Alarm zurückgestellt wurden.' }, 'Rest vorwählen');
     const panel = h('div', { id: 'laa-panel', class: themeClass(), 'data-version': VERSION },
       h('div', { class: 'laa-head' },
         h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key)),
         restBtn, S.rdButton ? rdBtn : null, runBtn, missBtn, S.learnHint ? learnBtn : null, forgetBtn,
-        flagBtn, addBtn, h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
-      listEl, missEl, statusEl);
+        cmpBtn, flagBtn, addBtn, h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
+      listEl, cmpEl, missEl, statusEl);
     panel.status = (t, cls) => { statusEl.className = cls || 'muted'; statusEl.textContent = t; };
     // Was nicht vorgewählt werden konnte, rot und einzeln: Spiel-Meldungen „Es fehlen: …“, „schnellstes“ ohne
     // freies Fahrzeug, fehlende AAO-Knöpfe, Anforderungen ohne Zuordnung. Mit „+“ lässt sich eine AAO ergänzen.
@@ -1932,6 +2002,40 @@
       return r;
     };
     onApplied = showRest;
+    cmpBtn.onclick = () => { cmpOpen = !cmpOpen; cmpBtn.classList.toggle('primary', cmpOpen); if (cmpOpen) showCompare(); else cmpEl.style.display = 'none'; };
+    const showCompare = async () => {
+      cmpEl.style.display = ''; cmpEl.innerHTML = '';
+      cmpEl.append(h('div', { class: 'muted' }, 'Vergleiche mit der Vorgabe …'));
+      let c = null;
+      try { c = await compareLearned(info); } catch (e) { cmpEl.innerHTML = ''; cmpEl.append(h('div', { class: 'warn' }, 'Abgleich nicht möglich: ' + e.message)); return; }
+      cmpEl.innerHTML = '';
+      if (!c) { cmpEl.append(h('div', { class: 'muted' }, 'Für diese Einsatzart ist nichts gemerkt.')); return; }
+      cmpEl.append(h('div', { class: 'laa-cmp-h' }, 'Abgleich der Merkung' + (c.variant ? ' (von Variante ' + c.key + ')' : '') + ' mit der Vorgabe von ' + info.key + ':'));
+      const aaosNow = await loadAaos();
+      const rows = [];
+      c.need.forEach((r) => {
+        const maybe = r.chance != null && r.chance < 100;
+        const lab = r.n + '× ' + r.label + (r.note ? ' (' + r.note + ')' : '') + (maybe ? ' (' + r.chance + ' %)' : '');
+        let cls; let txt;
+        if (r.have >= r.n && !r.more) { cls = 'ok'; txt = '✓ passt'; }
+        else if (r.have >= r.n) { cls = 'muted'; txt = '↑ ' + r.more + ' zu viel'; }
+        else if (maybe) { cls = 'muted'; txt = '? vielleicht nötig, gemerkt ' + r.have; }
+        else { cls = 'err'; txt = '✗ zu wenig: ' + r.have + ' von ' + r.n; }
+        const row = h('div', { class: 'laa-cmp-r' }, h('span', { class: cls }, txt), ' ', lab);
+        if (r.have < r.n) {
+          const m = resolveMapping(r.label, aaosNow, r.n - r.have);
+          if (m && /^\d+$/.test(m.aao.id)) {
+            const clicks = Math.ceil((r.n - r.have) / (m.per || 1));
+            row.append(' ', h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'In die Merkung übernehmen', onclick: () => { editLearned(m.aao.id, clicks); } }, '+ ' + clicks + '× ' + m.aao.caption));
+          }
+        }
+        rows.push(row);
+      });
+      Object.entries(c.extra).forEach(([k, n]) => rows.push(h('div', { class: 'laa-cmp-r' }, h('span', { class: 'warn' }, '+ zusätzlich'), ' ' + n + '× ' + k + ' (keine Anforderung)')));
+      if (c.water) rows.push(h('div', { class: 'laa-cmp-r muted' }, 'Wasserbedarf laut Einsatz: ' + c.water.toLocaleString('de-DE') + ' l (nicht geprüft)'));
+      if (c.transport != null && c.P) rows.push(h('div', { class: 'laa-cmp-r muted' }, 'Transport ins Krankenhaus: ' + c.transport + ' %'));
+      rows.forEach((r) => cmpEl.append(r));
+    };
     addBtn.onclick = () => { addOpen = !addOpen; refresh(); };
     restBtn.onclick = () => {
       if (applying) return;
@@ -2003,6 +2107,9 @@
       }
       forgetBtn.style.display = learned ? '' : 'none';
       addBtn.style.display = '';
+      cmpBtn.style.display = learned ? '' : 'none';
+      cmpBtn.classList.toggle('primary', cmpOpen);
+      if (cmpOpen && learned) showCompare(); else cmpEl.style.display = 'none';
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
       if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', s.title ? { title: 'Gleichwertig: ' + s.title } : null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : '')),
         s.extraLabel ? h('span', { class: 'laa-edit' },
