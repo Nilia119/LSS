@@ -43,7 +43,7 @@
       else if (k === 'checked' || k === 'disabled' || k === 'value' || k === 'selected') el[k] = v;
       else el.setAttribute(k, v === true ? '' : v);
     }
-    el.append(...kids.flat().filter((k) => k != null && k !== false));
+    el.append(...kids.flat(Infinity).filter((k) => k != null && k !== false));
     return el;
   }
 

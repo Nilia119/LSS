@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.3.4.202612311507
+// @version      1.3.4.202612311508
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Uhr, Statuszähler, Einsatzliste, Einsatzfenster, Einsatzhelfer, Gebäudeansicht, Tagescredits, Sprechwünsche, Schnellknöpfe, Kleine Helfer, Erweiterungs-Manager, Dashboard, Profil, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T15:07:24.787Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T15:08:18.085Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.3.4.202612311507';
+  const VERSION = '1.3.4.202612311508';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -14833,7 +14833,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       else if (k === 'checked' || k === 'disabled' || k === 'value' || k === 'selected') el[k] = v;
       else el.setAttribute(k, v === true ? '' : v);
     }
-    el.append(...kids.flat().filter((k) => k != null && k !== false));
+    el.append(...kids.flat(Infinity).filter((k) => k != null && k !== false));
     return el;
   }
 
