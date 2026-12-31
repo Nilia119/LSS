@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.8
+// @version      1.17.9
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.8';
+  const VERSION = '1.17.9';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -241,7 +241,9 @@
             id: String(a.id), caption: String(a.caption || '').trim(), entries,
             single: veh.length === 1 ? veh[0][0] : null,
             per: veh.length === 1 ? veh[0][1] : 1,
-            water: veh.length === 0 ? Object.keys(entries).filter((k) => /^(wasser_amount|water_amount)/.test(k)).reduce((n, k) => n + (Number(entries[k]) || 0), 0) : 0,
+            // Nur „Liter Wasser“ ohne Einschränkung: „nur TLF“ / „nur Großtankfahrzeuge“ ist eine Bedingung an die Fahrzeugart
+            // (z. B. AAO „TLF“ mit 100 l nur TLF), keine Wasser-AAO; sonst würde sie für 4.650 l 47× geklickt
+            water: veh.length === 0 && !Object.keys(entries).some((k) => /^(wasser_amount_.+|water_amount_.+)$/.test(k) && entries[k] > 0) ? Number(entries.wasser_amount || 0) : 0,
             empty: Object.keys(entries).filter((k) => entries[k] > 0).length === 0,
           };
         }).filter((a) => !a.empty);
@@ -616,7 +618,9 @@
     const fit = w.find((a) => a.water >= liters);
     if (fit) return { aao: fit, clicks: 1 };
     const big = w[w.length - 1];
-    return { aao: big, clicks: Math.ceil(liters / big.water) };
+    const clicks = Math.ceil(liters / big.water);
+    // Nie mehr als 10 Klicks für Wasser: dann lieber „ohne Zuordnung“ zeigen
+    return clicks > 10 ? null : { aao: big, clicks };
   }
 
   // Name für den Vergleich Einsatz <-> AAO: ohne [..], Groß/Klein, Sonderzeichen
