@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Gebäudeansicht
 // @namespace    lss-gebaeudeansicht
-// @version      0.2.1
+// @version      0.2.2
 // @description  Ergänzt die Seiten der Wachen: Fahrzeugtyp, zugewiesenes Personal, Status 2 und 6 per Klick, Ausbildungen auf einen Blick, Filter bei der Personalzuweisung und in Schulen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -50,7 +50,7 @@
   style.textContent = `.lga-hide{display:none!important}
   .lga-type{display:inline-block;margin:0 2px 2px 0;padding:1px 5px;border-radius:3px;background:linear-gradient(#444,#222);color:#bbb;font-size:12px;font-weight:bold;line-height:1.5;white-space:nowrap}
   .lga-crew{font-variant-numeric:tabular-nums;margin-left:6px}
-  .lga-acts{white-space:nowrap}.lga-acts .btn-group{display:inline-block;float:none}.lga-acts .btn-group>.btn{float:none}
+  .lga-acts{white-space:nowrap;text-align:right}.lga-acts a[href$="/refit"]{margin-right:12px}.lga-acts .btn-group{display:inline-block;float:none}.lga-acts .btn-group>.btn{float:none}
   .lga-acts svg{width:15px;height:12px;vertical-align:-2px;fill:currentColor}
   #lga-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0}
   #lga-bar select,#lga-ls{width:auto;display:inline-block;height:auto;padding:2px 6px}
