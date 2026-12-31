@@ -53,6 +53,7 @@
   .lga-crew{font-variant-numeric:tabular-nums;margin:0 6px}
   #lga-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0}
   #lga-bar select,#lga-ls{width:auto;display:inline-block;height:auto;padding:2px 6px}
+  #lga-ls{float:right;margin-right:6px}
   #lga-sum td,#lga-sum th{padding:2px 12px 2px 4px;font-variant-numeric:tabular-nums}
   #lga-sum td+td,#lga-sum th+th{text-align:right}
   #lga-sum .lga-gap{color:#ff8a80;font-weight:700}`;
@@ -129,7 +130,7 @@
     if (!me || me.building_type === 7 || centers.length < 2) return;
     const sel = el('select', { id: 'lga-ls', className: 'form-control input-sm', title: 'Leitstelle dieser Wache' }, ...centers.map((c) => el('option', { value: c.id }, c.caption)));
     sel.value = String(me.leitstelle_building_id);
-    nav.after(' ', sel);
+    nav.after(sel);
     sel.addEventListener('change', async () => {
       sel.disabled = true;
       try {
