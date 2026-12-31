@@ -12,7 +12,7 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T13:46:16.833Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T13:46:46.106Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
@@ -13141,7 +13141,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     const sum = document.getElementById('mission_patient_summary_' + id);
     if (single.length) single.forEach((x) => { const a = x.querySelector('.alert'); if (a) add(a.textContent, 1); });
     else if (sum) sum.querySelectorAll('.alert').forEach((a) => { const m = /^\s*([\d.]+)x\s*(.*)$/s.exec(a.textContent); if (m) add(m[2], +m[1].replace(/\./g, '')); });
-    const show = single.length && !group ? single.length > 1 : mixed;
+    const show = single.length && !group ? single.filter((x) => x.querySelector('.alert')).length > 1 : mixed;
     const text = show ? Object.entries(all).sort((a, b) => b[1] - a[1]).map(([k, n]) => num.format(n) + 'x ' + k).join(', ') : '';
     let x = box.querySelector(':scope>.lel-need');
     if (!text) { if (x) x.remove(); return; }
