@@ -16,7 +16,7 @@
   const LSZ_OPTIONS = [
     { "k": "type", "t": "bool", "d": true, "l": "Spalte mit dem Fahrzeugtyp", "s": "Fahrzeugliste" },
     { "k": "fms", "t": "bool", "d": true, "l": "Status 2 und 6 mit Klick auf den Status wechseln (Wache und Leitstelle)" },
-    { "k": "crew", "t": "bool", "d": true, "l": "Besatzung als (im Einsatz / zugewiesen / höchstens)" },
+    { "k": "crew", "t": "bool", "d": true, "l": "Zugewiesenes Personal anzeigen (grün = voll besetzt)" },
     { "k": "assign", "t": "bool", "d": true, "l": "Knopf zur Personalzuweisung" },
     { "k": "need", "t": "bool", "d": true, "l": "Personalbedarf aller Fahrzeuge der Wache", "s": "Wache" },
     { "k": "dispatch", "t": "bool", "d": true, "l": "Leitstelle direkt umstellen" },
@@ -49,7 +49,7 @@
   const style = document.createElement('style');
   style.textContent = `.lga-hide{display:none!important}
   .lga-type{display:inline-block;margin:0 2px 2px 0;padding:1px 5px;border-radius:3px;background:linear-gradient(#444,#222);color:#bbb;font-size:12px;font-weight:bold;line-height:1.5;white-space:nowrap}
-  .lga-crew{font-variant-numeric:tabular-nums;white-space:nowrap}.lga-crew b{font-weight:normal}.lga-crew .lga-few{color:#ff3b30}.lga-crew .lga-full{color:#5fd36a}
+  .lga-crew{font-variant-numeric:tabular-nums;margin-left:6px}
   .lga-acts{white-space:nowrap}.lga-acts .btn-group{display:inline-block;float:none}.lga-acts .btn-group>.btn{float:none}
   .lga-acts svg{width:15px;height:12px;vertical-align:-2px;fill:currentColor}
   #lga-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0}
@@ -97,26 +97,10 @@
       const v = r.v = byId.get(r.id);
       if (v && r.types && v.vehicle_type_caption) r.types.append(el('span', { className: 'lga-type', title: 'Eigene Fahrzeugklasse' }, v.vehicle_type_caption));
     });
-    if (!S.crew) return;
-    const crew = rows.filter((r) => r.v && r.max);
-    const show = (r, out) => {
+    if (S.crew) rows.filter((r) => r.v && r.max).forEach((r) => {
       const n = r.v.assigned_personnel_count || 0;
-      r.last.replaceChildren(el('span', { className: 'lga-crew', title: 'Im Einsatz / fest zugewiesen / höchstens' }, '(' + out + ' / ', el('b', { className: n < r.max ? 'lga-few' : 'lga-full' }, String(n)), ' / ' + r.max + ')'));
-    };
-    crew.forEach((r) => show(r, 0));
-    // Wer gerade in welchem Fahrzeug sitzt, steht nur in der Personalliste. Sie wird nur geladen, wenn etwas unterwegs ist.
-    const away = crew.filter((r) => { const f = r.tr.querySelector('.building_list_fms'); return f && !/^[126]$/.test(clean(f.textContent)); });
-    if (!away.length) return;
-    away.forEach((r) => show(r, '…'));
-    const count = {};
-    try {
-      const res = await fetch('/buildings/' + bid + '/personals', { credentials: 'include' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      new DOMParser().parseFromString(await res.text(), 'text/html').querySelectorAll('tbody tr .label a[href^="/vehicles/"]').forEach((a) => {
-        if (/^Im Fahrzeug/.test(clean(a.parentElement.textContent))) { const id = a.getAttribute('href').split('/')[2]; count[id] = (count[id] || 0) + 1; }
-      });
-      away.forEach((r) => show(r, count[r.id] || 0));
-    } catch (e) { away.forEach((r) => show(r, '?')); }
+      r.last.append(el('span', { className: 'lga-crew label label-' + (n >= r.max ? 'success' : n ? 'warning' : 'danger'), title: 'Fest zugewiesenes Personal' }, n + ' zugewiesen'));
+    });
   }
   // Umrüsten, Bearbeiten und Personal zuweisen nebeneinander
   function buttons(r) {
