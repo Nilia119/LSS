@@ -55,6 +55,7 @@
   #leh summary small{color:inherit;opacity:.85;font-size:13px}
   #leh a{color:inherit;text-decoration:underline}
   #leh-type{margin-left:8px;color:inherit;opacity:.75;font-size:16px;font-weight:400;white-space:nowrap}
+  #leh-type::after{content:attr(data-t)}
   #leh #leh-type{margin-left:4px;font-size:13px}
   #leh .leh-cols{display:flex;flex-wrap:wrap;gap:8px 30px;margin-top:6px}
   #leh .leh-cols>div{max-width:100%}
@@ -235,7 +236,12 @@
 
   // „326“, mit Variante wie in den Spieldaten: „689/abd“ oder „695-0“
   const M = info.dataset, TYPE = (M.missionType || '') + (M.overlayIndex ? '-' + M.overlayIndex : '') + (M.additiveOverlays ? '/' + M.additiveOverlays : '');
-  const typeTag = () => el('small', { id: 'leh-type', title: 'Nummer der Einsatzart' + (TYPE !== M.missionType ? ' mit Variante' : '') }, 'Typ ' + TYPE);
+  // Der Text kommt aus dem CSS, damit er beim Auslesen des Einsatznamens nicht mitgelesen wird
+  const typeTag = () => {
+    const t = el('small', { id: 'leh-type', title: 'Nummer der Einsatzart' + (TYPE !== M.missionType ? ' mit Variante' : '') });
+    t.dataset.t = 'Typ ' + TYPE;
+    return t;
+  };
   const h1 = document.getElementById('missionH1');
   if (S.type === 'title' && M.missionType && h1) {
     const name = [...h1.childNodes].filter((n) => n.nodeType === 3 && n.data.trim()).pop();
@@ -277,7 +283,7 @@
       localStorage.setItem(STORE_KEY, JSON.stringify(saved));
     });
     if (box) { box.replaceWith(next); box = next; } else { box = next; put(); }
-    if (S.type === 'box' && M.missionType) box.querySelector('summary').append(' ', typeTag());
+    if (S.type === 'box' && M.missionType) box.querySelector('summary').firstChild.after(' ', typeTag());
     mark(st, d.at);
   }
   // Frisch laden. old = gemerkter Stand, der bis dahin stehen bleibt
