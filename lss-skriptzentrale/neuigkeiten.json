@@ -10,6 +10,8 @@
     "Neue Erweiterung für die Einsatzliste: Restzeiten für Einsätze, Patienten und Abpumpen, Credits im Durchschnitt und Zahl der Patienten.",
     "Einsätze lassen sich anheften, einklappen und ab einer einstellbaren Zahl Credits mit einem Klick im Verband freigeben.",
     "Zeitlich begrenzte Einsätze bekommen ein Symbol passend zur Jahreszeit."] },
+  { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.1.2", "text": [
+    "Zahl und Anteil stehen jetzt direkt in den farbigen Feldern. Status ohne Fahrzeuge sind ausgeblendet (einstellbar)."] },
   { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.1.1", "text": [
     "Status 5 sieht im Zähler jetzt genauso aus wie in der Funkliste: kräftig rot und ohne Blinken."] },
   { "datum": "2026-12-31", "modul": "uhr", "version": "0.1.1", "text": [
