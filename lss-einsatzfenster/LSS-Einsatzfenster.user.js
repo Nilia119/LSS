@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.1.1
+// @version      0.1.2
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -16,7 +16,7 @@
   const LSZ_OPTIONS = [
     { "k": "missing", "t": "bool", "d": true, "l": "Fehlende Fahrzeuge als Tabelle mit Anfahrt, Auswahl und Rest", "s": "Kopf des Einsatzes" },
     { "k": "age", "t": "bool", "d": true, "l": "Eingang und Alter des Einsatzes" },
-    { "k": "ageMark", "t": "bool", "d": true, "l": "Farbiger Rahmen nach Alter (gelb = von gestern, rot = wird ab 3 Uhr gelöscht)" },
+    { "k": "ageMark", "t": "bool", "d": true, "l": "Farbiger Rahmen um die Zeit (gelb = von gestern, rot = wird ab 3 Uhr gelöscht)" },
     { "k": "loadMore", "t": "bool", "d": true, "l": "Knopf „Mehr Fahrzeuge laden“ auch oben" },
     { "k": "patients", "t": "bool", "d": true, "l": "Zusammenfassung, was die Patienten brauchen", "s": "Patienten" },
     { "k": "patTime", "t": "bool", "d": true, "l": "Restzeit je Patient" },
@@ -149,7 +149,7 @@
   #lef-wrap{display:inline-block;max-width:100%;overflow-x:auto;margin-bottom:6px}
   .lef-hide{display:none!important}
   .lef-n{margin-left:4px}
-  .lef-day1{outline:3px solid #ffd21f;outline-offset:-3px}.lef-day2{outline:3px solid #ff2d2d;outline-offset:-3px}
+  .lef-age{display:inline-block;margin-left:8px;padding:0 5px;border:2px solid transparent;border-radius:3px;white-space:nowrap}.lef-age.lef-day1{border-color:#ff0}.lef-age.lef-day2{border-color:#f00}
   .lef-aao{outline:${Math.min(8, Math.max(1, +S.aaoWidth || 2))}px solid ${/^#[0-9a-f]{6}$/i.test(S.aaoColor) ? S.aaoColor : '#7d026b'}}
   #lef-sel{color:#fff;margin:0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .lef-pt{float:right;font-variant-numeric:tabular-nums}`;
@@ -244,16 +244,16 @@
   function drawAge() {
     const gen = new Date(info.getAttribute('data-generation-time'));
     if (isNaN(gen)) return;
-    const fmt = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    const line = el('small', { title: 'Eingang des Einsatzes. Das Spiel löscht ihn ab ' + fmt.format(new Date(gen.getFullYear(), gen.getMonth(), gen.getDate() + 2, 3)) + ' Uhr.' });
-    info.append(el('br'), line);
+    const day = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' }), time = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const line = el('small', { className: 'lef-age', title: 'Eingang des Einsatzes am ' + day.format(gen) + ' um ' + time.format(gen) + ' Uhr. Das Spiel löscht ihn am ' + day.format(new Date(gen.getFullYear(), gen.getMonth(), gen.getDate() + 2)) + ' ab 3 Uhr.' });
+    const addr = [...info.children].filter((x) => x.tagName === 'SMALL').pop();
+    if (addr) addr.after(line); else info.append(line);
     const upd = () => {
-      const h = (Date.now() - gen) / 3600000;
-      const txt = h < 1 ? Math.max(0, Math.floor(h * 60)) + ' Min.' : h < 48 ? Math.floor(h) + ' Std.' : Math.floor(h / 24) + ' Tagen';
-      line.textContent = '🕒 ' + fmt.format(gen) + ' Uhr, vor ' + txt;
-      const box = (info.parentElement || info).classList, d = S.ageMark ? dayDiff(gen, new Date()) : 0;
-      box.toggle('lef-day1', d === 1);
-      box.toggle('lef-day2', d >= 2);
+      const h = (Date.now() - gen) / 3600000, d = dayDiff(gen, new Date());
+      const ago = h < 1 ? Math.max(0, Math.floor(h * 60)) + ' Min.' : h < 48 ? Math.floor(h) + ' Std.' : Math.floor(h / 24) + ' Tagen';
+      line.textContent = '🕒 ' + (['heute', 'gestern', 'vorgestern'][d] || day.format(gen)) + ' ' + time.format(gen) + ' Uhr, vor ' + ago;
+      line.classList.toggle('lef-day1', S.ageMark && d === 1);
+      line.classList.toggle('lef-day2', S.ageMark && d >= 2);
     };
     upd();
     setInterval(upd, 60000);
