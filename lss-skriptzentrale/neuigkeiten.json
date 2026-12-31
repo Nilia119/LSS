@@ -18,6 +18,8 @@
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
     "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.3", "text": [
+    "Freigeben, Anheften und Einklappen stehen jetzt rechts, links steht nur noch der Alarm-Knopf."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.2", "text": [
     "Der Bedarf der Patienten steht immer in der Reihenfolge RTH, OrgL, LNA, NEF, RTW. Die Summe heißt jetzt „Es fehlt“."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.16.0", "text": [

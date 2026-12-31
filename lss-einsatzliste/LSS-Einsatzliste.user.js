@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.5.2
+// @version      0.5.3
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -50,11 +50,12 @@
   style.textContent = `
   [id^=mission_list]:has(>.lel-pin){display:flex;flex-direction:column}
   [id^=mission_list]>.lel-pin{order:-1}
-  .lel-btns{display:inline-flex;gap:2px;margin:0 4px 0 2px;vertical-align:middle}
+  .lel-btns{display:inline-flex;gap:2px}
+  .lel-info>span:empty{display:none}
   .lel-pin .lel-b-pin{color:#e0a100}
   .lel-fold .panel-body{display:none}
   .missionSideBarEntry .panel-heading{display:flow-root}
-  .lel-info{float:right;margin-left:8px;font-size:12px;opacity:.9;display:inline-flex;gap:8px;font-variant-numeric:tabular-nums}
+  .lel-info{float:right;margin-left:8px;font-size:12px;opacity:.9;display:inline-flex;gap:8px;font-variant-numeric:tabular-nums;align-items:center}
   /* Credits zwischen Symbol und Balken: feste Breite, damit alle Balken gleich beginnen */
   .missionSideBarEntry .row:has(>.lel-col){display:flex}
   .missionSideBarEntry .row:has(>.lel-col)::before,.missionSideBarEntry .row:has(>.lel-col)::after{display:none}
@@ -351,8 +352,6 @@
       }
       L.btns = btns;
       btns.querySelectorAll('button').forEach((b) => { b.type = 'button'; });
-      const alarm = document.getElementById('alarm_button_' + id);   // der wichtigste Knopf bleibt ganz links
-      if (alarm && alarm.parentElement === head) alarm.after(btns); else head.prepend(btns);
       L.info = el('span', 'lel-info');
       L.time = el('span', 'lel-time', '');
       L.pat = el('span', 'lel-pat', null, 'Patienten');
@@ -360,7 +359,7 @@
       L.pat.append(el('span', 'glyphicon glyphicon-bed'), L.patN);
       L.pris = el('span', '', '', 'Gefangene');
       L.ev = el('span', '', '', 'Zeitlich begrenzter Einsatz');
-      L.info.append(L.ev, L.pat, L.pris);
+      L.info.append(L.ev, L.pat, L.pris, btns);
       const bar = document.getElementById('mission_bar_outer_' + id);
       (bar || L.info).append(L.time);
       head.prepend(L.info);   // steht rechts oben, die Beschriftung bricht daneben um
@@ -385,7 +384,7 @@
       b.type = 'button';
       b.append(el('span', 'glyphicon glyphicon-share-alt'));
       b.addEventListener('click', () => share(id, b));
-      L.btns.append(b);
+      L.btns.prepend(b);   // vorn, damit Anheften und Einklappen immer an derselben Stelle stehen
     } else if (!may && L.share) { L.share.remove(); L.share = null; }
     if (L.cr) setText(L.cr, d.average_credits ? '~ ' + num.format(d.average_credits) : '');
     patients(id);
