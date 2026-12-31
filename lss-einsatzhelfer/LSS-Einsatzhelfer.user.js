@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzhelfer
 // @namespace    lss-einsatzhelfer
-// @version      0.6.0
+// @version      0.6.1
 // @description  Zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht: Fahrzeuge mit Wahrscheinlichkeit, Patienten, Gefangene, Wasser, Personal, Credits und mögliche weitere Einsätze.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -189,13 +189,16 @@
       return k === 'Dauer' || k === 'Pumpeneinsatz' ? [k + ': ', el('b', {}, r.v)] : k === r.k ? [k + ': ', el('b', {}, num(r.v))] : [el('b', {}, r.v), ' ' + k];
     }).concat(skilled, gear.map((v) => [v.name + ': ', el('b', {}, v.n)]))));
     if (S.patients && (pat.length || chances.size)) {
-      const now = document.querySelectorAll('.mission_patient').length;
-      const items = now ? [[el('b', {}, String(now)), ' aktuell']] : [];
+      const items = [];
       const get = (re) => { const i = pat.findIndex((r) => re.test(r.k)); return i < 0 ? null : pat.splice(i, 1)[0].v; };
       const max = get(/^Maximale Patienten/), min = get(/^Mindest/), spec = get(/^Fachrichtung/), tr = get(/transportiert/), first = get(/^Erstversorger/);
       if (max || min) items.push([el('b', {}, min && max && min !== max ? min + ' bis ' + max : max || min), ' möglich']);
       if (tr) items.push([el('b', {}, tr + ' %'), ' Transport ins Krankenhaus']);
-      chances.forEach((v, k) => items.push([el('b', {}, v + ' %'), ' ' + k]));
+      // Die Angaben bauen aufeinander auf: NEF nur bei Transport, RTH/ITH nur bei NEF. In Klammern steht, was wirklich herauskommt.
+      const base = tr ? +tr : 100, nef = chances.has('NEF') ? +chances.get('NEF') : 100;
+      const real = (v, k) => (k === 'NEF' ? v * base / 100 : /^(RTH|ITH)/.test(k) ? v * nef * base / 1e4 : +v);
+      const pct = (x) => (x > 0 && x < 0.1 ? 'unter 0,1' : (Number.isInteger(x) ? '' : '~') + (Math.round(x * 10 + 1e-9) / 10).toLocaleString('de-DE')) + ' %';
+      chances.forEach((v, k) => { const x = Math.round(real(+v, k) * 1e4) / 1e4; items.push([el('b', {}, v + ' %'), ' ' + k, x !== +v ? el('span', { className: 'leh-p', title: 'Tatsächliche Wahrscheinlichkeit je Patient' }, pct(x)) : null].filter(Boolean)); });
       if (first) items.push([el('b', {}, first + ' %'), ' vom Ersthelfer voll behandelbar']);
       if (spec) items.push(['Fachrichtung: ' + spec]);
       pat.forEach((r) => items.push([r.k + ': ' + num(r.v)]));
