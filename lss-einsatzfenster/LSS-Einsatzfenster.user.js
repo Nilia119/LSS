@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.2.2
+// @version      0.3.0
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -14,14 +14,14 @@
   const LSZ_KIND = 'erweiterung';
   const STORE_KEY = 'lssEinsatzfenster.v1';
   const LSZ_OPTIONS = [
-    { "k": "missing", "t": "bool", "d": true, "l": "Fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl (rot = es fehlt noch etwas, grün = alles unterwegs oder ausgewählt)", "s": "Kopf des Einsatzes" },
+    { "k": "missing", "t": "bool", "d": true, "l": "Fehlende Fahrzeuge, Personal, Wasser und Sonderlöschmittel als Tabelle mit Anfahrt und Auswahl (rot = es fehlt noch etwas, grün = alles unterwegs oder ausgewählt)", "s": "Kopf des Einsatzes" },
     { "k": "age", "t": "bool", "d": true, "l": "Eingang und Alter des Einsatzes" },
     { "k": "ageMark", "t": "bool", "d": true, "l": "Farbiger Rahmen um die Zeit (gelb = von gestern, rot = wird in der kommenden Nacht ab 3 Uhr gelöscht, ab 20 Uhr am Vorabend)" },
     { "k": "loadMore", "t": "bool", "d": true, "l": "Knopf „Mehr Fahrzeuge laden“ auch oben" },
     { "k": "patients", "t": "bool", "d": true, "l": "Zusammenfassung, was die Patienten brauchen", "s": "Patienten" },
     { "k": "patTime", "t": "bool", "d": true, "l": "Restzeit je Patient" },
     { "k": "patFold", "t": "num", "d": 12, "l": "Patienten einklappen ab dieser Zahl (0 = nie)" },
-    { "k": "aaoCount", "t": "bool", "d": true, "l": "Zählen, wie oft eine AAO angeklickt wurde", "s": "AAO und Auswahl" },
+    { "k": "aaoCount", "t": "bool", "d": false, "l": "Zählen, wie oft eine AAO angeklickt wurde", "s": "AAO und Auswahl" },
     { "k": "aaoMark", "t": "bool", "d": true, "l": "Angeklickte AAO umranden" },
     { "k": "aaoColor", "t": "color", "d": "#7d026b", "l": "Farbe der Umrandung" },
     { "k": "aaoWidth", "t": "num", "d": 2, "l": "Breite der Umrandung in Pixel" },
@@ -177,46 +177,94 @@
     document.querySelectorAll('.vehicle_checkbox:checked').forEach((c) => m.set(c.value, c));
     return [...m.values()];
   }
-  const driving = () => [...document.querySelectorAll('#mission_vehicle_driving tbody a[vehicle_type_id]')].map((a) => +a.getAttribute('vehicle_type_id'));
+  // Fahrzeuge als { id, type }: unterwegs und ausgewählt
+  const driving = () => [...document.querySelectorAll('#mission_vehicle_driving tbody a[vehicle_type_id]')].map((a) => ({ id: ((a.getAttribute('href') || '').match(/vehicles\/(\d+)/) || [])[1], type: +a.getAttribute('vehicle_type_id') }));
+  const chosen = () => selected().map((c) => ({ id: c.value, type: +c.getAttribute('vehicle_type_id') }));
 
   /* ---------- Fehlende Fahrzeuge ---------- */
-  let wrap = null, needs = [], more = false;   // more = das Spiel meldet noch anderes, z. B. Personal oder Wasser
+  let wrap = null, needs = [], more = false;   // more = das Spiel meldet etwas, das sich nicht zerlegen lässt
+  const DATA = window.__lssData, TYPES = (DATA && DATA.types) || {};
+
+  /* Personal: gezählt wird die Besatzung der Fahrzeuge, die zur jeweiligen Organisation gehören. */
+  const has = (t, list) => !!TYPES[t] && (TYPES[t][3] || []).some((x) => list.includes(x));
+  const medic = (t) => has(t, [2, 5, 20]) || (has(t, [12]) && !has(t, [0]));
+  const STAFF = [
+    [/^Feuerwehr(leute|m[aä]nn|frau|kr[aä]ft)/i, (t) => has(t, [0]) && !medic(t)],
+    [/^Polizist|^Polizeibeamt/i, (t) => has(t, [6, 11, 13, 17, 19, 24, 29])],
+    [/^THW-?(ler|Helfer|Kr[aä]ft)/i, (t) => has(t, [9])],
+    [/^Rettungsdienst(ler|mitarbeiter|personal)|^Sanitäter/i, medic],
+    [/Reiterstaffel/i, (t) => [134, 135, 136, 137].includes(t)],
+    [/^(Personen?.*)?GW-Wasserrettung/i, (t) => t === 64]
+  ];
+  let crews = null;   // Fahrzeug -> selbst eingestellte Höchstbesatzung
+  function loadCrews() {
+    if (crews || !DATA || !DATA.vehicles) return;
+    crews = {};
+    DATA.vehicles().then((l) => { l.forEach((v) => { if (v.max_personnel_override != null) crews[v.id] = v.max_personnel_override; }); later(); }).catch(() => {});
+  }
+  const crewOf = (v) => (crews && crews[v.id] != null ? crews[v.id] : (TYPES[v.type] || [])[1] || 0);
+
+  /* Wasser, Sonderlöschmittel und Pumpleistung rechnet das Spiel in seinen Balken selbst aus, mit allen Zuschlägen. */
+  const BARS = [['water', /wasser/i, 'Wasser'], ['foam', /sonderl|schaum/i, 'Sonderlöschmittel'], ['pump', /pump/i, 'Pumpleistung']];
+  const barBox = (k) => document.querySelector('[id^="mission_' + k + '_holder_"]');
+  function barState(k) {
+    const h = barBox(k), any = h && h.querySelector('[data-need_water]');
+    if (!any) return null;
+    const num = (c) => { const x = h.querySelector('[class*="mission_water_bar_' + c + '_"]'), m = x && x.textContent.match(/:\s*(-?[\d.]+)/); return m ? Math.max(0, +m[1].replace(/\./g, '')) : 0; };
+    return { n: Math.max(0, +any.getAttribute('data-need_water') - num('at_mission')), d: num('driving'), s: num('selected') };
+  }
+
+  // „Fehlende Fahrzeuge: 2 A, 1 B. Es fehlen: 3 C.“ -> [[2, 'A'], [1, 'B'], [3, 'C']], sonst null
+  function parts(text) {
+    const t = clean(text).replace(/^[^:]*:\s*/, '').replace(/\.\s+[^:,\d]*:\s*(?=\d)/g, ', ');
+    const l = t.split(/[,;]\s*(?=\d)/).filter(Boolean).map((x) => x.match(/^([\d.]+)\s*x?\s*(.+?)[.,;]?$/));
+    return l.length && l.every(Boolean) ? l.map((m) => [+m[1].replace(/\./g, ''), m[2]]) : null;
+  }
+  function toNeed(n, name, kind) {
+    const staff = STAFF.find((x) => x[0].test(name));
+    if (staff) { loadCrews(); return { n, name, fits: DATA ? staff[1] : null, crew: true }; }
+    const bar = kind !== 'vehicles' && BARS.find((x) => x[1].test(name));
+    if (bar) return { n, name, bar: bar[0] };
+    const types = kind === 'personnel' ? null : typesFor(name);
+    return { n, name, fits: types ? (t) => types.includes(t) : null };
+  }
   function readNeeds() {
     const box = document.getElementById('missing_text');
-    const src = box && box.querySelector('[data-requirement-type="vehicles"]');
-    needs = [];
-    if (src) {
-      const t = clean(src.textContent).replace(/^[^:]*:\s*/, '');
-      const parts = t.split(/[,;]\s*(?=\d)/).filter(Boolean).map((x) => x.match(/^([\d.]+)\s*x?\s*(.+?)[.,;]?$/));
-      // Unerwarteter Text: dann bleibt die Meldung des Spiels stehen
-      if (parts.length && parts.every(Boolean)) needs = parts.map((m) => ({ n: +m[1].replace(/\./g, ''), name: m[2], types: typesFor(m[2]) }));
+    needs = []; more = false;
+    let foreign = false;
+    if (box) {
+      [...box.children].forEach((c) => {
+        const text = clean(c.textContent), kind = c.getAttribute('data-requirement-type');
+        if (!text) return;
+        if (!kind && c.querySelector('table')) { foreign = true; return; }   // Tabelle eines anderen Skripts
+        const l = kind || /fehl/i.test(text) ? parts(text) : null;
+        c.classList.toggle('lef-hide', !!l);
+        if (l) l.forEach(([n, name]) => needs.push(toNeed(n, name, kind))); else more = true;
+      });
+      if (needs.length) BARS.forEach(([k, , name]) => { const b = barState(k); if (b && b.n && !needs.some((x) => x.bar === k)) needs.push({ n: b.n, name, bar: k }); });
     }
     if (!wrap && needs.length) { wrap = el('div', { id: 'lef-wrap' }); box.before(wrap); }
     if (wrap) wrap.classList.toggle('lef-hide', !needs.length);
-    if (box) {
-      if (src) src.classList.toggle('lef-hide', !!needs.length);
-      more = [...box.children].some((c) => !c.classList.contains('lef-hide') && clean(c.textContent));
-      box.classList.toggle('lef-hide', !!needs.length && !more);
-    }
+    if (box) box.classList.toggle('lef-hide', !!needs.length && !more && !foreign);
     drawNeeds();
   }
   function drawNeeds() {
     if (!wrap || !needs.length) return;
-    const drv = driving(), sel = selected().map((c) => +c.getAttribute('vehicle_type_id'));
-    const count = (list, types) => list.filter((t) => types.includes(t)).length;
+    const drv = driving(), sel = chosen();
+    const count = (list, r) => list.filter((v) => r.fits(v.type)).reduce((a, v) => a + (r.crew ? crewOf(v) : 1), 0);
+    const show = (v) => (v == null ? '?' : v.toLocaleString('de-DE'));
     let open = 0;
     const rows = needs.map((r) => {
-      const d = r.types ? count(drv, r.types) : null, s = r.types ? count(sel, r.types) : null;
-      const rest = r.types ? Math.max(0, r.n - d - s) : r.n;
-      const show = (v) => (v == null ? '?' : String(v));
+      const x = r.bar ? barState(r.bar) : r.fits ? { n: r.n, d: count(drv, r), s: count(sel, r) } : null;
+      const n = x ? x.n : r.n, rest = x ? Math.max(0, n - x.d - x.s) : n;
       open += rest;
-      return el('tr', { className: rest ? '' : 'lef-ok', title: r.types ? '' : 'Für diese Anforderung ist kein Fahrzeugtyp hinterlegt, Anfahrt und Auswahl zählen hier nicht mit.' },
-        el('td', {}, r.name), el('td', {}, show(d)), el('td', {}, String(r.n)), el('td', {}, rest ? String(rest) : '✓'), el('td', {}, show(s)));
+      return el('tr', { className: rest ? '' : 'lef-ok', title: !x ? 'Diese Anforderung ist hier nicht hinterlegt, Anfahrt und Auswahl zählen nicht mit.' : r.crew ? 'Gezählt wird die volle Besatzung der Fahrzeuge.' : '' },
+        el('td', {}, r.name), el('td', {}, show(x && x.d)), el('td', {}, show(n)), el('td', {}, rest ? show(rest) : '✓'), el('td', {}, show(x && x.s)));
     });
     // Ab zwei Anforderungen zwei Tabellen: nebeneinander, wenn Platz ist, sonst untereinander.
     // „Noch offen“ und nicht „Noch benötigt“: Daran erkennt der Alarm-Assistent fremde Tabellen, er soll hier die Meldung des Spiels lesen.
     const half = rows.length > 1 ? Math.ceil(rows.length / 2) : 1;
-    const table = (part) => el('table', {}, el('thead', {}, el('tr', {}, ...['Fahrzeug', 'Anfahrt', 'Fehlend', 'Noch offen', 'Ausgewählt'].map((x) => el('th', {}, x)))), el('tbody', {}, ...part));
+    const table = (part) => el('table', {}, el('thead', {}, el('tr', {}, ...['Anforderung', 'Anfahrt', 'Fehlend', 'Noch offen', 'Ausgewählt'].map((x) => el('th', {}, x)))), el('tbody', {}, ...part));
     wrap.classList.toggle('lef-done', !open && !more);
     wrap.replaceChildren(...[rows.slice(0, half), rows.slice(half)].filter((x) => x.length).map(table));
   }
@@ -351,6 +399,7 @@
     if (box) new MutationObserver(readNeeds).observe(box, { childList: true });
     const drv = document.querySelector('#mission_vehicle_driving tbody');
     if (drv) new MutationObserver(later).observe(drv, { childList: true });
+    BARS.forEach(([k]) => { const h = barBox(k); if (h) new MutationObserver(later).observe(h, { childList: true, subtree: true }); });
   }
   // Das Spiel schreibt nach jeder Änderung der Auswahl die Zahl am Knopf „Alarmieren“ neu
   document.querySelectorAll('.vehicle_amount_selected').forEach((x) => new MutationObserver(later).observe(x, { childList: true, characterData: true, subtree: true }));

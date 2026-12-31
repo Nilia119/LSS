@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.0", "text": [
+    "Der Kasten „Fehlende Fahrzeuge“ berücksichtigt jetzt auch Personal, Wasser, Sonderlöschmittel und Pumpleistung und wird erst grün, wenn auch das gedeckt ist.",
+    "Der Zähler an den angeklickten AAO ist ab Werk aus."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.2.2", "text": [
     "Der Rahmen um die Zeit wird schon ab 20 Uhr am Vorabend rot, wenn das Spiel den Einsatz in der kommenden Nacht löscht."] },
   { "datum": "2026-12-31", "modul": "dashboard", "version": "0.1.0", "text": [
