@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.3.0.202612310912
+// @version      1.3.0.202612310921
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Uhr, Statuszähler, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T09:12:49.039Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T09:21:34.559Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.3.0.202612310912';
+  const VERSION = '1.3.0.202612310921';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -12706,6 +12706,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   style.textContent = '#lss-sz{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:12px;font-weight:normal}' +
     '#lss-sz button{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;color:inherit;font-variant-numeric:tabular-nums}' +
     '#lss-sz button[aria-pressed=false]{opacity:.45;text-decoration:line-through}' +
+    '#lss-sz .building_list_fms{background-image:none!important;animation:none!important}' +   // das Spiel lässt die 5 blinken
     '#lss-sz .alarm{outline:2px solid #f0b44c;outline-offset:2px;border-radius:3px}';
   document.head.append(style, rules);
 
