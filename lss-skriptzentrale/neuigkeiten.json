@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.6.2", "text": [
+    "Bei mehreren Patienten steht darunter eine Summe: wie viele Transporte, NEF und RTH zu erwarten sind."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.6.1", "text": [
     "Hinter NEF und RTH steht die tatsächliche Wahrscheinlichkeit, zum Beispiel 30 % NEF bei 70 % Transport = 21 %. Die Zeile „aktuell“ bei den Patienten entfällt."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.7", "text": [
