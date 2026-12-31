@@ -149,7 +149,7 @@
   #lef-wrap{display:inline-block;max-width:100%;overflow-x:auto;margin-bottom:6px}
   .lef-hide{display:none!important}
   .lef-n{margin-left:4px}
-  .lef-age{display:inline-block;margin-left:8px;padding:0 5px;border:2px solid transparent;border-radius:3px;white-space:nowrap}.lef-age.lef-day1{border-color:#ffd21f}.lef-age.lef-day2{border-color:#ff2d2d}
+  .lef-age{display:inline-block;margin-left:8px;padding:0 5px;border:2px solid transparent;border-radius:3px;white-space:nowrap}.lef-age.lef-day1{border-color:#ff0}.lef-age.lef-day2{border-color:#f00}
   .lef-aao{outline:${Math.min(8, Math.max(1, +S.aaoWidth || 2))}px solid ${/^#[0-9a-f]{6}$/i.test(S.aaoColor) ? S.aaoColor : '#7d026b'}}
   #lef-sel{color:#fff;margin:0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .lef-pt{float:right;font-variant-numeric:tabular-nums}`;
