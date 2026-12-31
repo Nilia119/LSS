@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Filter über den Krankenhäusern und Zellen bei einem Sprechwunsch, nach Entfernung, Abgabe, Fachabteilung und freien Plätzen."] },
   { "datum": "2026-12-31", "modul": "tagescredits", "version": "0.1.0", "text": [
     "Neue Erweiterung: Die Tageszusammenfassung der Credits zeigt Einnahmen, Ausgaben und Ergebnis nach Gruppen. Ein Klick auf eine Gruppe filtert die Tabelle."] },
   { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.1.0", "text": [
