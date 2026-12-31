@@ -372,6 +372,8 @@
   .lsz-opts{margin-top:8px;padding-top:4px;border-top:1px solid var(--line)}
   #lsz-box .lsz-opt{margin:0 0 6px}
   #lsz-box .lsz-opt input[type=checkbox]{margin:0}
+  #lsz-box .lsz-pair>label{min-width:270px}
+  #lsz-box .lsz-with{display:inline-flex;align-items:center;gap:6px}
   mark.lsz-hit{background:var(--warn);color:#000;border-radius:2px;padding:0 1px}
   `;
   // Die Menüeinträge der Module werden ausgeblendet: geöffnet wird über die Skriptzentrale
@@ -623,7 +625,8 @@
   /* ---------- Erweiterungen ----------
    * Kleine Ergänzungen der Spielseiten. Ein Modul gehört dazu, wenn es `const LSZ_KIND = 'erweiterung'` enthält.
    * Seine Einstellungen beschreibt es als JSON in `const LSZ_OPTIONS = […];`, die Oberfläche dafür entsteht hier:
-   * { "k": Schlüssel, "t": bool | num | color | text | select, "d": Vorgabe, "l": Beschriftung, "h": Hinweis, "o": [[Wert, Text]], "s": Überschrift davor }
+   * { "k": Schlüssel, "t": bool | num | color | text | select, "d": Vorgabe, "l": Beschriftung, "h": Hinweis, "o": [[Wert, Text]], "s": Überschrift davor,
+   *   "m": Höchstwert bei num (dann nur ganze Zahlen), "if": Wert } – mit "if" steht das Feld in der Zeile der Auswahl davor und nur, solange dort dieser Wert gewählt ist
    */
   let extOpen = null, extDirty = false;
   function extValues(m) {
@@ -642,9 +645,10 @@
     let inp;
     if (o.t === 'bool') inp = h('input', { type: 'checkbox', id, checked: !!val, onchange: () => extSet(m, o.k, inp.checked) });
     else if (o.t === 'select') inp = h('select', { id, onchange: () => extSet(m, o.k, inp.value) }, o.o.map(([v, l]) => h('option', { value: v, selected: v === val }, l)));
-    else inp = h('input', { type: { num: 'number', color: 'color' }[o.t] || 'text', id, value: val, min: o.t === 'num' ? '0' : null, style: o.t === 'num' ? { width: '90px' } : null,
-      onchange: () => { if (o.t !== 'num') extSet(m, o.k, inp.value); else if (inp.value !== '' && +inp.value >= 0) extSet(m, o.k, +inp.value); else inp.value = extValues(m)[o.k]; } });
+    else inp = h('input', { type: { num: 'number', color: 'color' }[o.t] || 'text', id, value: val, min: o.t === 'num' ? '0' : null, max: o.m != null ? String(o.m) : null, style: o.t === 'num' ? { width: o.m != null ? '60px' : '90px' } : null,
+      onchange: () => { if (o.m != null && inp.value !== '' && +inp.value >= 0) inp.value = Math.min(o.m, Math.round(+inp.value)); if (o.t !== 'num') extSet(m, o.k, inp.value); else if (inp.value !== '' && +inp.value >= 0) extSet(m, o.k, +inp.value); else inp.value = extValues(m)[o.k]; } });
     const lab = h('label', { for: id, style: { margin: 0, fontWeight: 'normal' } }, o.l);
+    if (o.if != null) return h('span', { class: 'lsz-with' }, inp, lab);
     return [o.s ? h('h5', { class: 'lsz-group' }, o.s) : null,
       h('div', { class: 'row lsz-opt' }, o.t === 'bool' ? [inp, lab] : [lab, inp], o.h ? h('span', { class: 'muted', style: { fontSize: '12px' } }, o.h) : null)];
   }
@@ -661,7 +665,14 @@
         if (extOpen === m.id) {
           btn.setAttribute('aria-expanded', 'true');
           const v = extValues(m);
-          box.append(...m.options.flatMap((o) => extField(m, o, v[o.k])).filter(Boolean));
+          m.options.forEach((o) => {
+            const el = extField(m, o, v[o.k]);
+            if (o.if == null) { box.append(...el.filter(Boolean)); return; }
+            const row = box.lastElementChild, sel = row.querySelector('select');
+            const show = () => { el.style.display = sel.value === o.if ? '' : 'none'; };
+            row.classList.add('lsz-pair'); row.append(el);
+            sel.addEventListener('change', show); show();
+          });
           card.querySelector('.lsz-main').append(box);
         }
       }
