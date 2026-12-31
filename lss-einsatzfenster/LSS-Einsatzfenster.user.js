@@ -179,7 +179,7 @@
   const driving = () => [...document.querySelectorAll('#mission_vehicle_driving tbody a[vehicle_type_id]')].map((a) => +a.getAttribute('vehicle_type_id'));
 
   /* ---------- Fehlende Fahrzeuge ---------- */
-  let wrap = null, needs = [];
+  let wrap = null, needs = [], more = false;   // more = das Spiel meldet noch anderes, z. B. Personal oder Wasser
   function readNeeds() {
     const box = document.getElementById('missing_text');
     const src = box && box.querySelector('[data-requirement-type="vehicles"]');
@@ -194,8 +194,8 @@
     if (wrap) wrap.classList.toggle('lef-hide', !needs.length);
     if (box) {
       if (src) src.classList.toggle('lef-hide', !!needs.length);
-      const rest = [...box.children].some((c) => !c.classList.contains('lef-hide') && clean(c.textContent));
-      box.classList.toggle('lef-hide', !!needs.length && !rest);
+      more = [...box.children].some((c) => !c.classList.contains('lef-hide') && clean(c.textContent));
+      box.classList.toggle('lef-hide', !!needs.length && !more);
     }
     drawNeeds();
   }
@@ -216,7 +216,7 @@
     // „Noch offen“ und nicht „Noch benötigt“: Daran erkennt der Alarm-Assistent fremde Tabellen, er soll hier die Meldung des Spiels lesen.
     const half = rows.length > 1 ? Math.ceil(rows.length / 2) : 1;
     const table = (part) => el('table', {}, el('thead', {}, el('tr', {}, ...['Fahrzeug', 'Am Einsatzort fehlend', 'Auf Anfahrt', 'Ausgewählt', 'Noch offen'].map((x) => el('th', {}, x)))), el('tbody', {}, ...part));
-    wrap.classList.toggle('lef-done', !open);
+    wrap.classList.toggle('lef-done', !open && !more);
     wrap.replaceChildren(...[rows.slice(0, half), rows.slice(half)].filter((x) => x.length).map(table));
   }
 
