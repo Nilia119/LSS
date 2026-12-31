@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.16.2
+// @version      1.16.3
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.16.2';
+  const VERSION = '1.16.3';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1699,10 +1699,15 @@
         if (!m) return true;
         const types = typesOfName(m[2].trim());
         if (!types.length) return true;
-        if (newOf(types) >= Number(m[1])) { resolved.push(item); return false; }
-        return true;
+        const have = newOf(types);
+        if (have >= Number(m[1])) { resolved.push(item); return false; }
+        return have > 0 ? (Number(m[1]) - have) + ' ' + m[2].trim() : true;
       };
-      gameMsgs.forEach((m) => String(m).replace(/^.*?Es fehlen:?\s*/i, '').replace(/\.\s*$/, '').split(/\s*,\s*(?=\d)/).forEach((x) => { if (stillMissing(x.trim())) missing.push(x.trim()); }));
+      // Eine Meldung kann mehrere Sätze enthalten: „Es fehlen: 3 leBefKw. Es fehlen: 9 GruKw. …“
+      const msgItems = (m) => String(m).split(/Es fehlen:?/i).map((x) => x.trim().replace(/[.\s]+$/, ''))
+        .filter(Boolean).flatMap((x) => x.split(/\s*,\s*(?=\d)/)).map((x) => x.trim()).filter(Boolean);
+      const openItems = [];
+      gameMsgs.forEach((m) => msgItems(m).forEach((x) => { const r = stillMissing(x); if (r) { const t = r === true ? x : r; missing.push(t); openItems.push(t); } }));
       plan.steps.forEach((st) => {
         if (st.kind === 'fastest' && st.short) {
           const left = Math.max(1, (st.n || 0) - (st.picked || []).length);
@@ -1719,8 +1724,14 @@
       LAST_GAME_MSGS = gameMsgs.slice();
       const swapTxt = plan.steps.filter((s) => s.swapped).map((s) => Object.entries(s.swapped).map(([k, v]) => v + '× ' + k + ' statt ' + s.aao.caption + ' (schneller)').join(', '));
       const trimTxt = (swapTxt.length ? swapTxt.join('; ') + '. ' : '') + (plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '');
-      const openMsgs = gameMsgs.filter((m) => !resolved.length || !resolved.some((r) => String(m).includes(r)) || missing.some((x) => String(m).includes(x)));
-      panel.status((openMsgs.length ? 'Spiel meldet: ' + openMsgs.join(' | ') + ' – ' : '') + (resolved.length ? 'Vor dem Nachladen fehlte ' + resolved.join(', ') + ', jetzt vorgewählt. ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + (plan.capped ? plan.capped.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + limitText(limited) + ' Prüfen und selbst alarmieren.' +
+      // Nur zeigen, was nach dem Nachladen noch fehlt; ist alles da, kein Rückblick
+      const openMsgs = openItems.length ? ['Es fehlen: ' + openItems.join(', ')] : [];
+      const allOk = !missing.length && !(want != null && got < want) && !plan.steps.some((st) => st.missing);
+      if (allOk) {
+        panel.status('✓ Alles vorgewählt: ' + got + ' Fahrzeug(e)' + (reloaded ? ' (nach Nachladen)' : '') + '.' + limitText(limited) + ' Prüfen und selbst alarmieren.', 'ok');
+        return;
+      }
+      panel.status((openMsgs.length ? 'Spiel meldet: ' + openMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + (plan.capped ? plan.capped.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + limitText(limited) + ' Prüfen und selbst alarmieren.' +
         (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), (short || openMsgs.length) ? 'warn' : 'muted');
     } finally { GAME_MSGS = null; applying = false; if (typeof onApplied === 'function') onApplied(); }
   }
