@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.5", "text": [
+    "Rollcontainer zählen mit: Ein AB-L oder anderes Fahrzeug mit Modul (z. B. „RC-Modul: Atemschutz“) auf Anfahrt deckt die passende Anforderung ab, es wird kein zusätzlicher GW-A mehr vorgewählt.",
+    "Ist ein solches Fahrzeug angehakt, steht die Anforderung nicht mehr rot unter „Fehlend“.",
+    "Die Anforderung „GW-Atemschutz“ wird jetzt als GW-A erkannt und braucht keine eigene Zuordnung mehr."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.9", "text": [
     "Fehlende Fahrzeuge: Rollcontainer zählen jetzt mit. Ein AB-L mit „RC-Modul: Atemschutz“ zählt als GW-Atemschutz, ebenso Dekon-P, Gefahrgut, Öl, Höhenrettung, Schlauch/Wasser, Tierrettung, Schiene, Waldbrand, Drohnen und Rettungswinde."] },
   { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.10", "text": [

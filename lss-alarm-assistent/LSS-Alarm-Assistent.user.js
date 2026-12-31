@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.4
+// @version      1.17.5
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.4';
+  const VERSION = '1.17.5';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -277,6 +277,7 @@
     'Drehleitern': ['dlk', 'dlk_or_tm50'],
     'Rüstwagen': ['rw_only', 'rw', 'ab_ruest_rw'],
     'GW-A': ['gwa'],
+    'GW-Atemschutz': ['gwa'],
     'GW-Öl': ['gwoel'],
     'GW-Mess': ['gwmesstechnik'],
     'GW-Gefahrgut': ['gwgefahrgut', 'gw_gefahrgut_only'],
@@ -846,6 +847,16 @@
 
   // Eigene Fahrzeuge auf Anfahrt von der Fehl-Meldung abziehen (das Spiel zählt dort nur Fahrzeuge vor Ort).
   // Typ über die Fahrzeugliste der Skriptzentrale bzw. /api/vehicles; Verbandsfahrzeuge bleiben unberücksichtigt.
+  // Rollcontainer-Module (z. B. AB-L mit „RC-Modul: Atemschutz“): Ladung → Anforderung, wie im Einsatzfenster
+  const MODULES = {
+    breathing_protection: /^GW-?A\b|Atemschutz/i, decon: /Dekon/i, hazmat: /Gefahrgut/i, hight_rescue: /Höhenrettung(?! \(Berg)/i,
+    hose_water: /Schlauchwagen|GW-?L2.?Wasser/i, oil: /GW-?Öl|Gerätewagen Öl/i, animal_rescue: /Tierrettung/i, railway_fire: /Schiene|Bahnrettung/i,
+    wildfire: /Waldbrand/i, rescue_lift: /Winde/i, police_lift: /Winde/i, mountain_drone: /Drohne/i
+  };
+  const modFits = (mods, label) => (mods || []).some((m) => MODULES[m] && MODULES[m].test(label));
+  const checkboxMods = (c) => String(c.getAttribute('data-equipment-types') || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const apiMods = (v) => (Array.isArray(v && v.equipments) ? v.equipments : []).map((e) => (typeof e === 'string' ? e : e && (e.equipment_type || e.type || e.key || e.name))).filter(Boolean).map(String);
+
   async function subtractDriving(list, plan) {
     if (!S.subtractDriving) return list;
     const ids = Array.from(document.querySelectorAll('#mission_vehicle_driving tbody tr a[href*="/vehicles/"]'))
@@ -854,6 +865,14 @@
     let vehicles = [];
     try { vehicles = await lssJson('/api/vehicles'); } catch (e) { return list; }
     const typeOf = new Map((Array.isArray(vehicles) ? vehicles : []).map((v) => [String(v.id), String(v.vehicle_type)]));
+    const modsOf = new Map((Array.isArray(vehicles) ? vehicles : []).map((v) => [String(v.id), apiMods(v)]));
+    // Ladung, die das Spiel in der Zeile anzeigt, hat Vorrang
+    document.querySelectorAll('#mission_vehicle_driving tbody tr').forEach((tr) => {
+      const a = tr.querySelector('a[href*="/vehicles/"]');
+      const id = a && ((a.getAttribute('href') || '').match(/\/vehicles\/(\d+)/) || [])[1];
+      const shown = Array.from(tr.querySelectorAll('[data-equipment-type]')).map((x) => x.getAttribute('data-equipment-type'));
+      if (id && shown.length) modsOf.set(id, shown);
+    });
     // Abrollbehälter und Anhänger stehen nicht als eigene Zeile, sondern nur als Bild mit ihrem Namen
     // in der Zeile des WLF bzw. Zugfahrzeugs (z. B. AB-Gefahrgut auf dem WLF): über den Namen zuordnen
     const byCaption = new Map((Array.isArray(vehicles) ? vehicles : []).map((v) => [String(v.caption || '').trim(), String(v.id)]));
@@ -870,9 +889,14 @@
       // Ein Fahrzeug zählt im Spiel für jede Anforderung, die es erfüllt (z. B. FuStW (DGL) für DGL und FuStW,
       // HLF für Löschfahrzeug und Rüstwagen)
       const hits = rest.filter((r) => r.n > 0 && r.types && r.types.includes(t));
-      if (!hits.length) return;
       hits.forEach((r) => { r.n -= 1; });
-      used.push(LSS_TYPES[t] || ('Typ ' + t));
+      if (hits.length) used.push(LSS_TYPES[t] || ('Typ ' + t));
+      // Rollcontainer an Bord zählen für ihre Anforderung (je Modul eins)
+      (modsOf.get(String(id)) || []).forEach((m) => {
+        const r = rest.find((x) => x.n > 0 && !hits.includes(x) && MODULES[m] && MODULES[m].test(x.label));
+        if (!r) return;
+        r.n -= 1; used.push('Rollcontainer ' + r.label + ' (' + (LSS_TYPES[t] || 'Typ ' + t) + ')');
+      });
     });
     if (used.length) {
       const cnt = {}; used.forEach((u) => { cnt[u] = (cnt[u] || 0) + 1; });
@@ -1790,17 +1814,18 @@
         const same = Object.keys(LSS_TYPES).filter((id) => norm(LSS_TYPES[id]) === norm(name));
         return same.length ? same : typesForLabel(name);
       };
-      const newOf = (types) => Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => !before.has(c.value || c.id) && types.includes(String(c.getAttribute('vehicle_type_id')))).length;
+      const newOf = (types, label) => Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => !before.has(c.value || c.id) &&
+        (types.includes(String(c.getAttribute('vehicle_type_id'))) || (label && modFits(checkboxMods(c), label)))).length;
       const resolved = [];
       const stillMissing = (item) => {
         const m = String(item).match(/^(\d+)\s*[x×]?\s+(.+)$/i);
         if (!m) return true;
         const types = typesOfName(m[2].trim());
-        if (!types.length) return true;
+        if (!types.length && !Object.values(MODULES).some((re) => re.test(m[2].trim()))) return true;
         // Vom Script bewusst wieder abgewählte, für den Einsatz nicht nötige Anhänger (z. B. BRmG R aus „THW BrR Zg“,
         // wenn nur Anh DLE gebraucht wird) fehlen nicht, auch wenn das Spiel sie beim Klick auf den Gruppen-Knopf meldet
         if (plan.neededTypes && types.every((t) => !plan.neededTypes.has(t)) && (plan.trimmed || {})[LSS_TYPES[types[0]]]) { resolved.push(item); return false; }
-        const have = newOf(types);
+        const have = newOf(types, m[2].trim());
         if (have >= Number(m[1])) { resolved.push(item); return false; }
         return have > 0 ? (Number(m[1]) - have) + ' ' + m[2].trim() : true;
       };
