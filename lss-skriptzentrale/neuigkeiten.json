@@ -6,6 +6,8 @@
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
     "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.1.2", "text": [
+    "Der Alarm-Knopf ist nur noch so hoch wie die Knöpfe daneben, die Einträge sind dadurch wieder flacher."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.1.1", "text": [
     "Der Alarm-Knopf steht jetzt ganz links und ist größer und grün (Farbe und Größe abschaltbar).",
     "Die Credits stehen jetzt zwischen Symbol und Balken, die Zahl der Patienten in einem roten Feld mit Bett-Symbol."] },
