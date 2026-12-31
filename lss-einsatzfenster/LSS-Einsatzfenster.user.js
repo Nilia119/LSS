@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.1.2
+// @version      0.2.0
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -14,7 +14,7 @@
   const LSZ_KIND = 'erweiterung';
   const STORE_KEY = 'lssEinsatzfenster.v1';
   const LSZ_OPTIONS = [
-    { "k": "missing", "t": "bool", "d": true, "l": "Fehlende Fahrzeuge als Tabelle mit Anfahrt, Auswahl und Rest", "s": "Kopf des Einsatzes" },
+    { "k": "missing", "t": "bool", "d": true, "l": "Fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl (rot = es fehlt noch etwas, grün = alles unterwegs oder ausgewählt)", "s": "Kopf des Einsatzes" },
     { "k": "age", "t": "bool", "d": true, "l": "Eingang und Alter des Einsatzes" },
     { "k": "ageMark", "t": "bool", "d": true, "l": "Farbiger Rahmen um die Zeit (gelb = von gestern, rot = wird ab 3 Uhr gelöscht)" },
     { "k": "loadMore", "t": "bool", "d": true, "l": "Knopf „Mehr Fahrzeuge laden“ auch oben" },
@@ -25,7 +25,7 @@
     { "k": "aaoMark", "t": "bool", "d": true, "l": "Angeklickte AAO umranden" },
     { "k": "aaoColor", "t": "color", "d": "#7d026b", "l": "Farbe der Umrandung" },
     { "k": "aaoWidth", "t": "num", "d": 2, "l": "Breite der Umrandung in Pixel" },
-    { "k": "time", "t": "bool", "d": true, "l": "Längste Anfahrtszeit der Auswahl neben „Alarmieren“" },
+    { "k": "time", "t": "bool", "d": true, "l": "Längste Anfahrtszeit der Auswahl im Knopf „Alarmieren“" },
     { "k": "staging", "t": "bool", "d": true, "l": "Ausgewählte Fahrzeuge aus dem Bereitstellungsraum zählen" }
   ];
   if (window.__lssEinsatzfenster || !/^\/missions\/\d+\/?$/.test(location.pathname)) return;
@@ -141,16 +141,19 @@
   const $ = window.jQuery;
   const style = document.createElement('style');
   style.textContent = `
-  #lef-need{margin:0;background:rgba(0,0,0,.25);border-radius:4px}
-  #lef-need th,#lef-need td{padding:2px 10px;text-align:right;font-variant-numeric:tabular-nums;border:0}
-  #lef-need th:first-child,#lef-need td:first-child{text-align:left}
-  #lef-need tr.lef-ok{opacity:.55}
-  #lef-need td.lef-rest{font-weight:700}
-  #lef-wrap{display:inline-block;max-width:100%;overflow-x:auto;margin-bottom:6px}
+  #lef-wrap{clear:both;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:8px 24px;align-items:start;margin:0 0 10px;padding:12px 14px;border-radius:5px;background:#c0392b;overflow-x:auto}
+  #lef-wrap.lef-done{background:#16895f}
+  #lef-wrap table{width:100%;margin:0;background:#2b2b2b;color:#fff;border-collapse:collapse}
+  #lef-wrap th,#lef-wrap td{padding:5px 10px;text-align:right;font-variant-numeric:tabular-nums;border:0;border-top:1px solid #666}
+  #lef-wrap th{border-top:0;background:#1f1f1f;white-space:nowrap}
+  #lef-wrap th:first-child,#lef-wrap td:first-child{text-align:left}
+  #lef-wrap tbody tr{color:#ff8278;font-weight:700}
+  #lef-wrap tbody tr.lef-ok{color:#35e36b}
   .lef-hide{display:none!important}
   .lef-n{margin-left:4px}
   .lef-age{display:inline-block;margin-left:8px;padding:0 5px;border:2px solid transparent;border-radius:3px;white-space:nowrap}.lef-age.lef-day1{border-color:#ff0}.lef-age.lef-day2{border-color:#f00}
   .lef-aao{outline:${Math.min(8, Math.max(1, +S.aaoWidth || 2))}px solid ${/^#[0-9a-f]{6}$/i.test(S.aaoColor) ? S.aaoColor : '#7d026b'}}
+  #lef-time{margin-left:5px;font-variant-numeric:tabular-nums}#lef-time:empty{display:none}
   #lef-sel{color:#fff;margin:0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .lef-pt{float:right;font-variant-numeric:tabular-nums}`;
   document.head.append(style);
@@ -177,7 +180,7 @@
   const driving = () => [...document.querySelectorAll('#mission_vehicle_driving tbody a[vehicle_type_id]')].map((a) => +a.getAttribute('vehicle_type_id'));
 
   /* ---------- Fehlende Fahrzeuge ---------- */
-  let wrap = null, needs = [];
+  let wrap = null, needs = [], more = false;   // more = das Spiel meldet noch anderes, z. B. Personal oder Wasser
   function readNeeds() {
     const box = document.getElementById('missing_text');
     const src = box && box.querySelector('[data-requirement-type="vehicles"]');
@@ -192,8 +195,8 @@
     if (wrap) wrap.classList.toggle('lef-hide', !needs.length);
     if (box) {
       if (src) src.classList.toggle('lef-hide', !!needs.length);
-      const rest = [...box.children].some((c) => !c.classList.contains('lef-hide') && clean(c.textContent));
-      box.classList.toggle('lef-hide', !!needs.length && !rest);
+      more = [...box.children].some((c) => !c.classList.contains('lef-hide') && clean(c.textContent));
+      box.classList.toggle('lef-hide', !!needs.length && !more);
     }
     drawNeeds();
   }
@@ -201,20 +204,25 @@
     if (!wrap || !needs.length) return;
     const drv = driving(), sel = selected().map((c) => +c.getAttribute('vehicle_type_id'));
     const count = (list, types) => list.filter((t) => types.includes(t)).length;
-    const tb = el('tbody');
-    needs.forEach((r) => {
+    let open = 0;
+    const rows = needs.map((r) => {
       const d = r.types ? count(drv, r.types) : null, s = r.types ? count(sel, r.types) : null;
       const rest = r.types ? Math.max(0, r.n - d - s) : r.n;
       const show = (v) => (v == null ? '?' : String(v));
-      tb.append(el('tr', { className: rest ? '' : 'lef-ok', title: r.types ? '' : 'Für diese Anforderung ist kein Fahrzeugtyp hinterlegt, Anfahrt und Auswahl zählen hier nicht mit.' },
-        el('td', {}, r.name), el('td', {}, String(r.n)), el('td', {}, show(d)), el('td', {}, show(s)), el('td', { className: 'lef-rest' }, rest ? String(rest) : '✓')));
+      open += rest;
+      return el('tr', { className: rest ? '' : 'lef-ok', title: r.types ? '' : 'Für diese Anforderung ist kein Fahrzeugtyp hinterlegt, Anfahrt und Auswahl zählen hier nicht mit.' },
+        el('td', {}, r.name), el('td', {}, String(r.n)), el('td', {}, show(d)), el('td', {}, show(s)), el('td', {}, rest ? String(rest) : '✓'));
     });
-    wrap.replaceChildren(el('table', { id: 'lef-need' },
-      el('thead', {}, el('tr', {}, ...['Fehlende Fahrzeuge', 'Fehlt', 'Anfahrt', 'Ausgewählt', 'Rest'].map((x) => el('th', {}, x)))), tb));
+    // Ab zwei Anforderungen zwei Tabellen: nebeneinander, wenn Platz ist, sonst untereinander.
+    // „Noch offen“ und nicht „Noch benötigt“: Daran erkennt der Alarm-Assistent fremde Tabellen, er soll hier die Meldung des Spiels lesen.
+    const half = rows.length > 1 ? Math.ceil(rows.length / 2) : 1;
+    const table = (part) => el('table', {}, el('thead', {}, el('tr', {}, ...['Fahrzeug', 'Am Einsatzort fehlend', 'Auf Anfahrt', 'Ausgewählt', 'Noch offen'].map((x) => el('th', {}, x)))), el('tbody', {}, ...part));
+    wrap.classList.toggle('lef-done', !open && !more);
+    wrap.replaceChildren(...[rows.slice(0, half), rows.slice(half)].filter((x) => x.length).map(table));
   }
 
   /* ---------- Fußleiste ---------- */
-  let out = null;
+  let out = null, clock = null;
   function drawSelection() {
     if (S.missing) drawNeeds();
     if (!S.time && !S.staging) return;
@@ -223,16 +231,16 @@
     if (!holder) return;
     if (!out) { out = el('span', { id: 'lef-sel' }); holder.after(out); }
     const sel = selected(), parts = [];
-    if (S.time && sel.length) {
+    if (S.time) {
+      if (!clock) { clock = el('span', { id: 'lef-time', title: 'Längste Anfahrtszeit der ausgewählten Fahrzeuge' }); btn.append(clock); }
       const times = sel.map((c) => { const x = document.getElementById('vehicle_sort_' + c.value); return x ? parseInt(x.getAttribute('timevalue'), 10) : NaN; }).filter((x) => x >= 0);
-      if (times.length) parts.push('⏱ ' + dur(Math.max(...times)));
+      clock.textContent = times.length ? dur(Math.max(...times)) + (Math.max(...times) < 3600 ? ' Min.' : ' Std.') : '';
     }
     if (S.staging) {
       const n = sel.filter((c) => c.getAttribute('at_staging_area') === 'true').length;
       if (n) parts.push(n + ' aus dem Bereitstellungsraum');
     }
     out.textContent = parts.join(' · ');
-    out.title = parts.length ? 'Längste Anfahrtszeit der ausgewählten Fahrzeuge' : '';
   }
   let queued = false;
   function later() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; drawSelection(); }); }
