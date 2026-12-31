@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.4.1
+// @version      0.5.0
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -66,7 +66,8 @@
   .lel-pat[hidden]{display:none}
   /* Restzeit links im Balken, dunkel hinterlegt: lesbar auf Rot, Gelb und dem leeren Teil */
   .mission_progress:has(>.lel-time){position:relative}
-  .lel-time{position:absolute;left:3px;top:50%;transform:translateY(-50%);z-index:2;background:rgba(0,0,0,.78);color:#ffd84d;border-radius:3px;padding:0 6px;font-size:12px;line-height:16px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
+  .lel-time{position:absolute;left:3px;top:50%;transform:translateY(-50%);z-index:2;background:rgba(0,0,0,.78);color:#ffd84d;border-radius:3px;padding:0 6px;font-size:12px;line-height:16px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .lel-box{display:inline-block;background:rgba(0,0,0,.78);color:#ffd84d;border-radius:3px;padding:0 6px;margin:0 0 2px 4px;font-size:12px;line-height:16px;font-weight:700;font-variant-numeric:tabular-nums}
   .lel-time:empty{display:none}
   .lel-sum>[id^=patient_]{display:none!important}
   .lel-compact [id^=mission_patients_]{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 12px;margin:0}
@@ -106,10 +107,37 @@
    * Was schon vor diesem Skript auf der Seite stand, kommt aus dem Startskript der Seite.
    */
   const ends = {}, pumps = {}, pats = {};
+  /* Fehlen Fahrzeuge, läuft der Balken nur bis zu einem Zwischenstand (tv, meist 60 %) und bleibt dort stehen. date_end ist
+   * dann nur die Zeit bis zum Stopp. Das Tempo in Sekunden je Prozent wird deshalb gemessen, solange der Balken läuft,
+   * und je Einsatzart gemerkt. Daraus ergibt sich die gesamte Restzeit. */
+  const TEMPO_KEY = 'lssEinsatzliste.tempo';
+  const runs = {}, ownTempo = {};
+  let tempo = {};
+  try { tempo = JSON.parse(localStorage.getItem(TEMPO_KEY)) || {}; } catch (e) { /* leer starten */ }
+  function readRun(e) {
+    const live = +e.live_current_value, tv = +e.tv || 0, sec = e.date_end - e.date_now;
+    runs[e.id] = { live, tv, type: e.mtid, miss: !!e.missing_text };
+    if (!(e.date_now && sec > 0 && live - tv >= 10)) return;   // auf kurzer Strecke wäre die Messung zu ungenau
+    const v = Math.round(sec / (live - tv) * 100) / 100;
+    ownTempo[e.id] = v;
+    if (Math.abs((tempo[e.mtid] || 0) - v) > v * 0.02) {
+      tempo[e.mtid] = v;
+      try { localStorage.setItem(TEMPO_KEY, JSON.stringify(tempo)); } catch (err) { /* gilt dann bis zum Neuladen */ }
+    }
+  }
+  function missionTime(id, t) {
+    const m = runs[id], end = ends[id], runsNow = end > t;
+    if (!m || !m.tv) return runsNow ? left(end - t) : '';
+    const v = ownTempo[id] || tempo[m.type];
+    if (runsNow) return v ? '~' + left(end - t + m.tv * v * 1000) : left(end - t);
+    if (!m.miss) return '';
+    return '⏸' + (v ? ' ~' + left((end ? m.tv : m.live) * v * 1000) : ' wartet');
+  }
   const shift = (e) => (e.date_now ? Date.now() / 1000 - e.date_now : 0);   // Uhr des Browsers geht evtl. anders
   function readMission(e, diff) {
     if (!e || !e.id) return;
     const d = diff == null ? shift(e) : diff;
+    readRun(e);
     if (e.date_end > 0) ends[e.id] = (e.date_end + d) * 1000; else delete ends[e.id];
     if (e.pumping_date_end > 0) pumps[e.id] = (e.pumping_date_end + d) * 1000; else delete pumps[e.id];
   }
@@ -380,8 +408,11 @@
     const t = Date.now();
     if (S.time) entries().forEach((e) => {
       if (!e.lel) return;
-      const end = ends[e.getAttribute('mission_id')];
-      setText(e.lel.time, end > t ? left(end - t) : '');
+      const id = e.getAttribute('mission_id'), text = missionTime(id, t);
+      setText(e.lel.time, text);
+      const m = runs[id];
+      const tip = !text || !m || !m.tv ? 'Restzeit' : text[0] === '⏸' ? 'Steht, bis die fehlenden Fahrzeuge da sind. Danach noch so lange (geschätzt).' : ends[id] > t ? 'Restzeit (geschätzt). Fehlen weiter Fahrzeuge, bleibt der Einsatz in ' + left(ends[id] - t) + ' stehen.' : '';
+      if (e.lel.time.title !== tip) e.lel.time.title = tip;
     });
     if (S.patTime) for (const id of Object.keys(pats)) {
       const bar = document.getElementById('patient_bar_outer_' + id);
@@ -400,7 +431,7 @@
       if (pumps[id] <= t) { delete pumps[id]; const old = document.getElementById('lel-w-' + id); if (old) old.remove(); continue; }
       if (!box) continue;
       let x = document.getElementById('lel-w-' + id);
-      if (!x) { x = el('span', 'lel-ptime', '', 'Restzeit beim Abpumpen'); x.id = 'lel-w-' + id; box.prepend(x); }
+      if (!x) { x = el('span', 'lel-box', '', 'Restzeit beim Abpumpen'); x.id = 'lel-w-' + id; const bar = document.getElementById('pumping_bar_outer_' + id); if (bar) bar.before(x); else box.append(x); }
       setText(x, left(pumps[id] - t));
     }
   }
@@ -439,5 +470,5 @@
       redo();
     }).catch(() => { /* dann ohne Symbole */ });
   }
-  window.__lssEinsatzliste = { kind: LSZ_KIND, ends, pats, pumps };
+  window.__lssEinsatzliste = { kind: LSZ_KIND, ends, pats, pumps, runs, tempo };
 })();
