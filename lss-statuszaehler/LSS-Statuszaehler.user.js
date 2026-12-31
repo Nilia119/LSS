@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statuszähler
 // @namespace    lss-statuszaehler
-// @version      0.1.1
+// @version      0.1.2
 // @description  Zeigt über dem Funk, wie viele deiner Fahrzeuge in welchem Status sind. Ein Klick blendet die Funksprüche dieses Status aus oder ein.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -23,7 +23,8 @@
     { "k": "s7", "t": "bool", "d": true, "l": "Status 7 (Patient oder Gefangener an Bord)" },
     { "k": "s9", "t": "bool", "d": true, "l": "Status 9 (wartet auf Zuweisung)" },
     { "k": "percent", "t": "bool", "d": true, "l": "Anteil in Prozent anzeigen", "s": "Darstellung" },
-    { "k": "digits", "t": "num", "d": 0, "l": "Nachkommastellen" }
+    { "k": "digits", "t": "num", "d": 1, "l": "Nachkommastellen" },
+    { "k": "hideZero", "t": "bool", "d": true, "l": "Status ohne Fahrzeuge ausblenden" }
   ];
   if (window.__lssStatuszaehler || window.top !== window || location.pathname !== '/') return;
   window.__lssStatuszaehler = { kind: LSZ_KIND };
@@ -33,6 +34,7 @@
 
   const panel = document.getElementById('radio_panel_heading');
   if (!panel) return;
+  const NAMES = { 1: 'Status 1, frei auf Funk', 2: 'Status 2, auf Wache', 3: 'Status 3, auf Anfahrt', 4: 'Status 4, am Einsatzort', 5: 'Status 5, Sprechwunsch', 6: 'Status 6, nicht einsatzbereit', 7: 'Status 7, Patient oder Gefangener an Bord', 9: 'Status 9, wartet auf Zuweisung' };
   const STATES = [1, 2, 3, 4, 5, 6, 7, 9].filter((n) => S['s' + n]);
   let hidden = Array.isArray(S.hidden) ? S.hidden.filter((n) => STATES.includes(n)) : [];
   const digits = Math.min(2, Math.max(0, Math.round(+S.digits) || 0));
@@ -41,8 +43,9 @@
 
   const style = document.createElement('style');
   const rules = document.createElement('style');
-  style.textContent = '#lss-sz{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:12px;font-weight:normal}' +
-    '#lss-sz button{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:0;color:inherit;font-variant-numeric:tabular-nums}' +
+  style.textContent = '#lss-sz{display:flex;flex-wrap:wrap;gap:5px 6px;margin-top:6px;font-size:12px}' +
+    '#lss-sz button{width:auto;min-width:0;height:auto;border:0;padding:2px 7px;line-height:1.35;font-size:12px;font-weight:bold;white-space:nowrap;font-variant-numeric:tabular-nums}' +
+    '#lss-sz button[hidden]{display:none}' +
     '#lss-sz button[aria-pressed=false]{opacity:.45;text-decoration:line-through}' +
     // Status 5 ruhig und kräftig rot, genau wie in der Funkliste mit dem Sprechwunsch-Assistenten
     '#lss-sz .building_list_fms_5{animation:none!important;background:#f00 none!important;color:#fff!important;font-weight:bold;border:1px solid #fff;box-shadow:0 0 6px 2px rgba(255,0,0,.9)}';
@@ -54,12 +57,8 @@
   for (const n of STATES) {
     const b = document.createElement('button');
     b.type = 'button';
-    const badge = document.createElement('span');
-    badge.className = 'building_list_fms building_list_fms_' + n;
-    badge.textContent = n;
-    const text = document.createElement('span');
-    text.textContent = '–';
-    b.append(badge, text);
+    b.className = 'building_list_fms building_list_fms_' + n;
+    b.textContent = '–';
     b.addEventListener('click', () => {
       hidden = hidden.includes(n) ? hidden.filter((x) => x !== n) : hidden.concat(n);
       S.hidden = hidden;
@@ -69,7 +68,7 @@
       localStorage.setItem(STORE_KEY, JSON.stringify(saved));
       showFilter();
     });
-    cells[n] = { b, text };
+    cells[n] = { b };
     bar.append(b);
   }
   panel.append(bar);
@@ -79,7 +78,7 @@
     for (const n of STATES) {
       const on = !hidden.includes(n);
       cells[n].b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      cells[n].b.title = 'Funksprüche mit Status ' + n + (on ? ' ausblenden' : ' wieder anzeigen');
+      cells[n].b.title = NAMES[n] + '. Klick: Funksprüche mit Status ' + n + (on ? ' ausblenden' : ' wieder anzeigen');
     }
   }
   showFilter();
@@ -93,7 +92,8 @@
       const all = Object.values(d).reduce((a, b) => a + b, 0);
       for (const n of STATES) {
         const c = d[n] || 0;
-        cells[n].text.textContent = num.format(c) + (S.percent && all ? ' (' + pct.format(c / all * 100) + ' %)' : '');
+        cells[n].b.textContent = num.format(c) + (S.percent && all ? ' ' + pct.format(c / all * 100) + ' %' : '');
+        cells[n].b.hidden = !!S.hideZero && !c && !hidden.includes(n);   // ein ausgeblendeter Status bleibt anklickbar
       }
     }).catch((e) => console.warn('[Statuszähler]', e));
   }
