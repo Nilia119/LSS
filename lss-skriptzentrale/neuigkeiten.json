@@ -1,6 +1,6 @@
 [
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.3", "text": [
-    "Der Knopf „Im Verband freigeben“ steht jetzt hinter dem Namen des Einsatzes."] },
+    "Freigeben, Anheften und Einklappen stehen jetzt rechts, links steht nur noch der Alarm-Knopf."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.2", "text": [
     "Der Bedarf der Patienten steht immer in der Reihenfolge RTH, OrgL, LNA, NEF, RTW. Die Summe heißt jetzt „Es fehlt“."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.16.0", "text": [
