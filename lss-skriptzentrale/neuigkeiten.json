@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.11", "text": [
+    "Fehlende Fahrzeuge: Die Besatzung von Bergrettungsfahrzeugen zählt jetzt bei „Rettungsdienstler“ mit, unter „Anfahrt“ und „Ausgewählt“."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.9", "text": [
     "Fehler aus 1.17.8 behoben: Eine AAO mit „Liter Wasser – nur TLF oder Großtankfahrzeuge“ (z. B. „TLF“ mit 100 l) galt als Wasser-AAO und wurde für 4.650 l 47× geklickt. Solche AAOs zählen nicht mehr als Wasser-AAO.",
     "Wasser wird jetzt nach jedem Klick am Wasserbalken des Spiels nachgerechnet und nur so oft geklickt, bis der Bedarf mit Anfahrt und Auswahl gedeckt ist (je Klick etwa 0,15 s). So taugt auch eine AAO wie „TLF“ (100 l nur TLF = genau ein Fahrzeug).",

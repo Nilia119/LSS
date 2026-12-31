@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.3.10
+// @version      0.3.11
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -230,7 +230,7 @@
 
   /* Personal: gezählt wird die Besatzung der Fahrzeuge, die zur jeweiligen Organisation gehören. */
   const has = (t, list) => !!TYPES[t] && (TYPES[t][3] || []).some((x) => list.includes(x));
-  const medic = (t) => has(t, [2, 5, 20]) || (has(t, [12]) && !has(t, [0]));
+  const medic = (t) => has(t, [2, 5, 20, 25]) || (has(t, [12]) && !has(t, [0]));
   const STAFF = [
     [/^Feuerwehr(leute|m[aä]nn|frau|kr[aä]ft)/i, (t) => has(t, [0]) && !medic(t)],
     [/^Polizist|^Polizeibeamt/i, (t) => has(t, [6, 11, 13, 17, 19, 24, 29])],
