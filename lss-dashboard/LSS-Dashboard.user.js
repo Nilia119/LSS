@@ -19,6 +19,9 @@
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* Vorgaben gelten */ }
 
   const TYPES = { 0: 'Feuerwache', 1: 'Feuerwehrschule', 2: 'Rettungswache', 3: 'Rettungsschule', 4: 'Krankenhaus', 5: 'Rettungshubschrauber-Station', 6: 'Polizeiwache', 7: 'Leitstelle', 8: 'Polizeischule', 9: 'THW', 10: 'THW-Bundesschule', 11: 'Bereitschaftspolizei', 12: 'Schnelleinsatzgruppe (SEG)', 13: 'Polizeihubschrauberstation', 14: 'Bereitstellungsraum', 15: 'Wasserrettung', 16: 'Verbandszellen', 17: 'Polizei-Sondereinheiten', 18: 'Feuerwache (Kleinwache)', 19: 'Polizeiwache (Kleinwache)', 20: 'Rettungswache (Kleinwache)', 21: 'Rettungshundestaffel', 22: 'Großer Komplex', 23: 'Kleiner Komplex', 24: 'Reiterstaffel', 25: 'Bergrettungswache', 26: 'Seenotrettungswache', 27: 'Schule für Seefahrt und Seenotrettung', 28: 'Hubschrauberstation (Seenotrettung)', 29: 'Autobahnpolizei' };
+  // Wasser und Sonderlöschmittel in Litern ab Werk, nach Fahrzeugtyp. Bei umgerüsteten Fahrzeugen nennt das Spiel die eigene Menge.
+  const TANKS = { 0: [2000, 150], 1: [1200, 150], 6: [600, 150], 7: [1600, 150], 8: [600, 150], 9: [0, 150], 17: [2000, 150], 18: [3000, 150], 19: [800, 150], 20: [1800, 150], 21: [2400, 150], 22: [2400, 750], 23: [4500, 750], 24: [4000, 150], 25: [4000, 750], 26: [1800, 150], 30: [1600, 150], 37: [500, 150], 75: [12000, 1500], 84: [5000, 3000], 87: [4000, 500], 88: [500, 150], 89: [1000, 150], 90: [1000, 150], 96: [1000, 0], 107: [2000, 150], 117: [10000, 0], 118: [10000, 0], 119: [8000, 0], 120: [20000, 0], 121: [10000, 1500], 163: [1460, 150], 166: [4000, 1000], 167: [3500, 5000], 168: [0, 250], 169: [0, 10000], 170: [3000, 5000], 187: [3000, 150], 188: [5000, 500], 189: [10000, 1000], 190: [500, 50], 191: [500, 50] };
+  const tank = (v, i) => (i ? v.custom_foam_amount : v.custom_water_amount) || (TANKS[v.vehicle_type] || [0, 0])[i];
   const FMS = { 1: 'Frei auf Funk', 2: 'Frei auf Wache', 3: 'Einsatz übernommen', 4: 'Am Einsatzort', 5: 'Sprechwunsch', 6: 'Außer Dienst', 7: 'Patient oder Gefangener an Bord', 8: 'Am Zielort', 9: 'Wartet auf Abholung' };
   const num = new Intl.NumberFormat('de-DE');
   const byName = (a, b) => a.localeCompare(b, 'de', { numeric: true });
@@ -135,7 +138,7 @@
     const tile = (l, v, sub) => h('div', { class: 'ldb-tile' }, h('span', { class: 'muted' }, l), h('b', {}, v), h('span', { class: 'muted' }, sub || ''));
     return [h('div', { class: 'ldb-pane' },
       h('div', { class: 'ldb-tiles' }, tile('Gebäude', num.format(bs.length), work ? work + ' Erweiterungen im Bau' : ''), tile('Fahrzeuge', num.format(vs.length), num.format(vs.filter((v) => v.fms_real === 6).length) + ' außer Dienst'),
-        tile('Personal', num.format(sum(bs, 'personal_count')), num.format(sum(vs, 'assigned_personnel_count')) + ' fest zugewiesen'), tile('Wasser', num.format(sum(vs, 'custom_water_amount')) + ' l'), tile('Schaummittel', num.format(sum(vs, 'custom_foam_amount')) + ' l')),
+        tile('Personal', num.format(sum(bs, 'personal_count')), num.format(sum(vs, 'assigned_personnel_count')) + ' fest zugewiesen'), tile('Wasser', num.format(vs.reduce((a, v) => a + tank(v, 0), 0)) + ' l'), tile('Schaummittel', num.format(vs.reduce((a, v) => a + tank(v, 1), 0)) + ' l')),
       h('div', { class: 'ldb-charts' },
         chart('b', 'Gebäude nach Art', count(bs, bKey), bName, (k) => { Object.assign(view, { tab: 'bau', bt: k, ext: null, q: '' }); render(); }),
         chart('v', 'Fahrzeuge nach Typ', count(vs, (v) => v.vehicle_type), vName, (k) => { Object.assign(view, { tab: 'status', vt: k, vs: null, q: '' }); render(); })))];
