@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.2.1
+// @version      0.3.0
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -18,7 +18,7 @@
     { "k": "patTime", "t": "bool", "d": true, "l": "Restzeit je Patient" },
     { "k": "pumpTime", "t": "bool", "d": true, "l": "Restzeit beim Abpumpen" },
     { "k": "compact", "t": "bool", "d": true, "l": "Patienten platzsparend anzeigen", "s": "Patienten" },
-    { "k": "patMax", "t": "num", "d": 5, "m": 5, "l": "Einzeln anzeigen bis zu so vielen Patienten, darüber zusammengefasst", "h": "Ab 6 fasst das Spiel sie immer zusammen." },
+    { "k": "patMax", "t": "num", "d": 20, "m": 20, "l": "Einzeln anzeigen bis zu so vielen Patienten, darüber zusammengefasst", "h": "Höchstens 20. Ab 6 wird dafür der Einsatz nachgeladen, sobald er zu sehen ist." },
     { "k": "credits", "t": "bool", "d": true, "l": "Credits im Durchschnitt", "s": "Angaben" },
     { "k": "patients", "t": "bool", "d": true, "l": "Zahl der Patienten" },
     { "k": "prisoners", "t": "bool", "d": false, "l": "Zahl der Gefangenen" },
@@ -143,10 +143,11 @@
     /* global patient_timers */
     try { patient_timers.forEach((x) => readPatient(x.params)); } catch (e) { /* gibt es nicht */ }
   }
-  function wrap(name, fn) {
+  function wrap(name, fn, before) {
     const old = window[name];
     if (typeof old !== 'function') return;
     window[name] = function (e) {
+      if (before) try { before(e); } catch (err) { console.warn('[Einsatzliste]', err); }
       const r = old.apply(this, arguments);
       try { fn(e); } catch (err) { console.warn('[Einsatzliste]', err); }
       return r;
@@ -189,14 +190,64 @@
     return !!p && !p.classList.contains('panel-success') && (d.average_credits || 0) >= (+S.shareMin || 0);
   }
 
+  /* ---------- Einsätze mit 6 bis 20 Patienten ----------
+   * Dafür schickt das Spiel der Liste nur Summen. Die einzelnen Patienten stehen im Einsatz selbst: Er wird geladen,
+   * sobald er in der Liste zu sehen ist und sich etwas geändert hat, immer nur einer und jeder höchstens alle 15 Sekunden.
+   * Gezeichnet wird mit patientMarkerAdd, so laufen die Balken wie bei kleinen Einsätzen.
+   */
+  const patMax = Math.min(20, +S.patMax >= 0 ? +S.patMax : 20);
+  const lists = {}, want = new Set(), loadedAt = {};
+  let mine = false, busy = false;
+  const seen = new WeakSet();
+  const eye = new IntersectionObserver((es) => es.forEach((x) => (x.isIntersecting ? seen.add(x.target) : seen.delete(x.target))));
+  function clearOwn(box) {
+    [...box.children].forEach((x) => { const m = /^patient_(\d+)$/.exec(x.id); if (m) { window.patientTimerDelete(+m[1]); delete pats[m[1]]; x.remove(); } });
+    box.lelOwn = false;
+  }
+  function many(id, box) {
+    const sum = document.getElementById('mission_patient_summary_' + id);
+    if (!sum) return;   // das Spiel zeigt sie schon einzeln, oder es gibt keine
+    const n = parseInt(sum.querySelector('strong').textContent.replace(/\D/g, ''), 10) || 0;
+    if (!n || n > patMax) { if (box.lelOwn) clearOwn(box); delete lists[id]; want.delete(id); return; }
+    if (!lists[id]) { want.add(id); return; }
+    if (window.missionMarkerBulkAdd) { setTimeout(redo, 500); return; }
+    clearOwn(box);
+    mine = true;
+    try { lists[id].forEach((p) => window.patientMarkerAdd(p)); } finally { mine = false; }
+    box.lelOwn = true;
+  }
+  function loadNext() {
+    if (busy || !want.size) return;
+    const t = Date.now();
+    const id = [...want].find((x) => {
+      const e = document.getElementById('mission_' + x);
+      if (!e) { want.delete(x); delete lists[x]; return false; }
+      return seen.has(e) && !e.classList.contains('lel-fold') && t - (loadedAt[x] || 0) >= 15000;
+    });
+    if (!id) return;
+    busy = true;
+    want.delete(id);
+    loadedAt[id] = t;
+    fetch('/missions/' + id, { credentials: 'include' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then((html) => {
+      const list = [...html.matchAll(/patientBarColor\((\{.*?\})\);/g)].map((m) => JSON.parse(m[1]));
+      const box = document.getElementById('mission_patients_' + id);
+      const sum = document.getElementById('mission_patient_summary_' + id);
+      if (!list.length || !box || (!sum && !box.lelOwn)) return;   // inzwischen erledigt oder vom Spiel einzeln angezeigt
+      lists[id] = list;
+      if (!sum) { const x = el('div'); x.id = 'mission_patient_summary_' + id; x.append(el('strong', '', String(list.length))); box.append(x); }
+      patients(id);
+    }).catch((e) => { want.add(id); loadedAt[id] = Date.now() + 45000; console.warn('[Einsatzliste]', e); }).finally(() => { busy = false; });
+  }
+
   /* Patienten: ab einer einstellbaren Zahl zusammenfassen, Hinweise wie „Wir benötigen: NEF“ kürzen.
    * Das Spiel schreibt Texte bei jeder Änderung neu, danach läuft das hier wieder. */
   const short = (t) => t.replace(/Wir benötigen:\s*/, '');
   function patients(id) {
     const box = document.getElementById('mission_patients_' + id);
     if (!box) return;
+    many(id, box);
     const single = [...box.children].filter((x) => /^patient_\d+$/.test(x.id));
-    const group = single.length > Math.min(5, +S.patMax >= 0 ? +S.patMax : 5);
+    const group = single.length > patMax;
     let sum = box.querySelector(':scope>.lel-psum');
     box.classList.toggle('lel-sum', group);
     if (!group && sum) { sum.remove(); sum = null; }
@@ -222,6 +273,7 @@
     if (!id || !head) return;
     const d = sortable(e);
     if (!e.lel) {
+      if (patMax > 5) eye.observe(e);
       const L = e.lel = {};
       const btns = el('span', 'lel-btns');
       if (S.pin) {
@@ -294,6 +346,7 @@
   /* ---------- Restzeiten jede Sekunde ---------- */
   function tick() {
     if (document.hidden) return;
+    loadNext();
     const t = Date.now();
     if (S.time) entries().forEach((e) => {
       if (!e.lel) return;
@@ -328,9 +381,12 @@
     readPatient(p);
     if (!pats[p.id]) { const old = document.getElementById('lel-p-' + p.id); if (old) old.remove(); }
     redo();
+  }, (p) => {   // meldet das Spiel wieder einzelne Patienten, gelten nur noch die
+    const box = !mine && document.getElementById('mission_patients_' + p.mission_id);
+    if (box && box.lelOwn) { clearOwn(box); delete lists[p.mission_id]; want.delete(String(p.mission_id)); }
   });
-  wrap('patientMarkerAddCombined', redo);
-  wrap('patientDelete', redo);
+  wrap('patientMarkerAddCombined', (e) => { if (lists[e.mission_id]) want.add(String(e.mission_id)); redo(); });
+  wrap('patientDelete', redo, (id) => { for (const k in lists) lists[k] = lists[k].filter((p) => +p.id !== +id); });
   if (S.compact) outer.classList.add('lel-compact');
   outer.querySelectorAll('[id^=mission_list]').forEach((l) => new MutationObserver(redo).observe(l, { childList: true }));
   redo();
