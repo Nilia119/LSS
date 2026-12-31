@@ -24,6 +24,10 @@ Module mit `const LSZ_MENU_VISIBLE = true` (z. B. die Personal-Übersicht) behal
 
 Die Skriptzentrale selbst klickt nichts im Spiel. Was ein Modul tut, bleibt genau wie im Einzelskript.
 
+## Erweiterungen
+
+Kleine Ergänzungen der Spielseiten stehen im Menü **Erweiterungen** (Leiste oben) und im gleichnamigen Reiter, nicht unter „Module“. Sie sind aus, bis man sie einschaltet. Ein Skript gehört dazu, wenn es `const LSZ_KIND = 'erweiterung'` enthält. Seine Einstellungen beschreibt es als reines JSON in `const LSZ_OPTIONS = […];` (Aufbau siehe `renderExt` in `src/kern.js`), die Oberfläche dafür baut die Skriptzentrale. Gespeichert werden sie unter dem `STORE_KEY` des Skripts.
+
 ## Automatische Sicherung
 
 Das Zusatzskript [`sicherung/LSS-Sicherung.user.js`](https://raw.githubusercontent.com/Nilia119/LSS/main/lss-skriptzentrale/sicherung/LSS-Sicherung.user.js) bewahrt alle Daten im Speicher von Tampermonkey auf. Nach dem Löschen von Cookies und Websitedaten stellt die Skriptzentrale sie beim nächsten Laden wieder her, bevor die Module starten. Es ist ein eigenes Skript, weil die nötigen `@grant`-Rechte die Module vom Spiel abschotten würden.

@@ -1,4 +1,9 @@
 [
+  { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.0", "text": [
+    "Neues Menü „Erweiterungen“ in der Leiste oben: Hier findest du kleine Ergänzungen der Spielseiten. Jede lässt sich einzeln einschalten und einstellen, neue sind zuerst aus.",
+    "Deine bisherigen Module bleiben an ihrem Platz."] },
+  { "datum": "2026-12-31", "modul": "uhr", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Uhrzeit in der Leiste oben, auf Wunsch mit Datum und Sekunden. Einschalten unter Erweiterungen → Ein- und ausschalten."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.15.0", "text": [
     "Neuer Knopf ⚑ im Alarmfenster: Damit markierst du die Auswahl einer Einsatzart als fehlerhaft, zum Beispiel wenn nach dem Alarm Fahrzeuge fehlen. Was das Spiel in dem Moment als fehlend meldet, wird mit gespeichert.",
     "Beim nächsten Einsatz dieser Art ist das Feld orange umrahmt und zeigt den Hinweis mit Datum und dem, was gefehlt hat. Änderst du die Merkung (− + ✕, „+“ oder neu merken), verschwindet die Markierung von selbst, sonst über „Markierung entfernen“ oder einen erneuten Klick auf ⚑.",

@@ -15,9 +15,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const MANAGER_VERSION = '1.2.0';
+const MANAGER_VERSION = '1.3.0';
 // Reihenfolge im Menü (und beim Start). Unbekannte Module kommen alphabetisch danach.
-const ORDER = ['lss-namensgenerator', 'lss-wachen-namensgenerator', 'lss-alarm-assistent', 'lss-sprechwunsch-assistent', 'lss-ausbildungs-filter', 'lss-verbandsschul-lehrgaenge', 'lss-personal-uebersicht', 'lss-ausbau-planer', 'lss-krankenhaus-uebersicht', 'lss-statistik', 'lss-heatmap', 'lss-landkreise'];
+const ORDER = ['lss-namensgenerator', 'lss-wachen-namensgenerator', 'lss-alarm-assistent', 'lss-sprechwunsch-assistent', 'lss-ausbildungs-filter', 'lss-verbandsschul-lehrgaenge', 'lss-personal-uebersicht', 'lss-ausbau-planer', 'lss-krankenhaus-uebersicht', 'lss-statistik', 'lss-heatmap', 'lss-landkreise', 'lss-uhr', 'lss-statuszaehler', 'lss-einsatzliste', 'lss-einsatzfenster', 'lss-einsatzhelfer', 'lss-gebaeudeansicht', 'lss-tagescredits', 'lss-sprechwuensche', 'lss-schnellknoepfe', 'lss-kleine-helfer', 'lss-erweiterungs-manager'];
 
 const here = __dirname;
 const root = path.resolve(here, '..');
@@ -62,6 +62,11 @@ for (const { dir, file } of found) {
   const menuVisible = /\bLSZ_MENU_VISIBLE\s*=\s*true\b/.test(body);
   // Module mit eigenem Tab (`const TAB_URL = '/…#lss-…'`) bekommen in der Skriptzentrale einen Knopf dafür
   const tabUrl = (body.match(/const\s+TAB_URL\s*=\s*'([^']+)'/) || [])[1] || null;
+  // Erweiterungen: eigener Reiter und eigenes Menü, Einstellungen als JSON in LSZ_OPTIONS
+  const ext = /\bLSZ_KIND\s*=\s*'erweiterung'/.test(body);
+  const optSrc = body.match(/const\s+LSZ_OPTIONS\s*=\s*(\[[\s\S]*?\n?\s*\]);/);
+  const options = ext && optSrc ? JSON.parse(optSrc[1]) : [];
+  if (options.length && !storeKey) throw new Error(file + ': LSZ_OPTIONS braucht einen STORE_KEY');
   const info = {
     id: dir.replace(/^lss-/, ''),
     name: meta(src, 'name').replace(/^LSS\s+/, ''),
@@ -73,6 +78,8 @@ for (const { dir, file } of found) {
     hook,
     menuVisible,
     tabUrl,
+    ext,
+    options,
     source: path.relative(root, file),
   };
   mods.push({ info, body });
