@@ -1,8 +1,12 @@
 [
+  { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.7", "text": [
+    "Neuigkeiten bleiben dauerhaft erhalten, ältere Tage sind zugeklappt."] },
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.3", "text": [
+    "„Betreuungs- und Verpflegungsausstattung“ wird erkannt: GW-Bt, FKH, GW-Küche, AB-Küche und Anh 12 Lbw (FGr Log-V)."] },
   { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.6", "text": [
     "Die XLSX-Sicherung enthält zusätzlich die gemessene Auslastung. Ist die Statistik beim Einlesen ausgeschaltet, weist die Skriptzentrale deutlich darauf hin.",
     "Die Erweiterungen sind nach Themen gruppiert, im Reiter und im Menü „Erweiterungen“.",
-    "Neuigkeiten sind nach Tag und Modul zusammengefasst, die drei neuesten stehen oben. Nach 90 Tagen entfallen sie, die letzten 10 Tage mit Änderungen bleiben immer."] },
+    "Neuigkeiten sind nach Tag und Modul zusammengefasst, die drei neuesten stehen oben."] },
   { "datum": "2026-12-31", "modul": "statistik", "version": "0.8.1", "text": [
     "Die Sicherung enthält jetzt auch den Kilometerstand. Beim Einlesen in einen neuen Browser werden die Kilometer seit der Sicherung nachgetragen."] },
   { "datum": "2026-12-31", "modul": "auslastung", "version": "0.2.1", "text": [

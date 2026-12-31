@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.3.2
+// @version      0.3.3
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -126,6 +126,7 @@
     [/^ATV/i, [152]],
     [/mit Winde/i, [156, 157]],
     [/Außenlast/i, [96]],
+    [/^Betreuungs-? ?und Verpflegungsausstattung/i, [130, 132, 139, 141, 142, 178]],   // alles mit Feldküche, Zugfahrzeuge zählen nicht
     [/^GW-?San/i, [60]],
     [/^LNA|KdoW-?LNA/i, [55]],
     [/^OrgL|KdoW-?OrgL/i, [56]],

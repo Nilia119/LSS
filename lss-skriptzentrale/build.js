@@ -16,7 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const MANAGER_VERSION = '1.3.6';
+const MANAGER_VERSION = '1.3.7';
 // Reihenfolge im Menü (und beim Start). Unbekannte Module kommen alphabetisch danach.
 const ORDER = ['lss-namensgenerator', 'lss-wachen-namensgenerator', 'lss-alarm-assistent', 'lss-sprechwunsch-assistent', 'lss-ausbildungs-filter', 'lss-verbandsschul-lehrgaenge', 'lss-personal-uebersicht', 'lss-ausbau-planer', 'lss-krankenhaus-uebersicht', 'lss-statistik', 'lss-heatmap', 'lss-landkreise', 'lss-uhr', 'lss-statuszaehler', 'lss-einsatzliste', 'lss-einsatzfenster', 'lss-einsatzhelfer', 'lss-gebaeudeansicht', 'lss-tagescredits', 'lss-sprechwuensche', 'lss-schnellknoepfe', 'lss-kleine-helfer', 'lss-erweiterungs-manager', 'lss-dashboard', 'lss-profil'];
 
@@ -97,10 +97,6 @@ const problems = [];
 const firstOf = {};
 for (const n of news) firstOf[n.modul] = n;
 for (const n of Object.values(firstOf)) n.erste = 1;
-// In die Skriptzentrale kommt nur, was höchstens 90 Tage alt ist, aber immer die letzten 10 Tage mit Änderungen
-const newsMin = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
-const newsDays = [...new Set(news.map((n) => n.datum))].sort().reverse().slice(0, 10);
-const newsKept = news.filter((n) => n.datum >= newsMin || newsDays.includes(n.datum));
 const newsIds = new Set();
 for (const n of news) {
   const id = n.modul + ' ' + n.version;
@@ -128,7 +124,7 @@ const kern = fs.readFileSync(path.join(here, 'src', 'kern.js'), 'utf8')
   .replace(/^\/\*[\s\S]*?\*\/\s*/, '')          // Kommentar über dem Kern weglassen
   .split('__MANAGER_VERSION__').join(version)
   .split('__VEHICLE_TYPES__').join(JSON.stringify(JSON.parse(fs.readFileSync(path.join(here, 'src', 'fahrzeuge.json'), 'utf8'))))
-  .split('__NEWS_LIST__').join(JSON.stringify(newsKept));
+  .split('__NEWS_LIST__').join(JSON.stringify(news));
 const idx = kern.indexOf('__MODULE_LIST__');
 if (idx < 0) throw new Error('Platzhalter __MODULE_LIST__ fehlt in src/kern.js');
 const code = kern.slice(0, idx) + list + kern.slice(idx + '__MODULE_LIST__'.length);

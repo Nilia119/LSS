@@ -1308,7 +1308,6 @@
         ...lists.map(entry)));
       first = false;
     }
-    body.append(h('p', { class: 'muted', style: { fontSize: '12px' } }, 'Meldungen, die älter als 90 Tage sind, entfallen. Die letzten 10 Tage mit Änderungen bleiben immer stehen.'));
     saveNewsSeen(NEWS);
     closeNews();
     const nb = document.querySelector('#lsz-tabs button[data-k="news"] .lsz-count');
