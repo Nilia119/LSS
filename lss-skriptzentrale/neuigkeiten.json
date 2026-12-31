@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.4.0", "text": [
+    "Meldungen über eine Ausbreitung schließen sich, sobald du dort „Zum Einsatz“ drückst (abschaltbar)."] },
   { "datum": "2026-12-31", "modul": "dashboard", "version": "0.2.0", "text": [
     "Diagramme: Die Gebäude stehen als Aufbau je Organisation oder als einfache Balken, die Fahrzeuge als Ringe mit Gruppen und Typen. Klick auf eine Gruppe vergrößert sie, Klick auf einen Typ zeigt die Fahrzeuge. Jedes Diagramm lässt sich als Bild speichern.",
     "Neu dabei sind maximale Einsätze und Sicherheitswachen, Wasser mit Bonus und eine Übersicht aller Leitstellen.",

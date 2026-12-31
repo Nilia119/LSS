@@ -76,6 +76,9 @@
   .ldb-pane{flex:1;overflow:auto;padding:12px 14px;min-width:0}.ldb-pane+.ldb-pane{border-left:1px solid var(--line)}
   .ldb-side{flex:0 0 34%}
   #ldb-overlay.page{background:var(--bg)}#ldb-overlay.page #ldb-box{width:100vw;height:100vh;border-radius:0;box-shadow:none}
+  .ldb-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+  .ldb-tile{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+  .ldb-tile b{display:block;font-size:24px;line-height:1.2;font-weight:600}
   .ldb-card{background:var(--bg2);border:1px solid var(--line);border-radius:6px;margin-bottom:14px;padding:0 12px 12px;overflow:hidden}
   .ldb-head{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;margin:0 -12px 10px;padding:9px 14px;background:var(--bg3);font-size:14px}
   .ldb-head label{margin:0 0 0 auto;font-weight:400;color:var(--fg)}
@@ -293,14 +296,16 @@
     const bs = B.filter(inLs), vs = V.filter((v) => inLs(byId[v.building_id])), sum = (l, k) => l.reduce((a, x) => a + (x[k] || 0), 0);
     const work = bs.reduce((a, b) => a + (b.extensions || []).filter((e) => e.available === false).length, 0);
     const water = vs.reduce((a, v) => a + tank(v, 0), 0), foam = vs.reduce((a, v) => a + tank(v, 1), 0), bonus = vs.reduce((a, v) => a + (BONUS[v.vehicle_type] || 0), 0);
-    const fact = (l, v, title) => h('span', { title }, l + ': ', h('b', {}, v));
+    const tile = (l, v, sub, title) => h('div', { class: 'ldb-tile', title }, h('span', { class: 'muted' }, l), h('b', {}, v), h('span', { class: 'muted' }, sub || ''));
     const chartB = buildingChart(bs), max = view.ls ? [] : LIMITS || [];
     return [h('div', { class: 'ldb-pane' },
-      h('section', { class: 'ldb-card' }, h('div', { class: 'ldb-head' }, fact('Gebäude', num.format(bs.length)), fact('Personal', num.format(sum(bs, 'personal_count')), num.format(sum(vs, 'assigned_personnel_count')) + ' fest zugewiesen'),
-        max[0] ? fact('Maximale Einsätze', num.format(max[0])) : null, max[1] ? fact('Maximale Sicherheitswachen', num.format(max[1])) : null, work ? fact('Erweiterungen im Bau', num.format(work)) : null,
+      h('div', { class: 'ldb-tiles' }, tile('Gebäude', num.format(bs.length), work ? work + ' Erweiterungen im Bau' : ''), tile('Fahrzeuge', num.format(vs.length), num.format(vs.filter((v) => v.fms_real === 6).length) + ' außer Dienst'),
+        tile('Personal', num.format(sum(bs, 'personal_count')), num.format(sum(vs, 'assigned_personnel_count')) + ' fest zugewiesen'),
+        tile('Wasser', num.format(water) + ' l', bonus ? 'mit Bonus ' + num.format(Math.round(water * (1 + bonus / 100))) + ' l' : '', bonus ? 'Bonus von Schlauchwagen und Pumpen zusammen: ' + num.format(bonus) + ' %. Er gilt nur, wenn alle am selben Einsatz sind.' : null), tile('Schaummittel', num.format(foam) + ' l'),
+        max[0] ? tile('Maximale Einsätze', num.format(max[0]), max[1] ? 'und ' + num.format(max[1]) + ' Sicherheitswachen' : '') : null),
+      h('section', { class: 'ldb-card' }, h('div', { class: 'ldb-head' }, h('b', {}, 'Gebäude nach Organisation'),
         h('label', {}, h('input', { type: 'checkbox', checked: !!S.plain, onchange: (e) => { S.plain = e.target.checked; save(); render(); } }), ' Einfache Balken'), saveBtn(() => chartB, 'Gebäude')), chartB),
-      h('section', { class: 'ldb-card' }, h('div', { class: 'ldb-head' }, fact('Fahrzeuge', num.format(vs.length), num.format(vs.filter((v) => v.fms_real === 6).length) + ' außer Dienst'),
-        fact('Wasser', num.format(water) + ' l' + (bonus ? ' (mit Bonus ' + num.format(Math.round(water * (1 + bonus / 100))) + ' l)' : ''), bonus ? 'Bonus von Schlauchwagen und Pumpen zusammen: ' + num.format(bonus) + ' %. Er gilt nur, wenn alle am selben Einsatz sind.' : null), fact('Schaummittel', num.format(foam) + ' l')),
+      h('section', { class: 'ldb-card' }, h('div', { class: 'ldb-head' }, h('b', {}, 'Fahrzeuge nach Organisation')),
       h('div', { class: 'ldb-rings' }, fleet(vs).map(ring)),
       h('p', { class: 'muted', style: 'margin:0' }, 'Innen die Gruppen, außen die Fahrzeugtypen. Klick auf eine Gruppe vergrößert sie, Klick auf einen Typ zeigt die Fahrzeuge. Die Wassergefahren-Fahrzeuge des THW stehen auch bei der Wasserrettung.')))];
   }

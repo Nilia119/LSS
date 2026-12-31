@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         LSS Sprechwünsche
 // @namespace    lss-sprechwuensche
-// @version      0.3.0
-// @description  Filter für Sprechwünsche: nur Krankenhäuser und Zellen zeigen, die zu Entfernung, Abgabe, Fachabteilung und freien Plätzen passen. Die Filter bleiben gemerkt. Öffnet nach dem Anfahren automatisch den nächsten Sprechwunsch und schließt das Fenster nach dem letzten.
+// @version      0.4.0
+// @description  Filter für Sprechwünsche: nur Krankenhäuser und Zellen zeigen, die zu Entfernung, Abgabe, Fachabteilung und freien Plätzen passen. Die Filter bleiben gemerkt. Öffnet nach dem Anfahren automatisch den nächsten Sprechwunsch und schließt das Fenster nach dem letzten. Meldungen über eine Ausbreitung verschwinden, sobald du den Einsatz öffnest.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -16,17 +16,28 @@
   const LSZ_OPTIONS = [
     { "k": "next", "t": "bool", "d": true, "l": "Nach dem Anfahren automatisch den nächsten Sprechwunsch öffnen", "s": "Ablauf" },
     { "k": "close", "t": "bool", "d": true, "l": "Fenster nach dem letzten Sprechwunsch schließen" },
+    { "k": "spread", "t": "bool", "d": true, "l": "Meldung über eine Ausbreitung schließen, wenn du „Zum Einsatz“ drückst" },
     { "k": "free", "t": "bool", "d": true, "l": "Volle Krankenhäuser und Zellen ausblenden", "s": "Vorgaben für die Filter" },
     { "k": "dept", "t": "bool", "d": false, "l": "Nur Krankenhäuser mit passender Fachabteilung" },
     { "k": "alliance", "t": "bool", "d": true, "l": "Verband anzeigen" },
     { "k": "km", "t": "num", "d": 0, "l": "Höchstens so viele km entfernt (0 = egal)" },
     { "k": "tax", "t": "num", "d": 50, "l": "Höchstens so viel Prozent Abgabe" }
   ];
-  if (window.__lssSprechwuensche || !/^\/vehicles\/\d+(\/|$)/.test(location.pathname)) return;
+  if (window.__lssSprechwuensche || !(location.pathname === '/' || /^\/vehicles\/\d+(\/|$)/.test(location.pathname))) return;
   window.__lssSprechwuensche = { kind: LSZ_KIND };
   const S = {};
   LSZ_OPTIONS.forEach((o) => { S[o.k] = o.d; });
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* Vorgaben gelten */ }
+
+  /* Hauptseite: Nur Meldungen mit „Verstanden“ (etwa eine Ausbreitung) werden geschlossen, normale Sprechwünsche bleiben stehen.
+   * Etwas später, damit das Spiel den Einsatz zuerst öffnet. */
+  if (location.pathname === '/') {
+    if (S.spread && window.top === window) document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('#radio_messages_important a[href*="/missions/"]'), li = a && a.closest('li'), ok = li && li.querySelector('.radio_message_close');
+      if (ok) setTimeout(() => { if (ok.isConnected) ok.click(); }, 50);
+    }, true);
+    return;
+  }
 
   /* Nach „Anfahren“ meldet das Spiel den Transport und bietet „Zum nächsten Fahrzeug im Status 5“ an: diesen Link gleich öffnen.
    * Nur bei einer Erfolgsmeldung, bei einem Fehler bleibt die Seite stehen. Ohne weiteren Sprechwunsch gibt es den Link nicht,
