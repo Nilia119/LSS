@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Personal-Übersicht
 // @namespace    lss-personal-uebersicht
-// @version      0.15.2
+// @version      0.15.3
 // @description  Tabelle über alle eigenen Wachen: Personal, Ausbildungen je Wache und Lücken gegenüber dem Bedarf der Fahrzeuge auf der Wache und deinen Sollwerten. Zeigt, wo du als Nächstes ausbilden solltest. Reiter „Lehrgänge“: laufende Lehrgänge mit Endzeit, freie Schulräume und was als Nächstes ausgebildet werden sollte. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.15.2';
+  const VERSION = '0.15.3';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -82,7 +82,7 @@
   };
   const SCHOOL_TYPES = [1, 3, 8, 10, 27];
 
-  // Lehrgänge je Ausbildung: [Schulart, Lehrgang, Tage] (Quelle wie unten: LSSM V.4, de_DE)
+  // Lehrgänge je Ausbildung: [Schulart, Lehrgang, Tage]
   const SCHOOLING = {"GW-Messtechnik":[["Feuerwehr","GW-Messtechnik Lehrgang",3]],"GW-Gefahrgut":[["Feuerwehr","GW-Gefahrgut Lehrgang",3]],"GW-Höhenrettung":[["Feuerwehr","Höhenrettung Lehrgang",4]],"ELW 2":[["Feuerwehr","ELW 2 Lehrgang",7]],"Wechsellader":[["Feuerwehr","Wechsellader Lehrgang",2]],"Dekon-P":[["Feuerwehr","Dekon-P Lehrgang",3]],"Feuerwehrkran":[["Feuerwehr","Feuerwehrkran Lehrgang",3]],"GW-Wasserrettung":[["Feuerwehr","GW-Wasserrettung Lehrgang",3],["Rettungsdienst","GW-Wasserrettung Lehrgang",3],["THW","Fachgruppe Wassergefahren",3]],"GW-Taucher":[["Feuerwehr","GW-Taucher Lehrgang",5],["Rettungsdienst","GW-Taucher Lehrgang",5],["THW","Fachgruppe Bergungstaucher",5]],"Notarzt":[["Feuerwehr","Notarzt-Ausbildung",7],["Rettungsdienst","Notarzt-Ausbildung",7]],"Flugfeldlöschfahrzeug":[["Feuerwehr","Flugfeldlöschfahrzeug-Ausbildung",7]],"Rettungstreppe":[["Feuerwehr","Rettungstreppen-Ausbildung",2]],"Werkfeuerwehr":[["Feuerwehr","Werkfeuerwehr-Ausbildung",2]],"Intensivpflege":[["Feuerwehr","Intensivpflege",3],["Rettungsdienst","Intensivpflege",3]],"NEA200":[["Feuerwehr","NEA200 Fortbildung",7]],"Drohnen-Schulung":[["Feuerwehr","Drohnen-Schulung",3]],"Feuerwehr-Verpflegungseinheit":[["Feuerwehr","Feuerwehr-Verpflegungseinheit",3]],"Verpflegungshelfer":[["Feuerwehr","Verpflegungshelfer",3],["Rettungsdienst","Verpflegungshelfer",3],["THW","Verpflegungshelfer",3]],"Bahnrettung":[["Feuerwehr","Bahnrettung",3]],"Wald- und Vegetationsbrandbekämpfung":[["Feuerwehr","Wald- und Vegetationsbrandbekämpfung",1]],"Zugführer (leBefKw)":[["Polizei","Zugführer (leBefKw)",7]],"Hundertschaftsführer (FüKw)":[["Polizei","Hundertschaftsführer (FüKw)",7]],"Polizeihubschrauber":[["Polizei","Polizeihubschrauber",7]],"Wasserwerfer":[["Polizei","Wasserwerfer",7]],"SEK":[["Polizei","SEK",7]],"MEK":[["Polizei","MEK",7]],"Hundeführer (Schutzhund)":[["Polizei","Hundeführer (Schutzhund)",7]],"Motorradstaffel":[["Polizei","Motorradstaffel",3]],"Brandbekämpfung":[["Polizei","Brandbekämpfung",3]],"Kriminalpolizist":[["Polizei","Kriminalpolizei",7]],"Dienstgruppenleitung":[["Polizei","Dienstgruppenleitung",7]],"Reiterstaffel":[["Polizei","Reiterstaffel",3]],"Windenoperator":[["Polizei","Windenoperator",5],["Rettungsdienst","Windenoperator",5],["Wasserrettung","Windenoperator",5]],"Lautsprecheroperator":[["Polizei","Lautsprecheroperator",3]],"Autobahnpolizei":[["Polizei","Autobahnpolizei",3]],"LNA":[["Rettungsdienst","LNA-Ausbildung",9]],"OrgL":[["Rettungsdienst","OrgL-Ausbildung",11]],"Einsatzleitung (SEG)":[["Rettungsdienst","SEG - Einsatzleitung",4]],"GW-San":[["Rettungsdienst","SEG - GW-San",3]],"Rettungshundeführer":[["Rettungsdienst","Rettungshundeführer",5]],"Drohnenoperator":[["Rettungsdienst","Drohnenoperator",3]],"Betreuungshelfer":[["Rettungsdienst","Betreuungsdienst",3]],"Höhenretter":[["Rettungsdienst","Höhenretter",5]],"EL Bergrettung":[["Rettungsdienst","Einsatzleiter Bergrettung",5]],"SEG - Technik und Sicherheit":[["Rettungsdienst","Technik und Sicherheit",5]],"Zugtrupp":[["THW","Zugtrupp",7]],"Fachgruppe Räumen":[["THW","Fachgruppe Räumen",7]],"Rettungshundeführer (THW)":[["THW","Fachgruppe Rettungshundeführer",5]],"Fachgruppe Wasserschaden/Pumpen":[["THW","Fachgruppe Wasserschaden/Pumpen",7]],"FGr SB":[["THW","Fachgruppe Schwere Bergung",7]],"FGr E":[["THW","Fachgruppe Elektroversorgung",7]],"Tr UL":[["THW","Trupp Unbemannte Luftfahrtsysteme",3]],"Fachzug Führung und Kommunikation":[["THW","Fachzug Führung und Kommunikation",7]],"Logistik-Verpflegung":[["THW","Logistik-Verpflegung",3]],"Fachgruppe Brückenbau":[["THW","Fachgruppe Brückenbau",3]],"Kranführer":[["THW","Kranführer",3]],"Seenotretter":[["Wasserrettung","Seenotretter",5]],"Hubschrauberpilot (Seenotrettung)":[["Wasserrettung","Hubschrauberpilot (Seenotrettung)",5]],"Notfallsanitäter mit Wasserrettungsausbildung":[["Wasserrettung","Wasserrettungsausbildung für Notfallsanitäter",7]]};
 
   // Welche Ausbildungen zu welcher Wache passen (Organisation des Personals). Komplexe: alle.
@@ -105,55 +105,114 @@
   /*
    * Ausbildungsbedarf je Fahrzeugtyp: Typ-ID: [Name, Besatzung max., [[Ausbildung, Anzahl]]]
    * Anzahl 0 = die ganze Besatzung braucht sie. Namen wie in der Personal-Liste des Spiels.
-   * Quelle: Fahrzeugdaten des LSS-Managers (LSSM V.4, de_DE), Stand Dezember 2026.
+   * Ausbildungen laut Fahrzeugmarkt (Dezember 2026). Bei Fahrzeugen mit Besatzung zählt immer die ganze Besatzung,
+   * auch wenn das Spiel weniger verlangt. Zum Ändern hier die 0 durch eine Anzahl ersetzen.
    */
   const VREQ = {
-    12:["GW-Messtechnik",3,[["GW-Messtechnik", 0]]], 27:["GW-Gefahrgut",3,[["GW-Gefahrgut", 0]]], 29:["NEF",2,[["Notarzt", 0]]],
-    31:["RTH",2,[["Notarzt", 0]]], 33:["GW-Höhenrettung",9,[["GW-Höhenrettung", 0]]], 34:["ELW 2",6,[["ELW 2", 0]]],
-    35:["leBefKw",3,[["Zugführer (leBefKw)", 0]]], 40:["MTW-TZ",4,[["Zugtrupp", 0]]], 42:["LKW K 9",3,[["Fachgruppe Räumen", 0]]],
-    45:["MLW 5",6,[["Fachgruppe Räumen", 0]]], 46:["WLF",3,[["Wechsellader", 0]]], 51:["FüKW (Polizei)",3,[["Hundertschaftsführer (FüKw)", 0]]],
-    53:["Dekon-P",6,[["Dekon-P", 0]]], 54:["AB-Dekon-P",0,[["Dekon-P", 0]]], 55:["KdoW-LNA",1,[["LNA", 0]]], 56:["KdoW-OrgL",1,[["OrgL", 0]]],
-    57:["FwK",2,[["Feuerwehrkran", 0]]], 59:["ELW 1 (SEG)",2,[["Einsatzleitung (SEG)", 0]]], 60:["GW-San",6,[["GW-San", 0]]],
-    61:["Polizeihubschrauber",3,[["Polizeihubschrauber", 0]]], 63:["GW-Taucher",2,[["GW-Taucher", 0]]],
-    64:["GW-Wasserrettung",6,[["GW-Wasserrettung", 0]]], 66:["Anh MzB",0,[["GW-Wasserrettung", 0]]], 67:["Anh SchlB",0,[["GW-Wasserrettung", 0]]],
-    68:["Anh MzAB",0,[["GW-Wasserrettung", 0]]], 69:["Tauchkraftwagen",2,[["GW-Taucher", 0]]], 70:["MZB",0,[["GW-Wasserrettung", 0]]],
-    71:["AB-MZB",0,[["GW-Wasserrettung", 0]]], 72:["WaWe 10",5,[["Wasserwerfer", 0]]], 73:["GRTW",6,[["Notarzt", 1]]], 74:["NAW",3,[["Notarzt", 1]]],
-    75:["FLF",3,[["Flugfeldlöschfahrzeug", 0]]], 76:["Rettungstreppe",2,[["Rettungstreppe", 0]]], 79:["SEK - ZF",4,[["SEK", 0]]],
-    80:["SEK - MTF",9,[["SEK", 0]]], 81:["MEK - ZF",4,[["MEK", 0]]], 82:["MEK - MTF",9,[["MEK", 0]]], 83:["GW-Werkfeuerwehr",9,[["Werkfeuerwehr", 0]]],
-    84:["ULF mit Löscharm",3,[["Werkfeuerwehr", 0]]], 85:["TM 50",3,[["Werkfeuerwehr", 0]]], 86:["Turbolöscher",3,[["Werkfeuerwehr", 0]]],
-    91:["Rettungshundefahrzeug",5,[["Rettungshundeführer", 0]]], 92:["Anh Hund",0,[["Rettungshundeführer (THW)", 0]]],
-    94:["DHuFüKW",2,[["Hundeführer (Schutzhund)", 0]]], 95:["Polizeimotorrad",1,[["Motorradstaffel", 0]]],
-    96:["Außenlastbehälter (allgemein)",0,[["Brandbekämpfung", 0]]], 97:["ITW",3,[["Intensivpflege", 2], ["Notarzt", 1]]],
-    98:["Zivilstreifenwagen",2,[["Kriminalpolizist", 0]]], 100:["MLW 4",7,[["Fachgruppe Wasserschaden/Pumpen", 0]]],
-    101:["Anh SwPu",0,[["Fachgruppe Wasserschaden/Pumpen", 1]]], 102:["Anh 7",0,[["Fachgruppe Wasserschaden/Pumpen", 1]]],
-    103:["FuStW (DGL)",2,[["Dienstgruppenleitung", 1]]], 109:["MzGW SB",9,[["FGr SB", 0]]], 112:["NEA200",0,[["FGr E", 1]]],
-    113:["NEA200",0,[["NEA200", 1]]], 125:["MTW-Tr UL",4,[["Tr UL", 0]]], 126:["MTF Drohne",5,[["Drohnen-Schulung", 4]]],
-    127:["GW-UAS",4,[["Drohnenoperator", 0]]], 128:["ELW Drohne",5,[["Drohnen-Schulung", 0]]],
-    129:["ELW 2 Drohne",6,[["Drohnen-Schulung", 0], ["ELW 2", 0]]], 130:["GW-Bt",3,[["Betreuungshelfer", 1], ["Verpflegungshelfer", 2]]],
-    131:["Bt-Kombi",9,[["Betreuungshelfer", 0]]], 133:["Bt LKW",3,[["Betreuungshelfer", 1], ["Verpflegungshelfer", 2]]],
-    134:["Pferdetransporter klein",4,[["Reiterstaffel", 2]]], 135:["Pferdetransporter groß",2,[["Reiterstaffel", 0]]],
-    136:["Anh Pferdetransport",0,[["Reiterstaffel", 0]]], 138:["GW-Verpflegung",6,[["Feuerwehr-Verpflegungseinheit", 1], ["Verpflegungshelfer", 2]]],
-    139:["GW-Küche",3,[["Feuerwehr-Verpflegungseinheit", 1], ["Verpflegungshelfer", 2]]],
-    140:["MTW-Verpflegung",6,[["Feuerwehr-Verpflegungseinheit", 0]]], 144:["FüKW (THW)",4,[["Fachzug Führung und Kommunikation", 0]]],
-    145:["FüKomKW",7,[["Fachzug Führung und Kommunikation", 0]]], 147:["FmKW",7,[["Fachzug Führung und Kommunikation", 0]]],
-    148:["MTW-FGr K",4,[["Fachzug Führung und Kommunikation", 0]]], 149:["GW-Bergrettung (NEF)",6,[["Notarzt", 1]]],
-    151:["ELW Bergrettung",3,[["EL Bergrettung", 0]]], 153:["Hundestaffel (Bergrettung)",5,[["Rettungshundeführer", 0]]],
+    12:["GW-Messtechnik",3,[["GW-Messtechnik", 0]]],
+    27:["GW-Gefahrgut",3,[["GW-Gefahrgut", 0]]],
+    29:["NEF",2,[["Notarzt", 0]]],
+    31:["RTH",2,[["Notarzt", 0]]],
+    33:["GW-Höhenrettung",9,[["GW-Höhenrettung", 0]]],
+    34:["ELW 2",6,[["ELW 2", 0]]],
+    35:["leBefKw",3,[["Zugführer (leBefKw)", 0]]],
+    40:["MTW-TZ",4,[["Zugtrupp", 0]]],
+    42:["LKW K 9",3,[["Fachgruppe Räumen", 0]]],
+    45:["MLW 5",6,[["Fachgruppe Räumen", 0]]],
+    46:["WLF",3,[["Wechsellader", 0]]],
+    51:["FüKW (Polizei)",3,[["Hundertschaftsführer (FüKw)", 0]]],
+    53:["Dekon-P",6,[["Dekon-P", 0]]],
+    54:["AB-Dekon-P",0,[["Dekon-P", 0]]],
+    55:["KdoW-LNA",1,[["LNA", 0]]],
+    56:["KdoW-OrgL",1,[["OrgL", 0]]],
+    57:["FwK",2,[["Feuerwehrkran", 0]]],
+    59:["ELW 1 (SEG)",2,[["Einsatzleitung (SEG)", 0]]],
+    60:["GW-San",6,[["GW-San", 0]]],
+    61:["Polizeihubschrauber",3,[["Polizeihubschrauber", 0]]],
+    63:["GW-Taucher",2,[["GW-Taucher", 0]]],
+    64:["GW-Wasserrettung",6,[["GW-Wasserrettung", 0]]],
+    66:["Anh MzB",0,[["GW-Wasserrettung", 0]]],
+    67:["Anh SchlB",0,[["GW-Wasserrettung", 0]]],
+    68:["Anh MzAB",0,[["GW-Wasserrettung", 0]]],
+    69:["Tauchkraftwagen",2,[["GW-Taucher", 0]]],
+    70:["MZB",0,[["GW-Wasserrettung", 0]]],
+    71:["AB-MZB",0,[["GW-Wasserrettung", 0]]],
+    72:["WaWe 10",5,[["Wasserwerfer", 0]]],
+    73:["GRTW",6,[["Notarzt", 0]]],
+    74:["NAW",3,[["Notarzt", 0]]],
+    75:["FLF",3,[["Flugfeldlöschfahrzeug", 0]]],
+    76:["Rettungstreppe",2,[["Rettungstreppe", 0]]],
+    79:["SEK - ZF",4,[["SEK", 0]]],
+    80:["SEK - MTF",9,[["SEK", 0]]],
+    81:["MEK - ZF",4,[["MEK", 0]]],
+    82:["MEK - MTF",9,[["MEK", 0]]],
+    83:["GW-Werkfeuerwehr",9,[["Werkfeuerwehr", 0]]],
+    84:["ULF mit Löscharm",3,[["Werkfeuerwehr", 0]]],
+    85:["TM 50",3,[["Werkfeuerwehr", 0]]],
+    86:["Turbolöscher",3,[["Werkfeuerwehr", 0]]],
+    91:["Rettungshundefahrzeug",5,[["Rettungshundeführer", 0]]],
+    92:["Anh Hund",0,[["Rettungshundeführer (THW)", 4]]],
+    94:["DHuFüKW",2,[["Hundeführer (Schutzhund)", 0]]],
+    95:["Polizeimotorrad",1,[["Motorradstaffel", 0]]],
+    96:["Außenlastbehälter (allgemein)",0,[["Brandbekämpfung", 0]]],
+    97:["ITW",3,[["Intensivpflege", 0], ["Notarzt", 0]]],
+    98:["Zivilstreifenwagen",2,[["Kriminalpolizist", 0]]],
+    100:["MLW 4",7,[["Fachgruppe Wasserschaden/Pumpen", 0]]],
+    101:["Anh SwPu",0,[["Fachgruppe Wasserschaden/Pumpen", 1]]],
+    102:["Anh 7",0,[["Fachgruppe Wasserschaden/Pumpen", 1]]],
+    103:["FuStW (DGL)",2,[["Dienstgruppenleitung", 0]]],
+    109:["MzGW SB",9,[["FGr SB", 0]]],
+    112:["NEA200",0,[["FGr E", 1]]],
+    113:["NEA200",0,[["NEA200", 1]]],
+    125:["MTW-Tr UL",4,[["Tr UL", 0]]],
+    126:["MTF Drohne",5,[["Drohnen-Schulung", 0]]],
+    127:["GW-UAS",4,[["Drohnenoperator", 0]]],
+    128:["ELW Drohne",5,[["Drohnen-Schulung", 0]]],
+    129:["ELW 2 Drohne",6,[["Drohnen-Schulung", 0], ["ELW 2", 0]]],
+    130:["GW-Bt",3,[["Betreuungshelfer", 0], ["Verpflegungshelfer", 0]]],
+    131:["Bt-Kombi",9,[["Betreuungshelfer", 0]]],
+    133:["Bt LKW",3,[["Betreuungshelfer", 0], ["Verpflegungshelfer", 0]]],
+    134:["Pferdetransporter klein",4,[["Reiterstaffel", 0]]],
+    135:["Pferdetransporter groß",2,[["Reiterstaffel", 0]]],
+    136:["Anh Pferdetransport",0,[["Reiterstaffel", 0]]],
+    138:["GW-Verpflegung",6,[["Feuerwehr-Verpflegungseinheit", 0], ["Verpflegungshelfer", 0]]],
+    139:["GW-Küche",3,[["Feuerwehr-Verpflegungseinheit", 0], ["Verpflegungshelfer", 0]]],
+    140:["MTW-Verpflegung",6,[["Feuerwehr-Verpflegungseinheit", 0]]],
+    144:["FüKW (THW)",4,[["Fachzug Führung und Kommunikation", 0]]],
+    145:["FüKomKW",7,[["Fachzug Führung und Kommunikation", 0]]],
+    147:["FmKW",7,[["Fachzug Führung und Kommunikation", 0]]],
+    148:["MTW-FGr K",4,[["Fachzug Führung und Kommunikation", 0]]],
+    149:["GW-Bergrettung (NEF)",6,[["Notarzt", 0]]],
+    151:["ELW Bergrettung",3,[["EL Bergrettung", 0]]],
+    153:["Hundestaffel (Bergrettung)",5,[["Rettungshundeführer", 0]]],
     155:["Anh Höhenrettung (Bergrettung)",0,[["Höhenretter", 4]]],
-    156:["Polizeihubschrauber mit verbauter Winde",3,[["Polizeihubschrauber", 1], ["Windenoperator", 1]]],
-    157:["RTH Winde",2,[["Windenoperator", 1], ["Notarzt", 1]]], 158:["GW-Höhenrettung (Bergrettung)",4,[["Höhenretter", 0]]],
+    156:["Polizeihubschrauber mit verbauter Winde",3,[["Polizeihubschrauber", 0], ["Windenoperator", 0]]],
+    157:["RTH Winde",2,[["Windenoperator", 0], ["Notarzt", 0]]],
+    158:["GW-Höhenrettung (Bergrettung)",4,[["Höhenretter", 0]]],
     159:["Seenotrettungskreuzer",9,[["Seenotretter", 0]]],
-    161:["Hubschrauber (Seenotrettung)",4,[["Hubschrauberpilot (Seenotrettung)", 1], ["Windenoperator", 1], ["Notfallsanitäter mit Wasserrettungsausbildung", 1]]],
-    162:["RW-Schiene",3,[["Bahnrettung", 0]]], 163:["HLF Schiene",9,[["Bahnrettung", 0]]], 165:["LauKw",5,[["Lautsprecheroperator", 0]]],
-    171:["GW-TeSi",5,[["SEG - Technik und Sicherheit", 0]]], 172:["LKW Technik (Notstrom)",6,[["SEG - Technik und Sicherheit", 1]]],
-    173:["MTW-TeSi",7,[["SEG - Technik und Sicherheit", 1]]], 174:["Anh TeSi",0,[["SEG - Technik und Sicherheit", 2]]],
+    161:["Hubschrauber (Seenotrettung)",4,[["Hubschrauberpilot (Seenotrettung)", 0], ["Windenoperator", 0], ["Notfallsanitäter mit Wasserrettungsausbildung", 0]]],
+    162:["RW-Schiene",3,[["Bahnrettung", 0]]],
+    163:["HLF Schiene",9,[["Bahnrettung", 0]]],
+    165:["LauKw",5,[["Lautsprecheroperator", 0]]],
+    171:["GW-TeSi",5,[["SEG - Technik und Sicherheit", 0]]],
+    172:["LKW Technik (Notstrom)",6,[["SEG - Technik und Sicherheit", 0]]],
+    173:["MTW-TeSi",7,[["SEG - Technik und Sicherheit", 0]]],
+    174:["Anh TeSi",0,[["SEG - Technik und Sicherheit", 2]]],
     175:["Anh NEA 50",0,[["SEG - Technik und Sicherheit", 2]]],
-    176:["LKW 7 Lbw (FGr Log-V)",3,[["Logistik-Verpflegung", 1], ["Verpflegungshelfer", 2]]], 177:["MTW-FGr Log-V",5,[["Logistik-Verpflegung", 0]]],
-    180:["AB-NEA200",0,[["NEA200", 1]]], 181:["MzGW (FGr BrB)",9,[["Fachgruppe Brückenbau", 0]]], 182:["Mobilkran",1,[["Kranführer", 0]]],
-    183:["Anh Plattform (FGr BrB)",0,[["Fachgruppe Brückenbau", 6]]], 184:["FuStW (AP)",2,[["Autobahnpolizei", 0]]],
-    187:["TLF 3000 W",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]], 188:["TLF 5000 W",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]],
-    189:["GTLF 10000 W",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]], 190:["GW-Waldbrand",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]],
-    191:["Anh Waldbrand",0,[["Wald- und Vegetationsbrandbekämpfung", 1]]], 192:["AB-Waldbrand",0,[["Wald- und Vegetationsbrandbekämpfung", 1]]],
-    193:["ITH",4,[["Intensivpflege", 2], ["Notarzt", 1]]],
+    176:["LKW 7 Lbw (FGr Log-V)",3,[["Logistik-Verpflegung", 0], ["Verpflegungshelfer", 0]]],
+    177:["MTW-FGr Log-V",5,[["Logistik-Verpflegung", 0]]],
+    180:["AB-NEA200",0,[["NEA200", 1]]],
+    181:["MzGW (FGr BrB)",9,[["Fachgruppe Brückenbau", 0]]],
+    182:["Mobilkran",1,[["Kranführer", 0]]],
+    183:["Anh Plattform (FGr BrB)",0,[["Fachgruppe Brückenbau", 6]]],
+    184:["FuStW (AP)",2,[["Autobahnpolizei", 0]]],
+    187:["TLF 3000 W",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]],
+    188:["TLF 5000 W",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]],
+    189:["GTLF 10000 W",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]],
+    190:["GW-Waldbrand",3,[["Wald- und Vegetationsbrandbekämpfung", 0]]],
+    191:["Anh Waldbrand",0,[["Wald- und Vegetationsbrandbekämpfung", 1]]],
+    192:["AB-Waldbrand",0,[["Wald- und Vegetationsbrandbekämpfung", 1]]],
+    193:["ITH",4,[["Intensivpflege", 0], ["Notarzt", 0]]],
   };
 
   // Ausbildungsnamen vereinheitlichen: Groß-/Kleinschreibung, Leerzeichen und Bindestriche sind egal
