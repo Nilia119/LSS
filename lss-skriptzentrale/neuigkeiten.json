@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.2.0", "text": [
+    "Für jeden Status einzeln einstellbar: nicht anzeigen, nur die Anzahl oder Anzahl mit Prozent und 0, 1 oder 2 Nachkommastellen. Deine bisherigen Einstellungen werden übernommen."] },
   { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.1.4", "text": [
     "Die Zahlen folgen dem Funk jetzt sofort. Bisher konnten sie bis zu einer Minute hinterherhinken, sodass einzelne Status fehlten."] },
   { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.1.3", "text": [
