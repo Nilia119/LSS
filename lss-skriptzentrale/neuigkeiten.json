@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "kleine-helfer", "version": "0.2.0", "text": [
+    "Coins-Knöpfe sind im Fahrzeugmarkt, beim Ausbau und beim Neubau ausgeblendet, wo es auch mit Credits geht. Abschaltbar in den Einstellungen."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.4", "text": [
     "Abgleich: Zusätzlich gemerkte Anforderungen ohne eigenen AAO-Knopf (z. B. „12× Funkstreifenwagen“, „2× ELW 1“, über „+“ ergänzt) zählen jetzt mit und werden nicht mehr erneut vorgeschlagen.",
     "Die AAO „HLF“ (HLF oder RW und LF) wird erkannt und zählt für Löschfahrzeuge und Rüstwagen, statt „Fahrzeugart unbekannt“.",
