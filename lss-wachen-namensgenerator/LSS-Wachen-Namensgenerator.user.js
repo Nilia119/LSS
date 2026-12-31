@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         LSS Wachen-Namensgenerator
 // @namespace    lss-wachen-namensgenerator
-// @version      1.2.1
-// @description  Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Hebt eine 40-Zeichen-Grenze anderer Skripte für Gebäudenamen auf 150 an.
+// @version      1.2.2
+// @description  Schlägt beim Bauen und Umbenennen einer Wache den Namen nach deinem Schema vor (z. B. „NI-H FW 0013 | LGH Krähenwinkel“) mit nächster freier Nummer und Kürzel aus der Regionsliste. Eingetragen wird nur per Klick. Bis zu 150 Zeichen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -18,9 +18,8 @@
    *   Er öffnet eine kleine Leiste mit Region, Art, Nr., Kürzel und Ortsteil. Erst „Ins Namensfeld
    *   übernehmen“ schreibt den Namen ins Feld. Gebaut oder gespeichert wird weiterhin nur über die
    *   Knöpfe des Spiels.
-   * - Manche Skripte setzen bei jeder Eingabe maxlength=40 auf das Gebäudenamen-Feld.
-   *   Das Spiel erlaubt inzwischen 150 Zeichen. Dieses Script setzt die Grenze danach wieder auf 150
-   *   und korrigiert den Zähler „(n/40)“.
+   * - Gebäudenamen dürfen 150 Zeichen lang sein. Setzt etwas anderes auf der Seite das Feld kürzer,
+   *   stellt dieses Script die 150 wieder her.
    * - Gelesen wird nur /api/buildings, über die gemeinsame Datenbasis der Skriptzentrale, wenn sie
    *   läuft (sonst selbst, 2 Minuten zwischengespeichert).
    */
@@ -28,7 +27,6 @@
   const STORE_KEY = 'lssWachenNamen.v1';
   const NG_STORE = 'lssNamensgenerator.v1';     // Regions-/Kürzelliste des Fahrzeug-Namensgenerators
   const MAX_LEN = 150;
-  const SHORT_LEN = 40;
   const NAME_SEL = 'input[name="building[name]"], input[name="building[caption]"]';
 
   const BUILDING_TYPES = { 0: 'Feuerwache', 1: 'Feuerwehrschule', 2: 'Rettungswache', 3: 'Rettungsschule', 4: 'Krankenhaus',
@@ -49,7 +47,6 @@
     digits: 4,
     scope: 'art',          // Nummernkreis: 'art' = Region + Art, 'region' = ganze Region, 'all' = alle Wachen
     mode: 'luecke',        // 'luecke' = erste freie Nr. ab 1, 'max' = höchste vergebene + 1
-    fixMaxLen: true,
     art: {},               // Gebäudetyp -> eigene Art
     lastRegion: '',
   };
@@ -79,28 +76,29 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * 1) 40-Zeichen-Grenze anderer Skripte wieder auf 150 setzen
+   * 1) Gebäudenamen immer mit 150 Zeichen
    * ------------------------------------------------------------------ */
   function fixLen(inp) {
-    if (!S.fixMaxLen || !inp || !inp.matches || !inp.matches(NAME_SEL)) return;
+    if (!inp || !inp.matches || !inp.matches(NAME_SEL)) return;
     const ml = inp.getAttribute('maxlength');
     if (ml !== null && Number(ml) < MAX_LEN) inp.setAttribute('maxlength', String(MAX_LEN));
     ['placeholder', 'title'].forEach((a) => {
       const v = inp.getAttribute(a);
-      if (v && new RegExp('\\b' + SHORT_LEN + '\\b[^\\[\\]]*\\]$').test(v)) inp.setAttribute(a, v.replace(new RegExp('\\b' + SHORT_LEN + '\\b(?=[^\\[\\]]*\\]$)'), String(MAX_LEN)));
+      const w = v && v.replace(/\b\d+\b(?=[^\d\[\]]*\]$)/, (n) => (Number(n) < MAX_LEN ? MAX_LEN : n));   // Hinweis wie „[2 bis n Zeichen]“
+      if (w !== v) inp.setAttribute(a, w);
     });
-    // Zähler „(n/40)“, den manche Skripte hinter das Label schreiben
+    // Zähler „(n/Grenze)“ hinter dem Label
     const labels = inp.id ? document.querySelectorAll('label[for="' + inp.id.replace(/"/g, '\\"') + '"] small') : [];
     labels.forEach((sm) => {
-      const m = sm.textContent.match(new RegExp('^\\((\\d+)/' + SHORT_LEN + '\\)$'));
-      if (!m) return;
+      const m = sm.textContent.match(/^\((\d+)\/(\d+)\)$/);
+      if (!m || Number(m[2]) >= MAX_LEN) return;
       const n = Number(m[1]);
       sm.textContent = '(' + n + '/' + MAX_LEN + ')';
       sm.classList.toggle('text-success', n >= 2 && n <= MAX_LEN);
       sm.classList.toggle('text-danger', !(n >= 2 && n <= MAX_LEN));
     });
   }
-  // Läuft nach dem input-Handler solcher Skripte (der hängt am document, dieser am window)
+  // Am window, damit es nach anderen input-Handlern am document läuft
   window.addEventListener('input', (e) => fixLen(e.target));
   window.addEventListener('focusin', (e) => fixLen(e.target));
 
@@ -424,7 +422,7 @@
       prev.textContent = name;
       const n = name.length;
       lenOut.className = n > MAX_LEN ? 'lwn-err' : '';
-      lenOut.textContent = n + '/' + MAX_LEN + ' Zeichen' + (n > SHORT_LEN && !S.fixMaxLen ? ' (ein anderes Skript begrenzt auf 40, Fix in den Einstellungen ist aus)' : '');
+      lenOut.textContent = n + '/' + MAX_LEN + ' Zeichen';
       msg.innerHTML = '';
       const notes = [];
       const clash = uses('nr') && !isNaN(v.nr) && map.get(v.nr);
@@ -514,8 +512,6 @@
         [['art', 'pro Region und Art (FW und RW zählen getrennt)'], ['region', 'pro Region (alle Arten zusammen)'], ['all', 'über alle Wachen']].map(([v, l]) => h('option', { value: v, selected: t.scope === v }, l)))),
       field('Nächste freie Nr.', h('select', { onchange: (e) => { t.mode = e.target.value; } },
         [['luecke', 'erste Lücke ab 1'], ['max', 'höchste vergebene + 1']].map(([v, l]) => h('option', { value: v, selected: t.mode === v }, l)))),
-      field('Zeichengrenze', h('label', null, h('input', { type: 'checkbox', checked: t.fixMaxLen, onchange: (e) => { t.fixMaxLen = e.target.checked; } }),
-        ' Eine 40-Zeichen-Grenze anderer Skripte für Gebäudenamen auf 150 anheben')),
       field('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } }, [['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => h('option', { value: v, selected: t.theme === v }, l))))));
 
     const artBox = h('fieldset', null, h('legend', null, 'Art pro Gebäudetyp'), h('p', { class: 'muted' }, 'Lade deine Wachen …'));
