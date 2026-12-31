@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "wachen-namensgenerator", "version": "1.2.2", "text": [
+    "Gebäudenamen haben immer 150 Zeichen, ganz ohne Einstellung."] },
   { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.3.0", "text": [
     "Nach dem letzten Sprechwunsch schließt sich das Fenster von selbst. Abschaltbar in den Einstellungen."] },
   { "datum": "2026-12-31", "modul": "tagescredits", "version": "0.2.0", "text": [
@@ -9,7 +11,7 @@
     "Die benötigten Ausbildungen stammen jetzt aus dem Fahrzeugmarkt. Gerechnet wird immer mit der vollen Besatzung, auch bei GRTW und NAW.",
     "Der Anhänger Hund verlangt vier Personen mit Ausbildung."] },
   { "datum": "2026-12-31", "modul": "wachen-namensgenerator", "version": "1.2.1", "text": [
-    "Texte zur 40-Zeichen-Grenze allgemeiner formuliert, an der Funktion ändert sich nichts."] },
+    "Kleine Änderungen an den Texten."] },
   { "datum": "2026-12-31", "modul": "heatmap", "version": "0.2.1", "text": [
     "Namen der Gebäude, Erweiterungen und Fahrzeuge stammen jetzt direkt aus dem Spiel."] },
   { "datum": "2026-12-31", "modul": "ausbau-planer", "version": "0.12.2", "text": [
