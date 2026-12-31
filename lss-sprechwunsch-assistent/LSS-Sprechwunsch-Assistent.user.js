@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Sprechwunsch-Assistent
 // @namespace    lss-sprechwunsch-assistent
-// @version      0.4.0
+// @version      0.4.1
 // @description  Markiert im Sprechwunsch-Fenster das passende Krankenhaus bzw. bei Gefangenen die passende Zelle nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.4.0';
+  const VERSION = '0.4.1';
 
   /*
    * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
@@ -41,7 +41,7 @@
     hotkey: 'Enter',       // Taste: Vorschlag anfahren (leer = aus)
     hotkeyNext: 'n',       // Taste: zum nächsten Vorschlag wechseln
     showList: true,        // Rangliste im Panel zeigen
-    fms5Steady: true,      // Status 5 in der Funkliste nicht blinken lassen, dauerhaft rot
+    fms5Steady: true,      // Status 5 nirgends blinken lassen, dauerhaft rot
   };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function loadSettings() {
@@ -223,8 +223,11 @@
   #lsa-box .muted{color:var(--fg2)}
   `;
   function ensureStyle() { if (!document.getElementById('lsa-style')) document.head.append(h('style', { id: 'lsa-style' }, CSS)); }
-  /* ---------- Status 5 in der Funkliste: nicht blinken, dauerhaft rot ---------- */
+  /* ---------- Status 5: nicht blinken, dauerhaft rot ----------
+   * Das Blinken ist im Spiel ein animiertes Hintergrundbild. Es sitzt überall, wo der Status steht: in der Gebäudeleiste,
+   * in Wachen und Einsätzen. In der Funkliste wird der Status zusätzlich hervorgehoben. */
   const FMS5_CSS = [
+    '.building_list_fms_5 { animation: none !important; background: #ff0000 none !important; color: #fff !important; }',
     '#radio_messages_important .building_list_fms_5,',
     '#radio_messages_important [class*="fms_5"],',
     '#radio_messages_important [class*="fms5"],',
@@ -442,7 +445,7 @@
             row('Hotkey: markiertes Krankenhaus anfahren', keyIn('hotkey'), 'Wirkt nur im geöffneten Fahrzeugfenster und nur, wenn du die Taste drückst.'),
             row('Hotkey: nächster Vorschlag', keyIn('hotkeyNext')),
             row('Rangliste (Top 5) im Panel zeigen', check('showList')),
-            row('Status 5 in der Funkliste nicht blinken lassen (dauerhaft rot)', check('fms5Steady'), 'Wirkt sofort nach dem Speichern auf der Hauptseite.'),
+            row('Status 5 nicht blinken lassen (dauerhaft rot)', check('fms5Steady'), 'Gilt für Funk, Gebäudeleiste, Wachen und Einsätze. Auf der Hauptseite sofort nach dem Speichern, sonst beim nächsten Öffnen.'),
             row('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } },
               h('option', { value: 'dark', selected: t.theme !== 'light' }, 'Dunkel'), h('option', { value: 'light', selected: t.theme === 'light' }, 'Hell')))),
           h('p', { class: 'muted' }, 'Das Script fährt nie selbst an und sucht keine Sprechwünsche heraus. Es markiert nur im offenen Fenster.')),
@@ -483,8 +486,9 @@
     }
   }
 
+  applyFms5Style();
   if (/^\/vehicles\/\d+\/?$/.test(location.pathname)) initVehicle();
-  else if (window.top === window && (location.pathname === '/' || location.pathname === '')) { applyFms5Style(); addProfileEntry(); }
+  else if (window.top === window && (location.pathname === '/' || location.pathname === '')) addProfileEntry();
 
   // Für Tests ohne Spiel
   window.__lssSprechwunschAssistent = { readHospitals, readCells, choose, loadSettings };
