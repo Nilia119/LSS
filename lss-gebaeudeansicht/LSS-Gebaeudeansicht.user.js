@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Gebäudeansicht
 // @namespace    lss-gebaeudeansicht
-// @version      0.1.0
+// @version      0.1.1
 // @description  Ergänzt die Seiten der Wachen: Fahrzeugtyp, zugewiesenes Personal, Status 2 und 6 per Klick, Ausbildungen auf einen Blick, Filter bei der Personalzuweisung und in Schulen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -15,7 +15,7 @@
   const STORE_KEY = 'lssGebaeudeansicht.v1';
   const LSZ_OPTIONS = [
     { "k": "type", "t": "bool", "d": true, "l": "Fahrzeugtyp unter dem Namen", "s": "Fahrzeugliste" },
-    { "k": "fms", "t": "bool", "d": true, "l": "Status 2 und 6 mit Klick auf den Status wechseln" },
+    { "k": "fms", "t": "bool", "d": true, "l": "Status 2 und 6 mit Klick auf den Status wechseln (Wache und Leitstelle)" },
     { "k": "crew", "t": "bool", "d": true, "l": "Zugewiesenes Personal anzeigen (grün = voll besetzt)" },
     { "k": "assign", "t": "bool", "d": true, "l": "Knopf zur Personalzuweisung" },
     { "k": "need", "t": "bool", "d": true, "l": "Personalbedarf aller Fahrzeuge der Wache", "s": "Wache" },
@@ -49,7 +49,6 @@
   const style = document.createElement('style');
   style.textContent = `.lga-hide{display:none!important}
   .lga-type{display:block;opacity:.75}
-  .lga-fms{cursor:pointer;outline-offset:1px}.lga-fms:hover{outline:2px solid currentColor}
   .lga-crew{font-variant-numeric:tabular-nums;margin:0 6px}
   #lga-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0}
   #lga-bar select,#lga-ls{width:auto;display:inline-block;height:auto;padding:2px 6px}
@@ -66,14 +65,13 @@
     const rows = [...table.querySelectorAll('tbody tr')].map((tr) => {
       const a = tr.querySelector('td a[href^="/vehicles/"]');
       const img = tr.querySelector('img[vehicle_type_id]');
-      return a && { tr, a, id: a.getAttribute('href').split('/')[2], type: img && img.getAttribute('vehicle_type_id'), last: tr.cells[tr.cells.length - 1], badge: tr.querySelector('.building_list_fms') };
+      return a && { tr, a, id: a.getAttribute('href').split('/')[2], type: img && img.getAttribute('vehicle_type_id'), last: tr.cells[tr.cells.length - 1] };
     }).filter(Boolean);
     let crewSum = 0;
     rows.forEach((r) => {
       r.max = parseInt(clean(r.last.textContent), 10) || 0;
       crewSum += r.max;
       if (S.type && r.type) r.a.after(el('small', { className: 'lga-type' }, typeName(r.type)));
-      if (S.fms && r.badge) fmsSwitch(r);
       if (S.assign && r.max) r.last.append(' ', el('a', { className: 'btn btn-default btn-xs', href: '/vehicles/' + r.id + '/zuweisung', title: 'Personal zuweisen' }, el('span', { className: 'glyphicon glyphicon-user' })));
     });
     if (S.need && crewSum) {
@@ -93,29 +91,32 @@
       r.last.insertBefore(el('span', { className: 'lga-crew label label-' + (n >= r.max ? 'success' : n ? 'warning' : 'danger'), title: 'Fest zugewiesenes Personal' }, n + ' zugewiesen'), r.last.firstChild.nextSibling);
     });
   }
-  function fmsSwitch(r) {
-    const b = r.badge;
-    const state = () => clean(b.textContent);
-    if (state() !== '2' && state() !== '6') return;
-    b.classList.add('lga-fms');
-    const say = () => { b.title = state() === '2' ? 'Außer Dienst nehmen (Status 6)' : 'Wieder in Dienst nehmen (Status 2)'; };
-    say();
-    let busy = false;
-    b.addEventListener('click', async () => {
-      if (busy) return;
-      busy = true;
-      const from = state(), to = from === '2' ? '6' : '2';
+  /* Status 2 und 6 per Klick wechseln, in beide Richtungen. Der Klick wird am Dokument abgefangen, denn in der Leitstelle
+   * lädt das Spiel die Fahrzeugliste erst beim Öffnen des Reiters und beim Blättern nach. */
+  function fmsSwitch() {
+    const SEL = '#vehicle_table .building_list_fms_2,#vehicle_table .building_list_fms_6';
+    style.textContent += `\n  ${SEL}{cursor:pointer;outline-offset:1px}#vehicle_table .building_list_fms_2:hover,#vehicle_table .building_list_fms_6:hover{outline:2px solid currentColor}`;
+    const hit = (ev) => (ev.target.closest ? ev.target.closest(SEL) : null);
+    const state = (b) => (b.classList.contains('building_list_fms_2') ? '2' : '6');
+    const say = (b) => { b.title = state(b) === '2' ? 'Außer Dienst nehmen (Status 6)' : 'Wieder in Dienst nehmen (Status 2)'; };
+    const busy = new Set();
+    document.addEventListener('mouseover', (ev) => { const b = hit(ev); if (b && !b.title) say(b); });
+    document.addEventListener('click', async (ev) => {
+      const b = hit(ev), tr = b && b.closest('tr'), a = tr && tr.querySelector('td a[href^="/vehicles/"]');
+      if (!a || busy.has(b)) return;
+      const id = a.getAttribute('href').split('/')[2], from = state(b), to = from === '2' ? '6' : '2';
+      busy.add(b);
       b.style.opacity = '.4';
       try {
-        const res = await fetch('/vehicles/' + r.id + '/set_fms/' + to, { credentials: 'include' });
+        const res = await fetch('/vehicles/' + id + '/set_fms/' + to, { credentials: 'include' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         b.textContent = to;
         b.classList.replace('building_list_fms_' + from, 'building_list_fms_' + to);
-        patch(r.id, (v) => { v.fms_real = v.fms_show = +to; });
-        say();
+        patch(id, (v) => { v.fms_real = v.fms_show = +to; });
+        say(b);
       } catch (e) { b.title = 'Hat nicht geklappt: ' + e.message; }
       b.style.opacity = '';
-      busy = false;
+      busy.delete(b);
     });
   }
 
@@ -283,6 +284,7 @@
   if (S.confirm || S.confirmExt) go(confirmLinks);
   if (/\/personals$/.test(path)) { if (S.schooling) go(schooling); return; }
   if (/\/expand$/.test(path)) return;
+  if (S.fms) go(fmsSwitch);
   go(vehicleTable);
   if (S.dispatch) go(dispatchChooser);
   if (S.school) go(schoolFilter);
