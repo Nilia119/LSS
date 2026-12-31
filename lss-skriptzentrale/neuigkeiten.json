@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.2.2", "text": [
+    "Die Knöpfe in der Fahrzeugliste stehen rechtsbündig untereinander, der Schraubenschlüssel zum Umrüsten steht mit Abstand davor."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.2.0", "text": [
     "Die fehlenden Fahrzeuge stehen beim Nachalarmieren in einem farbigen Kasten über die ganze Breite, in zwei Spalten: Rot = es fehlt noch etwas, Grün = alle Bedingungen sind erfüllt, weil alles unterwegs oder ausgewählt ist.",
     "Die Anfahrtszeit der Auswahl steht jetzt direkt im Knopf „Alarmieren“."] },
