@@ -28,6 +28,8 @@ Die Skriptzentrale selbst klickt nichts im Spiel. Was ein Modul tut, bleibt gena
 
 Kleine Ergänzungen der Spielseiten stehen im Menü **Erweiterungen** (Leiste oben) und im gleichnamigen Reiter, nicht unter „Module“. Sie sind aus, bis man sie einschaltet. Ein Skript gehört dazu, wenn es `const LSZ_KIND = 'erweiterung'` enthält. Seine Einstellungen beschreibt es als reines JSON in `const LSZ_OPTIONS = […];` (Aufbau siehe `renderExt` in `src/kern.js`), die Oberfläche dafür baut die Skriptzentrale. Gespeichert werden sie unter dem `STORE_KEY` des Skripts.
 
+Die Spieldaten stehen an zwei Stellen und lassen sich von Hand ändern: `src/fahrzeuge.json` (`"Nummer": ["Name", Besatzung, Credits, [Gebäudearten]]`) und `src/gebaeude.json` (Ausbaustufen, Erweiterungen, Preise, reservierte Stellplätze, Aufbau siehe Kopf von `daten.js`). Kommt im Spiel etwas dazu, dort eine Zeile ergänzen und neu bauen. Der Bau trägt die Tabellen in Ausbau-Planer, Heatmap und Alarm-Assistent ein und meldet Tippfehler bei Fahrzeugnamen. Skripte lesen die Fahrzeugliste auch über `window.__lssData.types` und `window.__lssData.typeName(nummer)`. Die nötigen Ausbildungen je Fahrzeug stehen in der Personal-Übersicht (`VREQ`).
+
 ## Automatische Sicherung
 
 Das Zusatzskript [`sicherung/LSS-Sicherung.user.js`](https://raw.githubusercontent.com/Nilia119/LSS/main/lss-skriptzentrale/sicherung/LSS-Sicherung.user.js) bewahrt alle Daten im Speicher von Tampermonkey auf. Nach dem Löschen von Cookies und Websitedaten stellt die Skriptzentrale sie beim nächsten Laden wieder her, bevor die Module starten. Es ist ein eigenes Skript, weil die nötigen `@grant`-Rechte die Module vom Spiel abschotten würden.
