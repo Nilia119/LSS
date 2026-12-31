@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.2
+// @version      1.17.3
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.2';
+  const VERSION = '1.17.3';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1718,6 +1718,22 @@
     GAME_MSGS = gameMsgs;
     try {
       const before = checkedIds();
+      // Meldet das Spiel beim Gruppen-Knopf fehlende Anhänger, die der Einsatz gar nicht verlangt (z. B. BRmG R aus
+      // „THW BrR Zg“, wenn nur Anh DLE gebraucht wird), zählen sie nicht als erwartet: sonst lädt das Script unnötig nach
+      const unneeded = () => {
+        if (!plan.neededTypes) return 0;
+        const per = {};
+        gameMsgs.forEach((m) => String(m).split(/Es fehlen:?/i).flatMap((x) => x.split(/\s*,\s*(?=\d)/)).forEach((x) => {
+          const mm = x.trim().replace(/[.\s]+$/, '').match(/^(\d+)\s*[x×]?\s+(.+)$/i);
+          if (!mm) return;
+          const name = mm[2].trim();
+          const same = Object.keys(LSS_TYPES).filter((id) => norm(LSS_TYPES[id]) === norm(name));
+          const types = same.length ? same : typesForLabel(name);
+          if (types.length && types.every((t) => !plan.neededTypes.has(t))) per[name] = Math.max(per[name] || 0, Number(mm[1]));
+        }));
+        return Object.values(per).reduce((a, b) => a + b, 0);
+      };
+      const wantNow = () => (want == null ? null : want - unneeded());
       let want = await clickPlan(plan);
       plan.trimmed = null; plan.capped = null;
       let trimmed = await trimTrailers(plan, before);
@@ -1726,8 +1742,8 @@
       let got = checkedIds().size - before.size;
       let reloaded = false;
       // Nur nachladen, wenn die geladenen Fahrzeuge nicht gereicht haben, und nur so oft wie nötig (höchstens 3×)
-      for (let round = 1; round <= 3 && S.loadAll && want != null && got < want && hasLoadMore(); round++) {
-        panel.status('Nicht genug Fahrzeuge geladen (' + got + ' von ' + want + '). Lade weitere (' + round + '. Mal) …');
+      for (let round = 1; round <= 3 && S.loadAll && want != null && got < wantNow() && hasLoadMore(); round++) {
+        panel.status('Nicht genug Fahrzeuge geladen (' + got + ' von ' + wantNow() + '). Lade weitere (' + round + '. Mal) …');
         // Eigene Auswahl zurücknehmen, dann nachladen. Das Spiel wiederholt nach dem Nachladen
         // die zuvor geklickten AAO selbst; nur wenn danach nichts angehakt ist, wählt das Script neu.
         Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => !before.has(c.value || c.id)).forEach((c) => c.click());
@@ -1767,6 +1783,9 @@
         if (!m) return true;
         const types = typesOfName(m[2].trim());
         if (!types.length) return true;
+        // Vom Script bewusst wieder abgewählte, für den Einsatz nicht nötige Anhänger (z. B. BRmG R aus „THW BrR Zg“,
+        // wenn nur Anh DLE gebraucht wird) fehlen nicht, auch wenn das Spiel sie beim Klick auf den Gruppen-Knopf meldet
+        if (plan.neededTypes && types.every((t) => !plan.neededTypes.has(t)) && (plan.trimmed || {})[LSS_TYPES[types[0]]]) { resolved.push(item); return false; }
         const have = newOf(types);
         if (have >= Number(m[1])) { resolved.push(item); return false; }
         return have > 0 ? (Number(m[1]) - have) + ' ' + m[2].trim() : true;
@@ -1784,7 +1803,7 @@
       });
       (plan.unmapped || []).forEach((u) => missing.push(u + ' (ohne Zuordnung)'));
       if (panel.missing) panel.missing(missing);
-      const short = !missing.length && want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
+      const short = !missing.length && want != null && got < wantNow() ? ' Es fehlen ' + (wantNow() - got) + ' Fahrzeug(e).' : '';
       const limited = limitSelection(before);
       if (limited) got = checkedIds().size - before.size;
       const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => (s.aao.base || s.label.replace(/^\d+× /, '').replace(/,\s*schnellstes aus \d+ Typen$/, '')) + ': ' + s.picked.join(', '));
@@ -1794,7 +1813,7 @@
       const trimTxt = (swapTxt.length ? swapTxt.join('; ') + '. ' : '') + (plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '');
       // Nur zeigen, was nach dem Nachladen noch fehlt; ist alles da, kein Rückblick
       const openMsgs = openItems.length ? ['Es fehlen: ' + openItems.join(', ')] : [];
-      const allOk = !missing.length && !(want != null && got < want) && !plan.steps.some((st) => st.missing);
+      const allOk = !missing.length && !(want != null && got < wantNow()) && !plan.steps.some((st) => st.missing);
       if (allOk) {
         panel.status('✓ Alles vorgewählt: ' + got + ' Fahrzeug(e)' + (reloaded ? ' (nach Nachladen)' : '') + '.' + limitText(limited) + ' Prüfen und selbst alarmieren.', 'ok');
         return;
