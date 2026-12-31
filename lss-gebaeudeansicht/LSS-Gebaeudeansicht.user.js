@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Gebäudeansicht
 // @namespace    lss-gebaeudeansicht
-// @version      0.1.1
+// @version      0.2.0
 // @description  Ergänzt die Seiten der Wachen: Fahrzeugtyp, zugewiesenes Personal, Status 2 und 6 per Klick, Ausbildungen auf einen Blick, Filter bei der Personalzuweisung und in Schulen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -14,9 +14,9 @@
   const LSZ_KIND = 'erweiterung';
   const STORE_KEY = 'lssGebaeudeansicht.v1';
   const LSZ_OPTIONS = [
-    { "k": "type", "t": "bool", "d": true, "l": "Fahrzeugtyp unter dem Namen", "s": "Fahrzeugliste" },
+    { "k": "type", "t": "bool", "d": true, "l": "Spalte mit dem Fahrzeugtyp", "s": "Fahrzeugliste" },
     { "k": "fms", "t": "bool", "d": true, "l": "Status 2 und 6 mit Klick auf den Status wechseln (Wache und Leitstelle)" },
-    { "k": "crew", "t": "bool", "d": true, "l": "Zugewiesenes Personal anzeigen (grün = voll besetzt)" },
+    { "k": "crew", "t": "bool", "d": true, "l": "Besatzung als (im Einsatz / zugewiesen / höchstens)" },
     { "k": "assign", "t": "bool", "d": true, "l": "Knopf zur Personalzuweisung" },
     { "k": "need", "t": "bool", "d": true, "l": "Personalbedarf aller Fahrzeuge der Wache", "s": "Wache" },
     { "k": "dispatch", "t": "bool", "d": true, "l": "Leitstelle direkt umstellen" },
@@ -48,8 +48,10 @@
   const de = new Intl.NumberFormat('de-DE');
   const style = document.createElement('style');
   style.textContent = `.lga-hide{display:none!important}
-  .lga-type{display:block;opacity:.75}
-  .lga-crew{font-variant-numeric:tabular-nums;margin:0 6px}
+  .lga-type{display:inline-block;margin:0 2px 2px 0;padding:1px 5px;border-radius:3px;background:linear-gradient(#444,#222);color:#bbb;font-size:12px;font-weight:bold;line-height:1.5;white-space:nowrap}
+  .lga-crew{font-variant-numeric:tabular-nums;white-space:nowrap}.lga-crew b{font-weight:normal}.lga-crew .lga-few{color:#ff3b30}.lga-crew .lga-full{color:#5fd36a}
+  .lga-acts{white-space:nowrap}.lga-acts .btn-group{display:inline-block;float:none}.lga-acts .btn-group>.btn{float:none}
+  .lga-acts svg{width:15px;height:12px;vertical-align:-2px;fill:currentColor}
   #lga-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0}
   #lga-bar select,#lga-ls{width:auto;display:inline-block;height:auto;padding:2px 6px}
   #lga-ls{float:right;margin-right:6px}
@@ -65,14 +67,13 @@
     const rows = [...table.querySelectorAll('tbody tr')].map((tr) => {
       const a = tr.querySelector('td a[href^="/vehicles/"]');
       const img = tr.querySelector('img[vehicle_type_id]');
-      return a && { tr, a, id: a.getAttribute('href').split('/')[2], type: img && img.getAttribute('vehicle_type_id'), last: tr.cells[tr.cells.length - 1] };
+      return a && { tr, a, id: a.getAttribute('href').split('/')[2], type: img && img.getAttribute('vehicle_type_id'), last: tr.cells[tr.cells.length - 1], edit: tr.querySelector('a.btn[href$="/edit"]') };
     }).filter(Boolean);
     let crewSum = 0;
     rows.forEach((r) => {
       r.max = parseInt(clean(r.last.textContent), 10) || 0;
       crewSum += r.max;
-      if (S.type && r.type) r.a.after(el('small', { className: 'lga-type' }, typeName(r.type)));
-      if (S.assign && r.max) r.last.append(' ', el('a', { className: 'btn btn-default btn-xs', href: '/vehicles/' + r.id + '/zuweisung', title: 'Personal zuweisen' }, el('span', { className: 'glyphicon glyphicon-user' })));
+      if (S.assign && r.max) buttons(r);
     });
     if (S.need && crewSum) {
       const dt = [...document.querySelectorAll('dl dt')].find((x) => /^Personal:/.test(clean(x.textContent)));
@@ -82,14 +83,51 @@
         dd.append(el('span', { className: 'label label-' + (have >= crewSum ? 'success' : 'warning'), title: 'So viele Leute brauchen alle Fahrzeuge dieser Wache bei voller Besatzung', style: 'margin-left:6px' }, 'Fahrzeuge brauchen ' + de.format(crewSum)));
       }
     }
-    if (!S.crew || !rows.length) return;
+    if (S.type && rows.length) {
+      const th = table.querySelector('thead tr');
+      if (th && th.cells[0]) th.cells[0].after(el('th', {}, 'Fahrzeugtyp'));
+      rows.forEach((r) => {
+        r.types = el('td', {}, r.type ? el('span', { className: 'lga-type' }, typeName(r.type)) : null);
+        r.tr.cells[0].after(r.types);
+      });
+    }
+    if (!(S.crew || S.type) || !rows.length) return;
     const byId = new Map((await getJson('/api/vehicles')).map((v) => [String(v.id), v]));
     rows.forEach((r) => {
-      const v = byId.get(r.id);
-      if (!v || !r.max) return;
-      const n = v.assigned_personnel_count || 0;
-      r.last.insertBefore(el('span', { className: 'lga-crew label label-' + (n >= r.max ? 'success' : n ? 'warning' : 'danger'), title: 'Fest zugewiesenes Personal' }, n + ' zugewiesen'), r.last.firstChild.nextSibling);
+      const v = r.v = byId.get(r.id);
+      if (v && r.types && v.vehicle_type_caption) r.types.append(el('span', { className: 'lga-type', title: 'Eigene Fahrzeugklasse' }, v.vehicle_type_caption));
     });
+    if (!S.crew) return;
+    const crew = rows.filter((r) => r.v && r.max);
+    const show = (r, out) => {
+      const n = r.v.assigned_personnel_count || 0;
+      r.last.replaceChildren(el('span', { className: 'lga-crew', title: 'Im Einsatz / fest zugewiesen / höchstens' }, '(' + out + ' / ', el('b', { className: n < r.max ? 'lga-few' : 'lga-full' }, String(n)), ' / ' + r.max + ')'));
+    };
+    crew.forEach((r) => show(r, 0));
+    // Wer gerade in welchem Fahrzeug sitzt, steht nur in der Personalliste. Sie wird nur geladen, wenn etwas unterwegs ist.
+    const away = crew.filter((r) => { const f = r.tr.querySelector('.building_list_fms'); return f && !/^[126]$/.test(clean(f.textContent)); });
+    if (!away.length) return;
+    away.forEach((r) => show(r, '…'));
+    const count = {};
+    try {
+      const res = await fetch('/buildings/' + bid + '/personals', { credentials: 'include' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      new DOMParser().parseFromString(await res.text(), 'text/html').querySelectorAll('tbody tr .label a[href^="/vehicles/"]').forEach((a) => {
+        if (/^Im Fahrzeug/.test(clean(a.parentElement.textContent))) { const id = a.getAttribute('href').split('/')[2]; count[id] = (count[id] || 0) + 1; }
+      });
+      away.forEach((r) => show(r, count[r.id] || 0));
+    } catch (e) { away.forEach((r) => show(r, '?')); }
+  }
+  // Umrüsten, Bearbeiten und Personal zuweisen nebeneinander
+  function buttons(r) {
+    const b = el('a', { className: 'btn btn-default btn-xs', href: '/vehicles/' + r.id + '/zuweisung', title: 'Personal zuweisen' });
+    b.innerHTML = '<svg viewBox="0 0 30 24" aria-hidden="true"><circle cx="15" cy="7" r="5"/><path d="M6 23c0-6 4-9 9-9s9 3 9 9z"/><circle cx="5" cy="6" r="3.5"/><circle cx="25" cy="6" r="3.5"/><path d="M0 18c0-5 3-7 7-7-2 2-4 4-4 7zM30 18c0-5-3-7-7-7 2 2 4 4 4 7z"/></svg>';
+    if (!r.edit) { r.last.append(' ', b); return; }
+    const cell = r.edit.parentElement, refit = cell.querySelector('a[href$="/refit"]'), group = el('span', { className: 'btn-group' });
+    cell.classList.add('lga-acts');
+    r.edit.before(group);
+    group.append(r.edit, b);
+    if (refit) group.before(refit, ' ');
   }
   /* Status 2 und 6 per Klick wechseln, in beide Richtungen. Der Klick wird am Dokument abgefangen, denn in der Leitstelle
    * lädt das Spiel die Fahrzeugliste erst beim Öffnen des Reiters und beim Blättern nach. */
