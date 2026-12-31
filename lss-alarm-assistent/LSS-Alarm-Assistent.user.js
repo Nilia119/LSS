@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.14.4
+// @version      1.15.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.14.4';
+  const VERSION = '1.15.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -172,6 +172,7 @@
     replace: DEFAULT_REPLACE, // welche Fahrzeugtypen welche Anforderung erfüllen (Ersatzfahrzeuge)
     map: {},                 // Anforderung -> { aao: '' (automatisch) | 'none' | AAO-ID, per: 0 (automatisch) | Zahl }
     learned: {},             // Einsatzart-Schlüssel -> { name, picks: { aaoId: Anzahl } }
+    flags: {},               // Einsatzart-Schlüssel -> { t, name, note }: Auswahl als fehlerhaft markiert
   };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function loadSettings() {
@@ -1407,7 +1408,7 @@
 
   // Browser-Popups des Spiels wie „Es fehlen: 1 Beliebiges Bahnrettungsfahrzeug.“ abfangen.
   // Dauerhaft im Einsatzfenster, weil das Spiel sie auch später zeigt (z. B. nach „Mehr Fahrzeuge laden“).
-  let GAME_MSGS = null; let alertPanel = null;
+  let GAME_MSGS = null; let alertPanel = null; let LAST_GAME_MSGS = [];
   function installAlertFilter() {
     const pw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
     if (pw.__laaAlert) return;
@@ -1652,6 +1653,7 @@
       if (limited) got = checkedIds().size - before.size;
       const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => (s.aao.base || s.label.replace(/^\d+× /, '').replace(/,\s*schnellstes aus \d+ Typen$/, '')) + ': ' + s.picked.join(', '));
       if (gameMsgs.length) plan.gameMsgs = gameMsgs;
+      LAST_GAME_MSGS = gameMsgs.slice();
       const swapTxt = plan.steps.filter((s) => s.swapped).map((s) => Object.entries(s.swapped).map(([k, v]) => v + '× ' + k + ' statt ' + s.aao.caption + ' (schneller)').join(', '));
       const trimTxt = (swapTxt.length ? swapTxt.join('; ') + '. ' : '') + (plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '');
       panel.status((gameMsgs.length ? 'Spiel meldet: ' + gameMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + (plan.capped ? plan.capped.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + limitText(limited) + ' Prüfen und selbst alarmieren.' +
@@ -1668,6 +1670,8 @@
   const CSS = `
   .laa-theme{${VARS}}
   .laa-theme.light{${VARS_LIGHT}}
+  #laa-panel.laa-flagged{border:2px solid var(--warn);border-left:4px solid var(--warn)}
+  #laa-panel .laa-flag{color:var(--warn);font-weight:600;margin:2px 0}
   #laa-panel{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:6px 10px;margin:6px 0;font:12px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
   #laa-panel *{box-sizing:border-box}
   #laa-panel .laa-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -1774,6 +1778,7 @@
     const forgetBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' } }, 'Gemerktes löschen');
     const missBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Liest die fehlenden Fahrzeuge aus dem Einsatzfenster (sonst die Anforderungen der Einsatzart) und wählt sie über deine AAO-Knöpfe und Gruppen vor. Alarmieren musst du selbst.' }, 'Fehlende vorwählen');
     const rdBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Wählt Rettungsdienst nach Patientenzahl vor: RTW je Patient und was unter ⚙ → Rettungsdienst eingestellt ist (z. B. NEF, RTH, ELW SEG). Fahrzeuge auf Anfahrt und vor Ort werden abgezogen.' }, 'RD');
+    const flagBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Auswahl als fehlerhaft markieren (z. B. wenn nach dem Alarm Fahrzeuge fehlen). Beim nächsten Einsatz dieser Art wird das Feld umrahmt und ein Hinweis gezeigt.' }, '⚑');
     let addOpen = false;
     const addBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' }, title: 'Weitere AAO zur gemerkten Einsatzart hinzufügen' }, '+');
     const restBtn = h('button', { type: 'button', class: 'laa-btn primary', style: { display: 'none' }, title: 'Wählt die Fahrzeuge vor, die wegen der Höchstzahl je Alarm zurückgestellt wurden.' }, 'Rest vorwählen');
@@ -1781,7 +1786,7 @@
       h('div', { class: 'laa-head' },
         h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key)),
         restBtn, S.rdButton ? rdBtn : null, runBtn, missBtn, S.learnHint ? learnBtn : null, forgetBtn,
-        addBtn, h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
+        flagBtn, addBtn, h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
       listEl, statusEl);
     panel.status = (t, cls) => { statusEl.className = cls || 'muted'; statusEl.textContent = t; };
     alertPanel = panel;
@@ -1866,11 +1871,49 @@
       ALLOW_RD = false;
       rdBtn.disabled = false;
     };
+    // Markierung „fehlerhaft“: gilt für den Schlüssel der gemerkten Zuordnung (sonst diese Einsatzart)
+    const flagKey = () => { const lf = findLearned(info); return lf && !lf.variant ? lf.key : info.key; };
+    const findFlag = () => {
+      const F = S.flags || {};
+      const k = [flagKey(), info.key].find((x) => F[x]) || Object.keys(F).find((x) => normKey(x) === normKey(info.key));
+      return k ? { key: k, flag: F[k] } : null;
+    };
+    const missingNow = () => {
+      const parts = [];
+      const mt = document.getElementById('missing_text');
+      const t = mt ? mt.textContent.replace(/\s+/g, ' ').trim() : '';
+      if (t) parts.push(t);
+      LAST_GAME_MSGS.forEach((m) => { if (!parts.includes(m)) parts.push(m); });
+      return parts.join(' | ').slice(0, 300);
+    };
+    const clearFlag = (silent) => {
+      const f0 = findFlag();
+      if (!f0) return false;
+      saveSettings((f) => { f.flags = Object.assign({}, f.flags); delete f.flags[f0.key]; });
+      if (!silent) panel.status('Markierung entfernt.', 'ok');
+      return true;
+    };
+    flagBtn.onclick = () => {
+      if (findFlag()) { clearFlag(); refresh(); return; }
+      const key = flagKey();
+      saveSettings((f) => { f.flags = Object.assign({}, f.flags, { [key]: { t: Date.now(), name: info.name, note: missingNow() } }); });
+      refresh().then(() => panel.status('Als fehlerhaft markiert. Beim nächsten Einsatz dieser Art (' + key + ') wird das Feld umrahmt.', 'warn'));
+    };
     const refresh = async () => {
       AAOS = null;
       plan = await buildPlan(info);
       listEl.innerHTML = '';
       const learned = findLearned(info);
+      const fl = findFlag();
+      panel.classList.toggle('laa-flagged', !!fl);
+      flagBtn.classList.toggle('primary', !!fl);
+      flagBtn.title = fl ? 'Markierung „fehlerhaft“ entfernen' : flagBtn.title.replace(/^Markierung „fehlerhaft“ entfernen$/, 'Auswahl als fehlerhaft markieren');
+      if (fl) {
+        const d = new Date(fl.flag.t || Date.now());
+        const when = d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ', ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+        listEl.append(h('div', { class: 'laa-flag' }, '⚑ Auswahl am ' + when + ' als fehlerhaft markiert' + (fl.flag.note ? ': ' + fl.flag.note : '') + '. Bitte anpassen (− + ✕, „+“ oder neu merken). ',
+          h('button', { type: 'button', class: 'laa-btn laa-mini', onclick: () => { clearFlag(); refresh(); } }, 'Markierung entfernen')));
+      }
       forgetBtn.style.display = learned ? '' : 'none';
       addBtn.style.display = learned ? '' : 'none';
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
@@ -1932,6 +1975,7 @@
         else { e.picks[id] = Math.max(0, (e.picks[id] || 0) + delta); if (!e.picks[id]) delete e.picks[id]; }
         f.learned[target] = e;
       });
+      clearFlag(true);
       refresh().then(() => panel.status('Merkung geändert (' + (plan.learnedVariant ? info.key : target) + ').', 'ok'));
     };
     runBtn.onclick = () => plan && applyPlan(plan, panel);
@@ -1948,6 +1992,7 @@
       if (!Object.keys(picks).length) { panel.status('Klicke zuerst die gewünschten AAO-Knöpfe selbst an, dann „merken“.', 'warn'); return; }
       const entry = { name: info.name, picks, t: Date.now() };
       if (!saveSettings((f) => { f.learned = Object.assign({}, f.learned, { [info.key]: entry }); })) return;
+      clearFlag(true);
       panel.status('Gemerkt für Einsatzart ' + info.key + (info.name ? ' (' + info.name + ')' : '') + '.', 'ok');
       refresh();
     };
@@ -2046,7 +2091,8 @@
       const cap = (id) => (aaos.find((a) => a.id === id) || { caption: 'AAO ' + id }).caption;
       const tbody = h('tbody');
       entries.sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true })).forEach(([key, v]) => {
-        tbody.append(h('tr', null, h('td', null, key), h('td', null, v.name || ''),
+        const fl = (S.flags || {})[key];
+        tbody.append(h('tr', null, h('td', null, key, fl ? h('span', { style: { color: '#f0b44c' }, title: 'als fehlerhaft markiert' + (fl.note ? ': ' + fl.note : '') }, ' ⚑') : null), h('td', null, v.name || ''),
           h('td', null, Object.entries(v.picks || {}).map(([id, n]) => n + '× ' + cap(id)).join(', ')),
           h('td', null, h('button', { class: 'laa-btn', onclick: () => { saveSettings((f) => { f.learned = Object.assign({}, f.learned); delete f.learned[key]; }); render(); } }, 'Löschen'))));
       });
