@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         LSS Sprechwünsche
 // @namespace    lss-sprechwuensche
-// @version      0.1.0
-// @description  Filter für Sprechwünsche: nur Krankenhäuser und Zellen zeigen, die zu Entfernung, Abgabe, Fachabteilung und freien Plätzen passen. Die Filter bleiben gemerkt.
+// @version      0.2.0
+// @description  Filter für Sprechwünsche: nur Krankenhäuser und Zellen zeigen, die zu Entfernung, Abgabe, Fachabteilung und freien Plätzen passen. Die Filter bleiben gemerkt. Öffnet nach dem Anfahren automatisch den nächsten Sprechwunsch.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -14,17 +14,31 @@
   const LSZ_KIND = 'erweiterung';
   const STORE_KEY = 'lssSprechwuensche.v1';
   const LSZ_OPTIONS = [
+    { "k": "next", "t": "bool", "d": true, "l": "Nach dem Anfahren automatisch den nächsten Sprechwunsch öffnen", "s": "Ablauf" },
     { "k": "free", "t": "bool", "d": true, "l": "Volle Krankenhäuser und Zellen ausblenden", "s": "Vorgaben für die Filter" },
     { "k": "dept", "t": "bool", "d": false, "l": "Nur Krankenhäuser mit passender Fachabteilung" },
     { "k": "alliance", "t": "bool", "d": true, "l": "Verband anzeigen" },
     { "k": "km", "t": "num", "d": 0, "l": "Höchstens so viele km entfernt (0 = egal)" },
     { "k": "tax", "t": "num", "d": 50, "l": "Höchstens so viel Prozent Abgabe" }
   ];
-  if (window.__lssSprechwuensche || !/^\/vehicles\/\d+\/?$/.test(location.pathname)) return;
+  if (window.__lssSprechwuensche || !/^\/vehicles\/\d+(\/|$)/.test(location.pathname)) return;
   window.__lssSprechwuensche = { kind: LSZ_KIND };
   const S = {};
   LSZ_OPTIONS.forEach((o) => { S[o.k] = o.d; });
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* Vorgaben gelten */ }
+
+  /* Nach „Anfahren“ meldet das Spiel den Transport und bietet „Zum nächsten Fahrzeug im Status 5“ an: diesen Link gleich öffnen.
+   * Nur bei einer Erfolgsmeldung. Bei einem Fehler bleibt die Seite stehen, und ohne weiteren Sprechwunsch gibt es den Link nicht.
+   * Der Link öffnet nur das nächste Fahrzeugfenster. Angefahren wird weiterhin nur, wenn du selbst klickst. */
+  const visible = (sel) => [...document.querySelectorAll(sel)].some((x) => x.offsetParent && x.textContent.trim());
+  if (S.next && visible('.alert-success') && !visible('.alert-danger')) {
+    const a = [...document.querySelectorAll('a[href]')].find((x) => /nächsten Fahrzeug im Status 5/i.test(x.textContent));
+    if (a) {
+      const to = new URL(a.href, location.href);
+      if (to.origin === location.origin && to.pathname !== location.pathname && !/\/(patient|gefangener)\//.test(to.pathname)) { location.replace(to.href); return; }
+    }
+  }
+  if (!/^\/vehicles\/\d+\/?$/.test(location.pathname)) return;
 
   const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim();
   const num = (t) => { const m = clean(t).replace(/\.(?=\d{3}\b)/g, '').match(/\d+(?:,\d+)?/); return m ? parseFloat(m[0].replace(',', '.')) : null; };
