@@ -18,6 +18,12 @@
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
     "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.3.2", "text": [
+    "Was bei zusammengefassten Patienten fehlt, steht jetzt groß und untereinander."] },
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.15.1", "text": [
+    "„Hubschrauber mit Winde“ (z. B. Hochwasserschadenslage mit Windenrettung) wird nicht mehr über die AAO „RTH“ gewählt, denn ein RTH ohne Winde zählt dafür nicht. Stattdessen nimmt der Assistent das schnellste freie Fahrzeug mit Winde laut Ersatzliste (RTH Winde, Polizeihubschrauber mit verbauter Winde). Eine AAO der Klasse „Beliebiger Hubschrauber mit Winde“ hat Vorrang, wenn du eine hast.",
+    "Zeilen „diese Variante zusätzlich: …“ haben jetzt auch − + ✕. Mit ✕ wird die Ergänzung für diese Einsatzart nicht mehr vorgewählt.",
+    "Änderst du eine übernommene Merkung, bleiben die Ergänzungen der Variante als „gemerkt: …“ erhalten. Bisher gingen sie bei der ersten Änderung verloren."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.3.1", "text": [
     "Die zusammengefasste Patientenzeile hat wieder normale Schriftgröße."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.3.0", "text": [
