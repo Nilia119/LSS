@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.15.3
+// @version      1.15.4
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.15.3';
+  const VERSION = '1.15.4';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -852,6 +852,13 @@
     let vehicles = [];
     try { vehicles = await lssJson('/api/vehicles'); } catch (e) { return list; }
     const typeOf = new Map((Array.isArray(vehicles) ? vehicles : []).map((v) => [String(v.id), String(v.vehicle_type)]));
+    // Abrollbehälter und Anhänger stehen nicht als eigene Zeile, sondern nur als Bild mit ihrem Namen
+    // in der Zeile des WLF bzw. Zugfahrzeugs (z. B. AB-Gefahrgut auf dem WLF): über den Namen zuordnen
+    const byCaption = new Map((Array.isArray(vehicles) ? vehicles : []).map((v) => [String(v.caption || '').trim(), String(v.id)]));
+    document.querySelectorAll('#mission_vehicle_driving tbody tr img[title]').forEach((im) => {
+      const id = byCaption.get(String(im.getAttribute('title') || '').trim());
+      if (id && !ids.includes(id)) ids.push(id);
+    });
     const rep = parseReplace(S.replace);
     const rest = list.map((r) => { const t = findReplace(rep, r.label) || typesForLabel(r.label); return Object.assign({}, r, { types: t && t.length ? t.map(String) : null }); });
     const used = [];
