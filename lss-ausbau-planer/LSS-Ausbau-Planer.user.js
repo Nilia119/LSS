@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Ausbau-Planer
 // @namespace    lss-ausbau-planer
-// @version      0.12.4
+// @version      0.12.5
 // @description  Ausbau-Planer und Fahrzeug-Verteiler: zeigt pro Wache, welche Erweiterungen, Ausbaustufen und Fahrzeuge laut deinem Standard fehlen (mit Kosten), und wo Fahrzeuge zu viel oder zu wenig stehen. Regeln je Wachentyp, Sonderwachen (z. B. jede 5. Wache) und Ausnahmen je Wache. Sparziele: zeigt anhand deiner Einnahmen aus der Statistik, wann die Credits für eine Anschaffung reichen. Liest nur, kauft und verschiebt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -1833,7 +1833,7 @@
   const PAGE = location.pathname.match(/^\/buildings\/(\d+)(\/vehicles\/new)?\/?$/);
   if (PAGE) {
     const bid = Number(PAGE[1]);
-    const getJ = (u) => fetch(u, { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status))));
+    const getJ = (u) => fetch(u, { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + ': HTTP ' + r.status))));
     const place = (box) => {
       const old = document.getElementById('lap-inline'); if (old) old.remove();
       const after = document.getElementById('lng-buy') || document.querySelector('h1');

@@ -1,4 +1,10 @@
 [
+  { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.10", "text": [
+    "„Neu laden“ holt Fahrzeuge und Gebäude wirklich neu, statt einen bis zu eine Minute alten Stand zu nehmen."] },
+  { "datum": "2026-12-31", "modul": "ausbau-planer", "version": "0.12.5", "text": [
+    "Der Kasten auf der Wache zeigt frisch gekaufte Fahrzeuge sofort."] },
+  { "datum": "2026-12-31", "modul": "namensgenerator", "version": "1.11.2", "text": [
+    "Frisch gekaufte Fahrzeuge fehlen nicht mehr: Beim Öffnen und bei „Neu laden“ holt der Namensgenerator die Fahrzeuge der Wache jetzt immer neu vom Spiel."] },
   { "datum": "2026-12-31", "modul": "kleine-helfer", "version": "0.2.0", "text": [
     "Coins-Knöpfe sind im Fahrzeugmarkt, beim Ausbau und beim Neubau ausgeblendet, wo es auch mit Credits geht. Abschaltbar in den Einstellungen."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.4", "text": [

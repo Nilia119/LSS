@@ -176,10 +176,10 @@
     const cfgOf = (url) => SOURCES[url] || DEFAULT;
     const fresh = (e, maxAge) => e && Date.now() - e.at <= maxAge;
 
-    function load(url, cfg) {
+    function load(url, cfg, force) {
       if (pending[url]) return pending[url];
       stats.net++;
-      pending[url] = fetch(url, { credentials: 'include' })
+      pending[url] = fetch(url, { credentials: 'include', cache: force ? 'no-cache' : 'default' })   // no-cache: beim Spiel nachfragen, ob sich etwas geändert hat
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(url + ': HTTP ' + r.status))))
         .then((data) => {
           const e = { at: Date.now(), data };
@@ -196,7 +196,7 @@
       opts = opts || {};
       const cfg = cfgOf(url);
       const maxAge = opts.maxAge != null ? opts.maxAge : cfg.maxAge;
-      if (opts.force && !fresh(mem[url], FORCE_MIN_AGE)) return load(url, cfg);
+      if (opts.force && !fresh(mem[url], FORCE_MIN_AGE)) return load(url, cfg, true);
       if (fresh(mem[url], maxAge)) { stats.mem++; return Promise.resolve(mem[url].data); }
       if (pending[url]) return pending[url];
       if (!cfg.persist) return load(url, cfg);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Namensgenerator
 // @namespace    lss-namensgenerator
-// @version      1.11.1
+// @version      1.11.2
 // @description  Erzeugt Fahrzeugnamen nach eigenem Schema (FW, RD, Polizei, THW). Vorschau zuerst, umbenannt wird nur per Knopfdruck. Prüfmodus findet abweichende und doppelte Funkrufnamen.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -667,24 +667,24 @@ DLK 23/12 = DLK
    * Daten aus LSS
    * ------------------------------------------------------------------ */
   async function getJson(url, fresh) {
-    // fresh: am Browser-Zwischenspeicher vorbei (z. B. direkt nach dem Kauf eines Fahrzeugs)
+    // fresh: am Browser-Zwischenspeicher vorbei. Der hebt Antworten des Spiels eine Minute auf, frisch gekaufte Fahrzeuge fehlen darin.
     const res = await fetch(fresh ? url + (url.includes('?') ? '&' : '?') + '_=' + Date.now() : url, { credentials: 'same-origin', cache: fresh ? 'no-store' : 'default' });
     if (!res.ok) throw new Error(url + ' -> HTTP ' + res.status);
     return res.json();
   }
-  // Lädt genau eine Wache und ihre Fahrzeuge (nichts wird zwischengespeichert)
-  async function loadStation(bid, fresh) {
+  // Lädt genau eine Wache und ihre Fahrzeuge (immer frisch vom Spiel)
+  async function loadStation(bid) {
     bid = Number(bid);
     let b = null;
     let vehicles = null;
-    try { b = await getJson('/api/buildings/' + bid, fresh); } catch (e) { b = null; }
+    try { b = await getJson('/api/buildings/' + bid, true); } catch (e) { b = null; }
     try {
-      const j = await getJson('/api/buildings/' + bid + '/vehicles', fresh);
+      const j = await getJson('/api/buildings/' + bid + '/vehicles', true);
       vehicles = Array.isArray(j) ? j : (j && Array.isArray(j.result) ? j.result : null);
     } catch (e) { vehicles = null; }
     if (!b || !vehicles) {
       // Ersatz: Wachenseite selbst auslesen
-      const html = await (await fetch('/buildings/' + bid, { credentials: 'same-origin', cache: fresh ? 'no-store' : 'default' })).text();
+      const html = await (await fetch('/buildings/' + bid, { credentials: 'same-origin', cache: 'no-store' })).text();
       const doc = new DOMParser().parseFromString(html, 'text/html');
       if (!b) {
         const h1 = doc.querySelector('h1');
@@ -1107,7 +1107,12 @@ DLK 23/12 = DLK
 
     const only = h('label', null, h('input', { type: 'checkbox', checked: STATE.onlyChanges, onchange: (e) => { STATE.onlyChanges = e.target.checked; drawTable(); } }), ' nur Fahrzeuge mit geändertem Namen zeigen');
     body.append(h('div', { class: 'row' }, only,
-      h('button', { class: 'lng-btn', onclick: async () => { STATE.station = await loadStation(STATE.buildingId); drawVorschlag(); recompute(); } }, 'Neu laden')));
+      h('button', { class: 'lng-btn', onclick: async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true; btn.textContent = 'Lädt …';
+        try { STATE.station = await loadStation(STATE.buildingId); drawVorschlag(); recompute(); btn.textContent = 'Neu laden'; } catch (err) { btn.textContent = 'Fehler, noch einmal versuchen'; }
+        btn.disabled = false;
+      } }, 'Neu laden')));
     body.append(h('p', { class: 'muted' }, 'Hier wird nur angezeigt. Umbenannt wird erst, wenn du unten auf „Ausgewählte umbenennen“ klickst. Neue Namen kannst du vorher direkt in der Tabelle anpassen.'));
     const tableWrap = h('div', { id: 'lng-table' });
     body.append(tableWrap);
@@ -1617,7 +1622,7 @@ DLK 23/12 = DLK
       try {
         // Frisch laden: direkt nach dem Kauf fehlt das neue Fahrzeug sonst oft noch in der Liste der Wache
         const vi = await vehicleInfo(vehicleId);
-        const st = await loadStation(vi.buildingId, true);
+        const st = await loadStation(vi.buildingId);
         if (!st.vehicles.some((x) => Number(x.id) === vehicleId)) {
           if (vi.vehicle) st.vehicles.push(Object.assign({}, vi.vehicle, { building_id: vi.buildingId }));
           else throw new Error('Das Fahrzeug ist in der Liste der Wache noch nicht zu sehen. Bitte in ein paar Sekunden noch einmal versuchen.');
