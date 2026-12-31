@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzhelfer
 // @namespace    lss-einsatzhelfer
-// @version      0.4.0
+// @version      0.5.0
 // @description  Zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht: Fahrzeuge mit Wahrscheinlichkeit, Patienten, Gefangene, Wasser, Personal, Credits und mögliche weitere Einsätze.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -24,7 +24,7 @@
     { "k": "source", "t": "bool", "d": true, "l": "Welche Wache den Einsatz erzeugt hat" },
     { "k": "follow", "t": "bool", "d": true, "l": "Ausbreitung, Folge- und Anschlusseinsätze" },
     { "k": "require", "t": "bool", "d": false, "l": "Voraussetzungen (Zahl der Wachen und Erweiterungen)" },
-    { "k": "sort", "t": "select", "d": "name", "l": "Fahrzeuge sortieren nach", "o": [["name", "Name"], ["count", "Anzahl, meiste zuerst"], ["chance", "Wahrscheinlichkeit, sichere zuerst"], ["game", "Reihenfolge des Spiels"]], "s": "Darstellung" },
+    { "k": "sort", "t": "select", "d": "name", "l": "Fahrzeuge sortieren nach", "o": [["name", "Name"], ["org", "Organisation, darin nach Name"], ["count", "Anzahl, meiste zuerst"], ["chance", "Wahrscheinlichkeit, sichere zuerst"], ["game", "Reihenfolge des Spiels"]], "s": "Darstellung" },
     { "k": "layout", "t": "select", "d": "two", "l": "Aufteilung", "o": [["two", "zwei Spalten: links Fahrzeuge, rechts Personal, Patienten und der Rest"], ["flow", "alle Listen nebeneinander, soweit Platz ist"]] },
     { "k": "pos", "t": "select", "d": "right", "l": "Platz im Einsatzfenster", "o": [["right", "rechts über den Fahrzeugen"], ["top", "über den AAO"]], "h": "Auf schmalen Bildschirmen steht er immer über den AAO." },
     { "k": "color", "t": "color", "d": "#c0392b", "l": "Farbe des Kastens" },
@@ -66,6 +66,7 @@
   #leh li{break-inside:avoid;line-height:1.55}
   #leh b{font-variant-numeric:tabular-nums}
   #leh .leh-n{display:inline-block;min-width:24px;margin-right:7px;text-align:right}
+  #leh li.leh-org{margin-top:5px;padding-left:0!important;text-indent:0!important;font-size:12px;font-weight:700;opacity:.85;border-bottom:1px solid;break-after:avoid}#leh li.leh-org:first-child{margin-top:0}
   #leh .leh-long{display:inline;text-indent:0}
   #leh .leh-tags{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:8px}
   #leh .leh-tag,#leh .leh-tags a,#leh .leh-p{padding:1px 9px;border-radius:10px;background:rgba(0,0,0,.35);color:#fff;font-size:12px;font-weight:700;line-height:1.5;text-decoration:none;white-space:nowrap}
@@ -102,13 +103,23 @@
     if (uniq.length > max) res.push(tag('+' + (uniq.length - max) + ' weitere'));
     return res;
   }
+  // Organisation nach der Bezeichnung auf der Hilfeseite. Was nirgends passt, gehört zur Feuerwehr.
+  const ORGS = [
+    ['Feuerwehr', null],
+    ['Rettungsdienst und SEG', /^(RTW|KTW|NAW|NEF|RTH|ITH|LNA|OrgL|KdoW|GW-San|GW-Bt|Bt-|Tragehilfe|Rettungshunde|Hubschrauber mit Winde)|TeSi|\(SEG\)/],
+    ['Polizei', /polizei|streifenwagen|FuStW|diensthund|Außenlast|^(DHuFüKW|FüKW|GefKw|GruKw|leBefKw|LauKw|MEK|SEK|Reiterstaffel|Wasserwerfer)/i],
+    ['THW', /THW|FGr|^(GKW|MTW-TZ|MTW-OV|MzGW|BRmG|LKW|MLW|FüKomKW|FmKW|Anh FüLa|Anh DLE|Schmutzwasserpumpe|NEA|Mobilkr[aä]n)/],
+    ['Berg-, Wasser- und Seenotrettung', /Bergrettung|Seenot|Wasserrettung|^(ATV|Boot|MZB|GW-Taucher|Schneefahrzeug)/]
+  ];
+  // von hinten, weil dort die genaueren Muster stehen: „FüKW (THW)“ ist THW und nicht Polizei
+  const orgOf = (name) => { for (let i = ORGS.length - 1; i > 0; i--) if (ORGS[i][1].test(name)) return i; return 0; };
   const tag = (t) => el('span', { className: 'leh-tag' }, t);
   const tags = (...x) => el('div', { className: 'leh-tags' }, ...x);
 
   function build(rows, title) {
     const used = new Set();
     const take = (re) => rows.filter((r) => !used.has(r) && re.test(r.k) && used.add(r));
-    const sec = (head, items, cls) => (items.length ? el('div', { className: cls || '' }, el('h5', {}, head), el('ul', { className: items.length > 5 && cls && S.layout === 'flow' ? 'leh-many' : '' }, ...items.map((i) => el('li', {}, ...[].concat(i))))) : null);
+    const sec = (head, items, cls) => (items.length ? el('div', { className: cls || '' }, el('h5', {}, head), el('ul', { className: items.length > 5 && cls && S.layout === 'flow' ? 'leh-many' : '' }, ...items.map((i) => (i.org ? el('li', { className: 'leh-org' }, i.org) : el('li', {}, ...[].concat(i)))))) : null);
     const val = (r) => [el('b', {}, num(r.v)), ' ' + r.k];
 
     // Kopfzeile
@@ -138,7 +149,7 @@
       chances.delete(key);
     });
     const byName = (a, b) => a.name.localeCompare(b.name, 'de');
-    if (S.sort === 'name') veh.sort(byName);
+    if (S.sort === 'name' || S.sort === 'org') veh.sort(byName);
     if (S.sort === 'count') veh.sort((a, b) => (+b.n || 0) - (+a.n || 0) || byName(a, b));
     if (S.sort === 'chance') veh.sort((a, b) => (+(b.c || 100)) - (+(a.c || 100)) || byName(a, b));
     // Ersatz: „A kann B ersetzen“ und „Anzahl an B, welche durch A ersetzt werden können“
@@ -150,16 +161,19 @@
       const hit = S.swapAs === 'line' && of && (veh.find((v) => v.name === of) || veh.find((v) => v.name.startsWith(of) && /^(e|n|en|er|s)?$/.test(v.name.slice(of.length))));
       if (hit) (hit.by = hit.by || []).push(by); else swap.push(of ? [el('b', {}, of), ': auch ' + by] : [r.k + ': ' + r.v]);
     });
-    veh = veh.map((v) => [el('b', { className: 'leh-n' + (/^[\d.]+$/.test(v.n) ? '' : ' leh-long') }, num(v.n)), v.name, S.chance && v.c && v.c !== '100' ? el('span', { className: 'leh-p' }, v.c + ' %') : null,
-      v.by ? el('span', { className: 'leh-swap' }, 'auch möglich: ' + v.by.join(', ')) : null]);
-    chances.forEach((c, k) => { if (!/^(NEF|RTH|ITH|RTW|KTW|NAW|LNA|OrgL|Tragehilfe)|Winde/.test(k)) { veh.push([el('b', {}, c + ' %'), ' ' + k]); chances.delete(k); } });
+    const names = new Map();   // fertige Zeile -> Bezeichnung
+    const line = (name, x) => { names.set(x, name); return x; };
+    veh = veh.map((v) => line(v.name, [el('b', { className: 'leh-n' + (/^[\d.]+$/.test(v.n) ? '' : ' leh-long') }, num(v.n)), v.name, S.chance && v.c && v.c !== '100' ? el('span', { className: 'leh-p' }, v.c + ' %') : null,
+      v.by ? el('span', { className: 'leh-swap' }, 'auch möglich: ' + v.by.join(', ')) : null]));
+    chances.forEach((c, k) => { if (!/^(NEF|RTH|ITH|RTW|KTW|NAW|LNA|OrgL|Tragehilfe)|Winde/.test(k)) { veh.push(line(k, [el('b', {}, c + ' %'), ' ' + k])); chances.delete(k); } });
     const only = take(/nur (angefordert, )?wenn vorhanden|nur angefordert/);
     const pat = take(/Patient|Patienten/);
     const pris = take(/Gefangen/);
+    const grouped = (l) => (S.sort !== 'org' ? l : ORGS.flatMap(([org], i) => { const x = l.filter((v) => orgOf(names.get(v)) === i); return x.length ? [{ org }, ...x] : []; }));
     const two = S.layout !== 'flow', cols = el('div', { className: 'leh-cols' + (two ? ' leh-two' : '') });
     const side = two ? el('div', { className: 'leh-side' }) : cols;
     const add = (x) => { if (x) side.append(x); };
-    const left = S.vehicles && sec('Fahrzeuge', veh.concat(only.map((r) => [r.k])), 'leh-wide');
+    const left = S.vehicles && sec('Fahrzeuge', grouped(veh.concat(only.map((r) => line(r.k, [r.k])))), 'leh-wide');
     if (left) cols.append(left);
     if (S.staff) add(sec('Personal und Mittel', staff.map((r) => {
       const k = r.k.replace(/^Benötigte Minimum /, '');
