@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.2", "text": [
+    "Der gelbe oder rote Rahmen liegt nur noch um die Zeitangabe, und die steht jetzt neben der Adresse."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.2.0", "text": [
     "Der Einsatzhelfer steht jetzt rechts über den freien Fahrzeugen, als farbiger Kasten mit Schildern für Credits, Einsatzart und Ausbreitungen. Farbe und Platz sind einstellbar."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.1", "text": [
