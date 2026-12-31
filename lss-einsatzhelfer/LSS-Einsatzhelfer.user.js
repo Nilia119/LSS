@@ -103,10 +103,13 @@
     if (S.sort === 'name') veh.sort((a, b) => a.name.localeCompare(b.name, 'de'));
     if (S.sort === 'count') veh.sort((a, b) => (+b.n || 0) - (+a.n || 0) || a.name.localeCompare(b.name, 'de'));
     veh = veh.map((v) => {
-      const c = chances.get(v.name);
-      chances.delete(v.name);
+      // Die Wahrscheinlichkeit nennt lange Namen verkürzt, z. B. „Schlauchwagen“ ohne die Klammer
+      const key = chances.has(v.name) ? v.name : [...chances.keys()].find((k) => v.name.startsWith(k + ' ('));
+      const c = chances.get(key);
+      chances.delete(key);
       return [el('b', {}, num(v.n) + ' ×'), ' ' + v.name, S.chance && c && c !== '100' ? el('span', { className: 'leh-p' }, ' (' + c + ' %)') : null];
     });
+    chances.forEach((c, k) => { if (!/^(NEF|RTH|ITH|RTW|KTW|NAW|LNA|OrgL|Tragehilfe)|Winde/.test(k)) { veh.push([el('b', {}, c + ' %'), ' ' + k]); chances.delete(k); } });
     const only = take(/nur (angefordert, )?wenn vorhanden|nur angefordert/);
     const swap = take(/ersetz/);
     const pat = take(/Patient|Patienten/);

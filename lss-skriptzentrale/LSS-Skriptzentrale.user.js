@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.3.0.202612310924
+// @version      1.3.0.202612310925
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Uhr, Statuszähler, Einsatzliste, Einsatzfenster, Einsatzhelfer, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T09:24:30.142Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T09:25:30.789Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.3.0.202612310924';
+  const VERSION = '1.3.0.202612310925';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -13488,10 +13488,13 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     if (S.sort === 'name') veh.sort((a, b) => a.name.localeCompare(b.name, 'de'));
     if (S.sort === 'count') veh.sort((a, b) => (+b.n || 0) - (+a.n || 0) || a.name.localeCompare(b.name, 'de'));
     veh = veh.map((v) => {
-      const c = chances.get(v.name);
-      chances.delete(v.name);
+      // Die Wahrscheinlichkeit nennt lange Namen verkürzt, z. B. „Schlauchwagen“ ohne die Klammer
+      const key = chances.has(v.name) ? v.name : [...chances.keys()].find((k) => v.name.startsWith(k + ' ('));
+      const c = chances.get(key);
+      chances.delete(key);
       return [el('b', {}, num(v.n) + ' ×'), ' ' + v.name, S.chance && c && c !== '100' ? el('span', { className: 'leh-p' }, ' (' + c + ' %)') : null];
     });
+    chances.forEach((c, k) => { if (!/^(NEF|RTH|ITH|RTW|KTW|NAW|LNA|OrgL|Tragehilfe)|Winde/.test(k)) { veh.push([el('b', {}, c + ' %'), ' ' + k]); chances.delete(k); } });
     const only = take(/nur (angefordert, )?wenn vorhanden|nur angefordert/);
     const swap = take(/ersetz/);
     const pat = take(/Patient|Patienten/);
