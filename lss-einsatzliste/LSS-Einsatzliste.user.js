@@ -47,7 +47,7 @@
   style.textContent = `
   [id^=mission_list]:has(>.lel-pin){display:flex;flex-direction:column}
   [id^=mission_list]>.lel-pin{order:-1}
-  .lel-btns{display:inline-flex;gap:2px;margin-right:4px;vertical-align:middle}
+  .lel-btns{display:inline-flex;gap:2px;margin:0 4px;vertical-align:middle}
   .lel-pin .lel-b-pin{color:#e0a100}
   .lel-fold .panel-body{display:none}
   .lel-info{float:right;font-size:12px;opacity:.9;display:inline-flex;gap:8px;font-variant-numeric:tabular-nums}
@@ -196,7 +196,8 @@
       }
       L.btns = btns;
       btns.querySelectorAll('button').forEach((b) => { b.type = 'button'; });
-      head.prepend(btns);
+      const alarm = document.getElementById('alarm_button_' + id);   // der wichtigste Knopf bleibt ganz links
+      if (alarm && alarm.parentElement === head) alarm.after(btns); else head.prepend(btns);
       L.info = el('span', 'lel-info');
       L.time = el('span', '', '', 'Restzeit');
       L.pat = el('span', 'lel-pat', null, 'Patienten');
