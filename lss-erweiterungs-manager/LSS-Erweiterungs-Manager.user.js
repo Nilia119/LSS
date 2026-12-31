@@ -344,7 +344,7 @@
     const c = cat(key);
     if (!c) return [head, h('p', { class: failed[key] ? 'err' : 'muted', style: 'text-align:center;margin:0' }, failed[key] ? 'Preise konnten nicht gelesen werden (' + failed[key] + ').' : 'Preise werden gelesen …')];
     const kinds = Object.keys(KINDS).filter((k) => (k === 'stufe' ? Object.keys(c.levels).length : itemsOf(key, k).length));
-    if (!kinds.length) return [head, h('p', { class: 'muted', style: 'text-align:center;margin:0' }, 'Hier gibt es nichts zu bauen.')];
+    if (!kinds.length) return [];   // z. B. Schulen und Leitstellen: nichts zu bauen, nichts zeigen
     const buy = ['ext', 'lager'].filter((k) => kinds.includes(k)), miss = buy.flatMap((k) => rowsOf(key, k)).flatMap((r) => r.opts.filter(buyable).map((o) => [pk(r, o), o.job]));
     return [head, h('div', { class: 'lem-row' }, kinds.map((k) => toggle(k, KINDS[k], rowsOf(key, k).reduce((a, r) => a + (k === 'stufe' || k === 'spez' ? 1 : r.opts.length), 0))),
       buy.length ? h('button', { class: 'lem-btn all', disabled: !miss.length, title: 'Fragt vorher mit der Gesamtsumme nach', onclick: () => { view.pick = new Map(miss); view.ask = [...view.pick.values()]; view.note = null; page(); } }, 'Alles Fehlende bauen') : null,
