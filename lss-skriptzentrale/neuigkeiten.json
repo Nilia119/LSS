@@ -1,6 +1,8 @@
 [
   { "datum": "2026-12-31", "modul": "kleine-helfer", "version": "0.1.0", "text": [
     "Neue Erweiterung: Beim Bauen sind der zuletzt gebaute Gebäudetyp und die Leitstelle schon ausgewählt."] },
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.1", "text": [
+    "Der Rahmen nach Alter richtet sich jetzt nach dem Tag: gelb, wenn der Einsatz von gestern ist, rot ab dem übernächsten Tag um 0 Uhr, weil das Spiel ihn dann ab 3 Uhr löscht."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.1.0", "text": [
     "Neue Erweiterung: Der Einsatzhelfer zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht, mit Wahrscheinlichkeiten, Patienten, Wasser und Personal.",
     "Die Angaben kommen direkt von der Hilfeseite des Spiels und sind damit immer aktuell."] },
