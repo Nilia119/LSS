@@ -24,6 +24,8 @@
     "Neue Erweiterung für die Einsatzliste: Restzeiten für Einsätze, Patienten und Abpumpen, Credits im Durchschnitt und Zahl der Patienten.",
     "Einsätze lassen sich anheften, einklappen und ab einer einstellbaren Zahl Credits mit einem Klick im Verband freigeben.",
     "Zeitlich begrenzte Einsätze bekommen ein Symbol passend zur Jahreszeit."] },
+  { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.1.3", "text": [
+    "Fahrzeuge außerhalb ihrer Dienstzeit zählen jetzt als Status 6. Bisher standen sie bei Status 2."] },
   { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.2", "text": [
     "Behoben: Die Meldung „Was ist neu“ hat neue Erweiterungen verschwiegen, solange sie ausgeschaltet waren. Jetzt wird jede neue Erweiterung einmal vorgestellt.",
     "Schon dabei sind die Uhr (Uhrzeit neben dem Logo) und der Statuszähler (Fahrzeuge je Status über dem Funk). Einschalten unter Erweiterungen → Ein- und ausschalten."] },
