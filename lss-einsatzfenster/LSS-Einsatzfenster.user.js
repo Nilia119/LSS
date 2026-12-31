@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.2.1
+// @version      0.2.2
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -16,7 +16,7 @@
   const LSZ_OPTIONS = [
     { "k": "missing", "t": "bool", "d": true, "l": "Fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl (rot = es fehlt noch etwas, grün = alles unterwegs oder ausgewählt)", "s": "Kopf des Einsatzes" },
     { "k": "age", "t": "bool", "d": true, "l": "Eingang und Alter des Einsatzes" },
-    { "k": "ageMark", "t": "bool", "d": true, "l": "Farbiger Rahmen um die Zeit (gelb = von gestern, rot = wird ab 3 Uhr gelöscht)" },
+    { "k": "ageMark", "t": "bool", "d": true, "l": "Farbiger Rahmen um die Zeit (gelb = von gestern, rot = wird in der kommenden Nacht ab 3 Uhr gelöscht, ab 20 Uhr am Vorabend)" },
     { "k": "loadMore", "t": "bool", "d": true, "l": "Knopf „Mehr Fahrzeuge laden“ auch oben" },
     { "k": "patients", "t": "bool", "d": true, "l": "Zusammenfassung, was die Patienten brauchen", "s": "Patienten" },
     { "k": "patTime", "t": "bool", "d": true, "l": "Restzeit je Patient" },
@@ -247,7 +247,8 @@
 
   /* ---------- Alter ----------
    * Das Spiel löscht einen Einsatz am übernächsten Tag ab 3 Uhr. Es zählen deshalb Kalendertage, nicht Stunden:
-   * von heute = kein Rahmen, von gestern = gelb, von vorgestern oder älter = rot. Gewechselt wird um 0 Uhr. */
+   * von heute = kein Rahmen, von gestern = gelb, aber ab 20 Uhr am Vorabend der Löschung schon rot, von vorgestern oder älter = rot. */
+  const RED_FROM = 20;
   const dayDiff = (from, to) => Math.round((new Date(to.getFullYear(), to.getMonth(), to.getDate()) - new Date(from.getFullYear(), from.getMonth(), from.getDate())) / 86400000);
   function drawAge() {
     const gen = new Date(info.getAttribute('data-generation-time'));
@@ -257,11 +258,11 @@
     const addr = [...info.children].filter((x) => x.tagName === 'SMALL').pop();
     if (addr) addr.after(line); else info.append(line);
     const upd = () => {
-      const h = (Date.now() - gen) / 3600000, d = dayDiff(gen, new Date());
+      const h = (Date.now() - gen) / 3600000, now = new Date(), d = dayDiff(gen, now), red = d >= 2 || (d === 1 && now.getHours() >= RED_FROM);
       const ago = h < 1 ? Math.max(0, Math.floor(h * 60)) + ' Min.' : h < 48 ? Math.floor(h) + ' Std.' : Math.floor(h / 24) + ' Tagen';
       line.textContent = '🕒 ' + (['heute', 'gestern', 'vorgestern'][d] || day.format(gen)) + ' ' + time.format(gen) + ' Uhr, vor ' + ago;
-      line.classList.toggle('lef-day1', S.ageMark && d === 1);
-      line.classList.toggle('lef-day2', S.ageMark && d >= 2);
+      line.classList.toggle('lef-day1', S.ageMark && d === 1 && !red);
+      line.classList.toggle('lef-day2', S.ageMark && red);
     };
     upd();
     setInterval(upd, 60000);
