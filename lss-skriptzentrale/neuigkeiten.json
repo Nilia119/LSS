@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-31", "modul": "dashboard", "version": "0.2.0", "text": [
+    "Diagramme: Die Gebäude stehen als Aufbau je Organisation oder als einfache Balken, die Fahrzeuge als Ringe mit Gruppen und Typen. Klick auf eine Gruppe vergrößert sie, Klick auf einen Typ zeigt die Fahrzeuge. Jedes Diagramm lässt sich als Bild speichern.",
+    "Neu dabei sind maximale Einsätze und Sicherheitswachen, Wasser mit Bonus und eine Übersicht aller Leitstellen.",
+    "Das Dashboard lässt sich in einem eigenen Tab öffnen."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.5.0", "text": [
     "Neue Sortierung „Organisation“: Feuerwehr, Rettungsdienst und SEG, Polizei, THW sowie Berg-, Wasser- und Seenotrettung stehen getrennt untereinander, darin nach Name."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.4.0", "text": [
