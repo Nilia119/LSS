@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Der Einsatzhelfer zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht, mit Wahrscheinlichkeiten, Patienten, Wasser und Personal.",
+    "Die Angaben kommen direkt von der Hilfeseite des Spiels und sind damit immer aktuell."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.0", "text": [
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
