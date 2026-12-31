@@ -3,6 +3,12 @@
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
     "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.4.0", "text": [
+    "Unter den Patienten steht jetzt der Bedarf aller zusammen, nach Fahrzeug gezählt (z. B. 9x LNA, 1x RTW). Abschaltbar."] },
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.15.2", "text": [
+    "Fehlende „Wasserwerfer“ wurden als Wassermenge gelesen („Ohne AAO-Zuordnung: 3 l Wasser“) und nicht nachgewählt. Jetzt werden sie als Fahrzeuge erkannt.",
+    "Bringt eine kleine Gruppen-AAO Fahrzeuge mit, die gerade nicht gebraucht werden, wählt der Assistent das fehlende Fahrzeug direkt als schnellstes freies aus. Beispiel: „1 Zug Bepol“ für einen fehlenden leBefKw hätte 3 GruKw mitgebracht.",
+    "Gruppen, die nur Benötigtes bringen, haben Vorrang. Fehlen etwa 1 leBefKw und 3 Wasserwerfer, deckt „1 Zug Wasserwerfer“ beides mit einem Klick ab."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.3.2", "text": [
     "Was bei zusammengefassten Patienten fehlt, steht jetzt groß und untereinander."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.15.1", "text": [
