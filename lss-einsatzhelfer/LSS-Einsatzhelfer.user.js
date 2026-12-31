@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzhelfer
 // @namespace    lss-einsatzhelfer
-// @version      0.2.0
+// @version      0.3.0
 // @description  Zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht: Fahrzeuge mit Wahrscheinlichkeit, Patienten, Gefangene, Wasser, Personal, Credits und mögliche weitere Einsätze.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -16,7 +16,7 @@
   const LSZ_OPTIONS = [
     { "k": "vehicles", "t": "bool", "d": true, "l": "Benötigte Fahrzeuge", "s": "Anzeigen" },
     { "k": "chance", "t": "bool", "d": true, "l": "Wahrscheinlichkeit dahinter, wenn ein Fahrzeug nicht immer gebraucht wird" },
-    { "k": "swap", "t": "bool", "d": true, "l": "Erlaubte Ersatzfahrzeuge" },
+    { "k": "swapAs", "t": "select", "d": "line", "l": "Erlaubte Ersatzfahrzeuge", "o": [["line", "klein unter dem Fahrzeug, das sie ersetzen"], ["block", "als eigene Liste rechts"], ["off", "nicht anzeigen"]] },
     { "k": "staff", "t": "bool", "d": true, "l": "Personal, Wasser, Sonderlöschmittel und Pumpen" },
     { "k": "patients", "t": "bool", "d": true, "l": "Patienten" },
     { "k": "prisoners", "t": "bool", "d": true, "l": "Gefangene" },
@@ -24,7 +24,8 @@
     { "k": "source", "t": "bool", "d": true, "l": "Welche Wache den Einsatz erzeugt hat" },
     { "k": "follow", "t": "bool", "d": true, "l": "Ausbreitung, Folge- und Anschlusseinsätze" },
     { "k": "require", "t": "bool", "d": false, "l": "Voraussetzungen (Zahl der Wachen und Erweiterungen)" },
-    { "k": "sort", "t": "select", "d": "name", "l": "Fahrzeuge sortieren nach", "o": [["name", "Name"], ["count", "Anzahl"], ["game", "Reihenfolge des Spiels"]], "s": "Darstellung" },
+    { "k": "sort", "t": "select", "d": "name", "l": "Fahrzeuge sortieren nach", "o": [["name", "Name"], ["count", "Anzahl, meiste zuerst"], ["chance", "Wahrscheinlichkeit, sichere zuerst"], ["game", "Reihenfolge des Spiels"]], "s": "Darstellung" },
+    { "k": "layout", "t": "select", "d": "two", "l": "Aufteilung", "o": [["two", "zwei Spalten: links Fahrzeuge, rechts Personal, Patienten und der Rest"], ["flow", "alle Listen nebeneinander, soweit Platz ist"]] },
     { "k": "pos", "t": "select", "d": "right", "l": "Platz im Einsatzfenster", "o": [["right", "rechts über den Fahrzeugen"], ["top", "über den AAO"]], "h": "Auf schmalen Bildschirmen steht er immer über den AAO." },
     { "k": "color", "t": "color", "d": "#c0392b", "l": "Farbe des Kastens" },
     { "k": "followMax", "t": "num", "d": 30, "l": "Höchstens so viele Ausbreitungen zeigen" },
@@ -38,6 +39,7 @@
   const S = {};
   LSZ_OPTIONS.forEach((o) => { S[o.k] = o.d; });
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* Vorgaben gelten */ }
+  if (S.swap === false && S.swapAs === 'line') S.swapAs = 'off';   // bis 0.2.0 ein Schalter
 
   const BG = /^#[0-9a-f]{6}$/i.test(S.color) ? S.color : '#c0392b';
   const INK = [1, 3, 5].reduce((a, i, k) => a + parseInt(BG.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0) > 150 ? '#000' : '#fff';
@@ -49,6 +51,10 @@
   #leh a{color:inherit;text-decoration:underline}
   #leh .leh-cols{display:flex;flex-wrap:wrap;gap:8px 30px;margin-top:6px}
   #leh .leh-cols>div{max-width:100%}
+  #leh .leh-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));align-items:start}
+  #leh .leh-side{display:grid;gap:10px}
+  #leh .leh-swap{display:block;margin-left:31px;font-size:12px;line-height:1.3;opacity:.85}
+  #leh .leh-two li{padding-left:31px;text-indent:-31px}#leh .leh-two .leh-side li{padding-left:0;text-indent:0}#leh .leh-two .leh-swap{margin-left:0;text-indent:0}
   #leh .leh-wide{flex:1 1 260px}
   #leh h5{margin:0 0 2px;font-size:12px;font-weight:700;opacity:.85;text-transform:uppercase;letter-spacing:.03em}
   #leh ul{list-style:none;margin:0;padding:0}
@@ -94,7 +100,7 @@
   function build(rows, title) {
     const used = new Set();
     const take = (re) => rows.filter((r) => !used.has(r) && re.test(r.k) && used.add(r));
-    const sec = (head, items, cls) => (items.length ? el('div', { className: cls || '' }, el('h5', {}, head), el('ul', { className: items.length > 5 && cls ? 'leh-many' : '' }, ...items.map((i) => el('li', {}, ...[].concat(i))))) : null);
+    const sec = (head, items, cls) => (items.length ? el('div', { className: cls || '' }, el('h5', {}, head), el('ul', { className: items.length > 5 && cls && S.layout === 'flow' ? 'leh-many' : '' }, ...items.map((i) => el('li', {}, ...[].concat(i))))) : null);
     const val = (r) => [el('b', {}, num(r.v)), ' ' + r.k];
 
     // Kopfzeile
@@ -112,28 +118,42 @@
     // Fahrzeuge: „Benötigte X“ mit „X Anforderungswahrscheinlichkeit“ zusammenlegen
     const chances = new Map(take(/ Anforderungswahrscheinlichkeit$/).map((r) => [r.k.replace(/ Anforderungswahrscheinlichkeit$/, ''), r.v]));
     const staff = take(/^Benötigte Minimum/).concat(take(/bedarf$|Pumpenleistung|abzupumpen|^Pumpeneinsatz|^Dauer/));
+    const skilled = take(/^Benötigtes Personal mit Ausbildung/).flatMap((r) => r.v.split(/,\s*(?=\d)/)).map((x) => { const m = x.match(/^(\d+)\s*x\s*(.+)$/); return m ? [el('b', {}, m[1]), ' ' + m[2] + ' (Ausbildung)'] : [x]; });
     let veh = take(/^Benötigte /).map((r) => ({ name: r.k.replace(/^Benötigte /, ''), n: r.v }));
-    if (S.sort === 'name') veh.sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    if (S.sort === 'count') veh.sort((a, b) => (+b.n || 0) - (+a.n || 0) || a.name.localeCompare(b.name, 'de'));
-    veh = veh.map((v) => {
+    veh.forEach((v) => {
       // Die Wahrscheinlichkeit nennt lange Namen verkürzt, z. B. „Schlauchwagen“ ohne die Klammer
       const key = chances.has(v.name) ? v.name : [...chances.keys()].find((k) => v.name.startsWith(k + ' ('));
-      const c = chances.get(key);
+      v.c = chances.get(key);
       chances.delete(key);
-      return [el('b', { className: 'leh-n' }, num(v.n)), v.name, S.chance && c && c !== '100' ? el('span', { className: 'leh-p' }, c + ' %') : null];
     });
+    const byName = (a, b) => a.name.localeCompare(b.name, 'de');
+    if (S.sort === 'name') veh.sort(byName);
+    if (S.sort === 'count') veh.sort((a, b) => (+b.n || 0) - (+a.n || 0) || byName(a, b));
+    if (S.sort === 'chance') veh.sort((a, b) => (+(b.c || 100)) - (+(a.c || 100)) || byName(a, b));
+    // Ersatz: „A kann B ersetzen“ und „Anzahl an B, welche durch A ersetzt werden können“
+    const swap = [];
+    take(/ersetz/).forEach((r) => {
+      const m = r.k.match(/^Anzahl an (.+), welche durch (.+) ersetzt werden können$/), k = r.k.match(/^(.+) (?:kann|können) (.+) ersetzen$/);
+      const of = m ? m[1] : k && k[2], by = m ? 'bis zu ' + num(r.v) + ' ' + m[2] : k && k[1];
+      if (S.swapAs === 'off' || (k && r.v !== 'Ja')) return;
+      const hit = S.swapAs === 'line' && of && (veh.find((v) => v.name === of) || veh.find((v) => v.name.startsWith(of) && /^(e|n|en|er|s)?$/.test(v.name.slice(of.length))));
+      if (hit) (hit.by = hit.by || []).push(by); else swap.push(of ? [el('b', {}, of), ': auch ' + by] : [r.k + ': ' + r.v]);
+    });
+    veh = veh.map((v) => [el('b', { className: 'leh-n' }, num(v.n)), v.name, S.chance && v.c && v.c !== '100' ? el('span', { className: 'leh-p' }, v.c + ' %') : null,
+      v.by ? el('span', { className: 'leh-swap' }, 'auch möglich: ' + v.by.join(', ')) : null]);
     chances.forEach((c, k) => { if (!/^(NEF|RTH|ITH|RTW|KTW|NAW|LNA|OrgL|Tragehilfe)|Winde/.test(k)) { veh.push([el('b', {}, c + ' %'), ' ' + k]); chances.delete(k); } });
     const only = take(/nur (angefordert, )?wenn vorhanden|nur angefordert/);
-    const swap = take(/ersetz/);
     const pat = take(/Patient|Patienten/);
     const pris = take(/Gefangen/);
-    const cols = el('div', { className: 'leh-cols' });
-    const add = (x) => { if (x) cols.append(x); };
-    if (S.vehicles) add(sec('Fahrzeuge', veh.concat(only.map((r) => [r.k])), 'leh-wide'));
+    const two = S.layout !== 'flow', cols = el('div', { className: 'leh-cols' + (two ? ' leh-two' : '') });
+    const side = two ? el('div', { className: 'leh-side' }) : cols;
+    const add = (x) => { if (x) side.append(x); };
+    const left = S.vehicles && sec('Fahrzeuge', veh.concat(only.map((r) => [r.k])), 'leh-wide');
+    if (left) cols.append(left);
     if (S.staff) add(sec('Personal und Mittel', staff.map((r) => {
       const k = r.k.replace(/^Benötigte Minimum /, '');
       return k === 'Dauer' || k === 'Pumpeneinsatz' ? [k + ': ', el('b', {}, r.v)] : k === r.k ? [k + ': ', el('b', {}, num(r.v))] : [el('b', {}, r.v), ' ' + k];
-    })));
+    }).concat(skilled)));
     if (S.patients && (pat.length || chances.size)) {
       const now = document.querySelectorAll('.mission_patient').length;
       const items = now ? [[el('b', {}, String(now)), ' aktuell']] : [];
@@ -148,9 +168,10 @@
       add(sec('Patienten', items));
     }
     if (S.prisoners) add(sec('Gefangene', pris.map((r) => [r.k.replace(/ an Gefangene$| Gefangene$/, '') + ': ', el('b', {}, num(r.v))])));
-    if (S.swap) add(sec('Ersatz', swap.map((r) => (r.v === 'Ja' ? [r.k] : [r.k.replace(/^Anzahl an (.+), welche durch (.+) ersetzt werden können$/, 'Bis zu ' + r.v + ' $1 durch $2')]))));
+    add(sec('Ersatz', swap));
     const more = take(/^(Ausbreitungs|Folgeeins|Anschlusseins)/);
     if (S.require) add(sec('Voraussetzungen', need.map(val)));
+    if (two && side.children.length) cols.append(side);
     const rowsOf = S.follow ? more.map((r) => { const l = links(r.cell, Math.max(1, +S.followMax || 30)); return tags(r.k.replace('Ausbreitungsmöglichkeiten', 'Ausbreitungen') + ':', ...(l.length ? l : [tag(r.v)])); }) : [];
     return el('details', { id: 'leh', open: S.open !== false }, head, cols, facts.length ? tags(...facts) : null, ...rowsOf);
   }
