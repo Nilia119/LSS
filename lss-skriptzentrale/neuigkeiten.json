@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.10", "text": [
+    "Wasser-AAOs werden jetzt zuletzt geklickt: Die Fahrzeuge bringen selbst Wasser mit, und eine Wasser-AAO wie „TLF“ nimmt keine TLF-W mehr weg, die für eine eigene Anforderung gebraucht werden.",
+    "„Fehlend“ zeigt ein Fahrzeug nicht mehr, wenn eine andere AAO ein passendes schon angehakt hat (z. B. „1 TLF-W“, obwohl 3 TLF-W ausgewählt waren)."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.11", "text": [
     "Fehlende Fahrzeuge: Die Besatzung von Bergrettungsfahrzeugen zählt jetzt bei „Rettungsdienstler“ mit, unter „Anfahrt“ und „Ausgewählt“."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.9", "text": [

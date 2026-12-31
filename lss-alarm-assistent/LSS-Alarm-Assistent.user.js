@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.9
+// @version      1.17.10
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.9';
+  const VERSION = '1.17.10';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1482,7 +1482,8 @@
     const usedGroup = new Set();
     // Reihenfolge: zuerst feste Knöpfe (Gruppen, Wasser, gemerkte), dann „schnellstes Fahrzeug“,
     // zuletzt Einzel-AAO, die nur noch so oft klicken, wie danach wirklich fehlt
-    const rank = (st) => (st.subst ? 2 : st.kind === 'fastest' ? 1 : st.req ? 2 : 0);
+    // Wasser zuletzt: Die Fahrzeuge bringen selbst Wasser mit, und eine Wasser-AAO soll keine TLF-W o. Ä. wegnehmen
+    const rank = (st) => (st.water ? 3 : st.subst ? 2 : st.kind === 'fastest' ? 1 : st.req ? 2 : 0);
     // Einzel-AAO: speziellere Anforderung zuerst (z. B. Bahnrettung vor Löschfahrzeugen, DGL vor FuStW)
     const spec = (st) => (st.req ? st.req.types.length : st.subst ? st.subst.types.length : 0);
     const ordered = plan.steps.map((st, i) => [st, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || spec(a[0]) - spec(b[0]) || a[1] - b[1]).map((x) => x[0]);
@@ -1978,7 +1979,11 @@
       gameMsgs.forEach((m) => msgItems(m).forEach((x) => { const r = stillMissing(x); if (r) { const t = r === true ? x : r; missing.push(t); openItems.push(t); } }));
       plan.steps.forEach((st) => {
         if (st.kind === 'fastest' && st.short) {
-          const left = Math.max(1, (st.n || 0) - (st.picked || []).length);
+          // Hat eine andere AAO passende Fahrzeuge angehakt, fehlt nichts
+          const types = st.opts.map((o) => String(o.type));
+          const got2 = Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => !before.has(c.value || c.id) && types.includes(String(c.getAttribute('vehicle_type_id')))).length;
+          if (got2 >= (st.n || 0)) return;
+          const left = Math.max(1, (st.n || 0) - Math.max(got2, (st.picked || []).length));
           missing.push(left + ' ' + (st.aao.base || String(st.label).replace(/^.*?\d+× /, '').replace(/,\s*schnellstes aus \d+ Typen$/, '')));
         } else if (st.missing) missing.push((st.aao && st.aao.caption) + ' (kein Fahrzeug / Knopf)');
       });
