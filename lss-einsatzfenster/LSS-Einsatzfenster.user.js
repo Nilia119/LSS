@@ -275,7 +275,8 @@
       const btn = el('button', { type: 'button', className: 'btn btn-default btn-xs' });
       const set = (hide) => { list.classList.toggle('lef-hide', hide); btn.textContent = hide ? all.length + ' Patienten zeigen' : 'Patienten einklappen'; };
       btn.addEventListener('click', () => set(!list.classList.contains('lef-hide')));
-      list.before(btn);
+      const bar = document.getElementById('patient_button_form');
+      if (bar) bar.append(' ', btn); else list.before(btn);
       set(true);
     }
     if (S.patTime) {

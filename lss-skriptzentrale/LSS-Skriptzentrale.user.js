@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.3.0.202612310922
+// @version      1.3.0.202612310923
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Uhr, Statuszähler, Einsatzliste, Einsatzfenster, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T09:22:16.892Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T09:23:07.488Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.3.0.202612310922';
+  const VERSION = '1.3.0.202612310923';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -13322,7 +13322,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       const btn = el('button', { type: 'button', className: 'btn btn-default btn-xs' });
       const set = (hide) => { list.classList.toggle('lef-hide', hide); btn.textContent = hide ? all.length + ' Patienten zeigen' : 'Patienten einklappen'; };
       btn.addEventListener('click', () => set(!list.classList.contains('lef-hide')));
-      list.before(btn);
+      const bar = document.getElementById('patient_button_form');
+      if (bar) bar.append(' ', btn); else list.before(btn);
       set(true);
     }
     if (S.patTime) {
