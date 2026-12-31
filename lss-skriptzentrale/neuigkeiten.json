@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.1.1", "text": [
+    "Der Wechsel zwischen Status 2 und 6 per Klick geht jetzt auch in der Fahrzeugliste der Leitstelle."] },
   { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.1.0", "text": [
     "Neue Erweiterung für die Seiten der Wachen: Fahrzeugtyp, zugewiesenes Personal und Wechsel zwischen Status 2 und 6 direkt in der Fahrzeugliste.",
     "Bei der Personalzuweisung lassen sich passende freie Leute anzeigen und mit einem Klick zuweisen.",
