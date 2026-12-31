@@ -12,7 +12,7 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T13:31:48.630Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T13:31:58.142Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
@@ -13213,7 +13213,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     const box = !mine && document.getElementById('mission_patients_' + p.mission_id);
     if (box && box.lelOwn) { clearOwn(box); delete lists[p.mission_id]; want.delete(String(p.mission_id)); }
   });
-  wrap('patientMarkerAddCombined', (e) => { if (lists[e.mission_id]) want.add(String(e.mission_id)); redo(); });
+  wrap('patientMarkerAddCombined', (e) => { if (lists[e.mission_id]) want.add(String(e.mission_id)); if (!window.missionMarkerBulkAdd) patients(String(e.mission_id)); redo(); });
   wrap('patientDelete', redo, (id) => { for (const k in lists) lists[k] = lists[k].filter((p) => +p.id !== +id); });
   if (S.compact) outer.classList.add('lel-compact');
   outer.querySelectorAll('[id^=mission_list]').forEach((l) => new MutationObserver(redo).observe(l, { childList: true }));

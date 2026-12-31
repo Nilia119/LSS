@@ -385,7 +385,7 @@
     const box = !mine && document.getElementById('mission_patients_' + p.mission_id);
     if (box && box.lelOwn) { clearOwn(box); delete lists[p.mission_id]; want.delete(String(p.mission_id)); }
   });
-  wrap('patientMarkerAddCombined', (e) => { if (lists[e.mission_id]) want.add(String(e.mission_id)); redo(); });
+  wrap('patientMarkerAddCombined', (e) => { if (lists[e.mission_id]) want.add(String(e.mission_id)); if (!window.missionMarkerBulkAdd) patients(String(e.mission_id)); redo(); });
   wrap('patientDelete', redo, (id) => { for (const k in lists) lists[k] = lists[k].filter((p) => +p.id !== +id); });
   if (S.compact) outer.classList.add('lel-compact');
   outer.querySelectorAll('[id^=mission_list]').forEach((l) => new MutationObserver(redo).observe(l, { childList: true }));
