@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.3.4.202612311535
+// @version      1.3.4.202612311536
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Uhr, Statuszähler, Einsatzliste, Einsatzfenster, Einsatzhelfer, Gebäudeansicht, Tagescredits, Sprechwünsche, Schnellknöpfe, Kleine Helfer, Erweiterungs-Manager, Dashboard, Profil, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T15:35:55.418Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T15:36:54.252Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.3.4.202612311535';
+  const VERSION = '1.3.4.202612311536';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
@@ -15396,8 +15396,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   .ldb-head{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;margin:0 -12px 10px;padding:9px 14px;background:var(--bg3);font-size:14px}
   .ldb-head label{margin:0 0 0 auto;font-weight:400;color:var(--fg)}
   .ldb-card svg{display:block;max-width:100%;height:auto}
-  .ldb-rings{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px;margin-bottom:10px}
-  .ldb-ring{max-width:440px;width:100%;margin:0 auto}
+  .ldb-rings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr));gap:18px;margin-bottom:10px}
+  .ldb-ring{max-width:520px;width:100%;margin:0 auto}
   .ldb-ring h4{display:flex;justify-content:center;align-items:center;gap:8px}
   .ldb-save{border:1px solid var(--line);background:var(--btn);color:var(--fg);border-radius:4px;padding:0 7px;line-height:20px}
   .ldb-card path:hover{filter:brightness(1.2)}
@@ -15457,8 +15457,8 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
     Feuerwehr: { Löschfahrzeuge: [0, 1, 6, 7, 8, 9, 30, 37, 88, 89, 90, 107, 163], Tanklöschfahrzeuge: [17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 87, 118, 120, 121, 166, 187, 188, 189], Sonderfahrzeuge: [2, 3, 4, 5, 10, 12, 27, 33, 34, 36, 53, 57, 85, 162, 168], 'WLF und Abrollbehälter': [46, 47, 48, 49, 54, 62, 71, 77, 78, 108, 116, 117, 119, 142, 164, 169, 170, 179, 180, 192], 'Flughafen und Werk': [75, 76, 83, 84, 86, 167], Schlauchwagen: [11, 13, 14, 15, 16, 143], Logistik: [104, 105, 106], Lüfter: [114, 115], Drohnen: [126, 128, 129], Netzersatz: [111, 113], Verpflegung: [138, 139, 140, 141], Waldbrand: [190, 191], Tierrettung: [185, 186] },
     Rettungsdienst: { Rettungsfahrzeuge: [28, 29, 38, 55, 56, 73, 74, 97], 'SEG-Fahrzeuge': [58, 59, 60, 127], Betreuung: [130, 131, 132, 133], 'Technik und Sicherheit': [171, 172, 173, 174, 175], Luftrettung: [31, 157, 193], Bergrettung: [149, 150, 151, 152, 153, 154, 155, 158], Rettungshunde: [91] },
     Polizei: { Streifenwagen: [32, 95, 98, 103, 184], Bereitschaftspolizei: [35, 50, 51, 52, 72, 165], SEK: [79, 80], MEK: [81, 82], Diensthunde: [94], Reiterstaffel: [134, 135, 136, 137], Hubschrauber: [61, 96, 156] },
-    THW: { 'Technischer Zug': [39, 40, 45, 100, 124], Notinstandsetzung: [41, 44, 109], Räumen: [42, 43, 102], Elektroversorgung: [110, 112, 122], 'Wasserschaden und Pumpen': [101, 123], Wassergefahren: [65, 66, 67, 68, 69], Ortung: [92, 93], Drohnen: [125], 'Führung und Kommunikation': [144, 145, 146, 147, 148], 'Logistik und Verpflegung': [176, 177, 178], Brückenbau: [181, 182, 183] },
-    Wasserrettung: { Rettungsdienst: [63, 64, 70], THW: [65, 66, 67, 68, 69], Feuerwehr: [71] },
+    THW: { 'Technischer Zug': [39, 40, 45, 100, 124], Notinstandsetzung: [41, 44, 109], Räumen: [42, 43, 102], Elektroversorgung: [110, 112, 122], 'Wasserschaden und Pumpen': [101, 123], Ortung: [92, 93], Drohnen: [125], 'Führung und Kommunikation': [144, 145, 146, 147, 148], 'Logistik und Verpflegung': [176, 177, 178], Brückenbau: [181, 182, 183] },
+    Wasserrettung: { Rettungsdienst: [63, 64, 70], THW: [65, 66, 67, 68, 69] },
     Seenotrettung: { Boote: [159, 160], Hubschrauber: [161] }
   };
   const KNOWN = new Set(Object.values(VORG).flatMap((g) => Object.values(g).flat()));
@@ -15549,17 +15549,17 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   // Fahrzeuge einer Organisation: innen die Gruppen, außen die Typen. Klick auf eine Gruppe zeigt nur diese.
   function ring(o) {
     const box = h('div', { class: 'ldb-ring' });
-    const C = 170, R = [44, 104, 164], edge = ink('--bg2');
+    const C = 170, R = [42, 106, 168], edge = ink('--bg2');
     const pt = (r, a) => (C + r * Math.sin(a)).toFixed(2) + ' ' + (C - r * Math.cos(a)).toFixed(2);
     const seg = (r0, r1, a0, a1) => { const e = Math.min(a1, a0 + Math.PI * 2 - 0.0005), big = e - a0 > Math.PI ? 1 : 0; return 'M' + pt(r1, a0) + 'A' + r1 + ' ' + r1 + ' 0 ' + big + ' 1 ' + pt(r1, e) + 'L' + pt(r0, e) + 'A' + r0 + ' ' + r0 + ' 0 ' + big + ' 0 ' + pt(r0, a0) + 'Z'; };
     // Beschriftung quer zum Radius, wenn der Name hineinpasst, sonst entlang des Radius und notfalls gekürzt
     function label(text, r0, r1, a0, a1) {
-      const a = (a0 + a1) / 2, r = (r0 + r1) / 2, arc = Math.min(a1 - a0, 2) * r, deg = a * 180 / Math.PI, w = text.length * 5.7;
+      const a = (a0 + a1) / 2, r = (r0 + r1) / 2, arc = Math.min(a1 - a0, 2) * r, deg = a * 180 / Math.PI, w = text.length * 4.7;
       let rot;
       if (arc > w + 8) rot = deg > 90 && deg < 270 ? deg + 180 : deg;
-      else if (arc > 10) { const fit = Math.floor((r1 - r0 - 6) / 5.7); if (text.length > fit) text = text.slice(0, fit - 1) + '…'; rot = deg < 180 ? deg - 90 : deg + 90; } else return null;
+      else if (arc > 8.5) { const fit = Math.floor((r1 - r0 - 6) / 4.7); if (text.length > fit) text = text.slice(0, fit - 1) + '…'; rot = deg < 180 ? deg - 90 : deg + 90; } else return null;
       const p = pt(r, a).split(' ');
-      return s('text', { transform: 'translate(' + p.join(' ') + ') rotate(' + rot.toFixed(1) + ')', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10.5, 'font-weight': 600, fill: '#fff', stroke: 'rgba(0,0,0,.65)', 'stroke-width': 2.2, 'paint-order': 'stroke', 'pointer-events': 'none' }, text);
+      return s('text', { transform: 'translate(' + p.join(' ') + ') rotate(' + rot.toFixed(1) + ')', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 8.6, 'font-weight': 600, fill: '#fff', stroke: 'rgba(0,0,0,.65)', 'stroke-width': 1.8, 'paint-order': 'stroke', 'pointer-events': 'none' }, text);
     }
     const shade = (i, j) => hsl(o.org, 30 + ((i * 2 + j) % 5) * 6, ((i * 5) % 4 - 1.5) * 8);
     function draw(only) {
@@ -15582,7 +15582,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       });
       const mid = only ? only.name : o.org, words = mid.length > 13 ? mid.split(' ') : [mid];
       const center = s('g', { style: only ? 'cursor:zoom-out' : null, onclick: only ? () => draw(null) : null }, s('circle', { cx: C, cy: C, r: R[0] - 2, fill: edge }),
-        words.map((w, i) => s('text', { x: C, y: C + (i - (words.length - 1) / 2) * 12 - (only ? 5 : 0), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10.5, 'font-weight': 600, fill: ink('--fg') }, w)),
+        words.map((w, i) => s('text', { x: C, y: C + (i - (words.length - 1) / 2) * 12 - (only ? 5 : 0), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 9.5, 'font-weight': 600, fill: ink('--fg') }, w)),
         only ? s('text', { x: C, y: C + words.length * 6 + 6, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10, fill: ink('--fg2') }, '↩ zurück') : null);
       const t = document.getElementById('ldb-tip');
       if (t) t.hidden = true;
@@ -15620,7 +15620,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
         h('label', {}, h('input', { type: 'checkbox', checked: !!S.plain, onchange: (e) => { S.plain = e.target.checked; save(); render(); } }), ' Einfache Balken'), saveBtn(() => chartB, 'Gebäude')), chartB),
       h('section', { class: 'ldb-card' }, h('div', { class: 'ldb-head' }, h('b', {}, 'Fahrzeuge nach Organisation')),
       h('div', { class: 'ldb-rings' }, fleet(vs).map(ring)),
-      h('p', { class: 'muted', style: 'margin:0' }, 'Innen die Gruppen, außen die Fahrzeugtypen. Klick auf eine Gruppe vergrößert sie, Klick auf einen Typ zeigt die Fahrzeuge. Die Wassergefahren-Fahrzeuge des THW stehen auch bei der Wasserrettung.')))];
+      h('p', { class: 'muted', style: 'margin:0' }, 'Innen die Gruppen, außen die Fahrzeugtypen. Klick auf eine Gruppe vergrößert sie, Klick auf einen Typ zeigt die Fahrzeuge. Die Fahrzeuge der THW-Fachgruppe Wassergefahren zählen bei der Wasserrettung.')))];
   }
 
   /* ---------- Leitstellen ---------- */
