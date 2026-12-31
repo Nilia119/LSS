@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzhelfer
 // @namespace    lss-einsatzhelfer
-// @version      0.1.0
+// @version      0.2.0
 // @description  Zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht: Fahrzeuge mit Wahrscheinlichkeit, Patienten, Gefangene, Wasser, Personal, Credits und mögliche weitere Einsätze.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -25,6 +25,9 @@
     { "k": "follow", "t": "bool", "d": true, "l": "Ausbreitung, Folge- und Anschlusseinsätze" },
     { "k": "require", "t": "bool", "d": false, "l": "Voraussetzungen (Zahl der Wachen und Erweiterungen)" },
     { "k": "sort", "t": "select", "d": "name", "l": "Fahrzeuge sortieren nach", "o": [["name", "Name"], ["count", "Anzahl"], ["game", "Reihenfolge des Spiels"]], "s": "Darstellung" },
+    { "k": "pos", "t": "select", "d": "right", "l": "Platz im Einsatzfenster", "o": [["right", "rechts über den Fahrzeugen"], ["top", "über den AAO"]], "h": "Auf schmalen Bildschirmen steht er immer über den AAO." },
+    { "k": "color", "t": "color", "d": "#c0392b", "l": "Farbe des Kastens" },
+    { "k": "followMax", "t": "num", "d": 30, "l": "Höchstens so viele Ausbreitungen zeigen" },
     { "k": "transport", "t": "bool", "d": true, "l": "Bei Krankentransporten ausblenden" }
   ];
   if (window.__lssEinsatzhelfer || !/^\/missions\/\d+\/?$/.test(location.pathname)) return;
@@ -36,19 +39,27 @@
   LSZ_OPTIONS.forEach((o) => { S[o.k] = o.d; });
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* Vorgaben gelten */ }
 
+  const BG = /^#[0-9a-f]{6}$/i.test(S.color) ? S.color : '#c0392b';
+  const INK = [1, 3, 5].reduce((a, i, k) => a + parseInt(BG.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0) > 150 ? '#000' : '#fff';
   const style = document.createElement('style');
   style.textContent = `
-  #leh{clear:both;margin:8px 0;padding:6px 10px;background:rgba(0,0,0,.25);border-radius:4px;font-size:13px}
-  #leh summary{display:list-item;cursor:pointer}
-  #leh .leh-cols{display:flex;flex-wrap:wrap;gap:6px 28px;margin-top:6px}
+  #leh{clear:both;margin:0 0 12px;padding:8px 14px 10px;background:${BG};color:${INK};border-radius:5px;box-shadow:0 1px 4px rgba(0,0,0,.4);font-size:14px}
+  #leh summary{display:list-item;cursor:pointer;font-size:20px;line-height:1.3}
+  #leh summary small{color:inherit;opacity:.85;font-size:13px}
+  #leh a{color:inherit;text-decoration:underline}
+  #leh .leh-cols{display:flex;flex-wrap:wrap;gap:8px 30px;margin-top:6px}
   #leh .leh-cols>div{max-width:100%}
-  #leh .leh-wide{flex:1 1 320px}
-  #leh h5{margin:0 0 3px;font-weight:700}
+  #leh .leh-wide{flex:1 1 260px}
+  #leh h5{margin:0 0 2px;font-size:12px;font-weight:700;opacity:.85;text-transform:uppercase;letter-spacing:.03em}
   #leh ul{list-style:none;margin:0;padding:0}
-  #leh .leh-many{column-width:200px;column-gap:24px}
-  #leh li{break-inside:avoid;line-height:1.5}
+  #leh .leh-many{column-width:210px;column-gap:24px}
+  #leh li{break-inside:avoid;line-height:1.55}
   #leh b{font-variant-numeric:tabular-nums}
-  #leh .leh-p{opacity:.75}`;
+  #leh .leh-n{display:inline-block;min-width:24px;margin-right:7px;text-align:right}
+  #leh .leh-tags{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:8px}
+  #leh .leh-tag,#leh .leh-tags a,#leh .leh-p{padding:1px 9px;border-radius:10px;background:rgba(0,0,0,.35);color:#fff;font-size:12px;font-weight:700;line-height:1.5;text-decoration:none;white-space:nowrap}
+  #leh .leh-tags a:hover{background:rgba(0,0,0,.6)}
+  #leh .leh-p{padding:0 6px;margin-left:4px;font-size:11px}`;
   document.head.append(style);
 
   function el(tag, props, ...kids) {
@@ -70,13 +81,15 @@
     return out;
   }
   function links(cell, max) {
-    const a = [...cell.querySelectorAll('a[href]')].map((x) => [clean(x.textContent), x.getAttribute('href')]).filter((x) => /^\/(einsaetze|buildings)\//.test(x[1]));
-    const seen = new Set(), res = el('span');
-    const uniq = a.filter((x) => !seen.has(x[1]) && seen.add(x[1]));
-    uniq.slice(0, max).forEach((x, i) => res.append(i ? ', ' : '', el('a', { href: x[1], target: '_blank' }, x[0])));
-    if (uniq.length > max) res.append(' und ' + (uniq.length - max) + ' weitere');
-    return uniq.length ? res : null;
+    const seen = new Set();
+    const uniq = [...cell.querySelectorAll('a[href]')].map((x) => [clean(x.textContent), x.getAttribute('href')])
+      .filter((x) => /^\/(einsaetze|buildings)\//.test(x[1]) && !seen.has(x[1]) && seen.add(x[1]));
+    const res = uniq.slice(0, max).map((x) => el('a', { href: x[1], target: '_blank' }, x[0]));
+    if (uniq.length > max) res.push(tag('+' + (uniq.length - max) + ' weitere'));
+    return res;
   }
+  const tag = (t) => el('span', { className: 'leh-tag' }, t);
+  const tags = (...x) => el('div', { className: 'leh-tags' }, ...x);
 
   function build(rows, title) {
     const used = new Set();
@@ -87,14 +100,14 @@
     // Kopfzeile
     const credits = take(/^Credits/)[0], kind = take(/^Einsatzart/)[0], poi = take(/^POI/)[0], noPoi = take(/ohne POI/)[0], src = take(/^Generiert von/)[0];
     const need = take(/Voraussetzung|^(Min|Max)\. /).filter((r) => !/Pumpenleistung/.test(r.k) || (used.delete(r), false));
-    const head = el('summary', {}, el('b', {}, title));
-    const say = (...x) => head.append(' · ', ...x);
+    const from = S.source && src ? links(src.cell, 1) : [];
+    const head = el('summary', {}, title, S.source && src ? el('small', {}, ' von ', ...(from.length ? from : [src.v])) : null);
+    const facts = [];
     if (S.reward) {
-      if (kind) say(kind.v);
-      if (poi) say('POI: ' + [...poi.cell.childNodes].map((n) => clean(n.textContent)).filter(Boolean).join(', ') + (noPoi ? ' (auch ohne POI)' : ''));
-      if (credits) say('~ ' + num(credits.v) + ' Credits');
+      if (credits) facts.push(tag('~ ' + num(credits.v) + ' Credits'));
+      if (kind) facts.push(tag(kind.v));
+      if (poi) facts.push(tag('POI: ' + [...poi.cell.childNodes].map((n) => clean(n.textContent)).filter(Boolean).join(', ') + (noPoi ? ' (auch ohne POI)' : '')));
     }
-    if (S.source && src) say('von ', links(src.cell, 1) || src.v);
 
     // Fahrzeuge: „Benötigte X“ mit „X Anforderungswahrscheinlichkeit“ zusammenlegen
     const chances = new Map(take(/ Anforderungswahrscheinlichkeit$/).map((r) => [r.k.replace(/ Anforderungswahrscheinlichkeit$/, ''), r.v]));
@@ -107,7 +120,7 @@
       const key = chances.has(v.name) ? v.name : [...chances.keys()].find((k) => v.name.startsWith(k + ' ('));
       const c = chances.get(key);
       chances.delete(key);
-      return [el('b', {}, num(v.n) + ' ×'), ' ' + v.name, S.chance && c && c !== '100' ? el('span', { className: 'leh-p' }, ' (' + c + ' %)') : null];
+      return [el('b', { className: 'leh-n' }, num(v.n)), v.name, S.chance && c && c !== '100' ? el('span', { className: 'leh-p' }, c + ' %') : null];
     });
     chances.forEach((c, k) => { if (!/^(NEF|RTH|ITH|RTW|KTW|NAW|LNA|OrgL|Tragehilfe)|Winde/.test(k)) { veh.push([el('b', {}, c + ' %'), ' ' + k]); chances.delete(k); } });
     const only = take(/nur (angefordert, )?wenn vorhanden|nur angefordert/);
@@ -137,9 +150,9 @@
     if (S.prisoners) add(sec('Gefangene', pris.map((r) => [r.k.replace(/ an Gefangene$| Gefangene$/, '') + ': ', el('b', {}, num(r.v))])));
     if (S.swap) add(sec('Ersatz', swap.map((r) => (r.v === 'Ja' ? [r.k] : [r.k.replace(/^Anzahl an (.+), welche durch (.+) ersetzt werden können$/, 'Bis zu ' + r.v + ' $1 durch $2')]))));
     const more = take(/^(Ausbreitungs|Folgeeins|Anschlusseins)/);
-    if (S.follow) add(sec('Weitere Einsätze', more.map((r) => [r.k + ': ', links(r.cell, 6) || r.v])));
     if (S.require) add(sec('Voraussetzungen', need.map(val)));
-    return el('details', { id: 'leh', open: S.open !== false }, head, cols);
+    const rowsOf = S.follow ? more.map((r) => { const l = links(r.cell, Math.max(1, +S.followMax || 30)); return tags(r.k.replace('Ausbreitungsmöglichkeiten', 'Ausbreitungen') + ':', ...(l.length ? l : [tag(r.v)])); }) : [];
+    return el('details', { id: 'leh', open: S.open !== false }, head, cols, facts.length ? tags(...facts) : null, ...rowsOf);
   }
 
   fetch(link.getAttribute('href'), { credentials: 'include' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then((html) => {
@@ -157,9 +170,15 @@
       saved.open = box.open;
       localStorage.setItem(STORE_KEY, JSON.stringify(saved));
     });
-    // Unter die Kopfzeile, über Meldungen und AAO
-    const at = document.querySelector('#lef-wrap, #missing_text');
-    const aao = document.getElementById('patient_button_form') || document.getElementById('mission-aao-group');
-    if (at) at.after(box); else if (aao) aao.before(box); else info.parentElement.after(box);
+    // Rechts über die freien Fahrzeuge. Stehen die Spalten untereinander, wäre das weit unten: dann über Meldungen und AAO
+    const right = document.getElementById('col_right'), wide = window.matchMedia('(min-width:1200px)');
+    const put = () => {
+      if (S.pos !== 'top' && right && wide.matches) { right.prepend(box); return; }
+      const at = document.querySelector('#lef-wrap, #missing_text');
+      const aao = document.getElementById('patient_button_form') || document.getElementById('mission-aao-group');
+      if (at) at.after(box); else if (aao) aao.before(box); else info.parentElement.after(box);
+    };
+    put();
+    wide.addEventListener('change', put);
   }).catch((e) => console.warn('[Einsatzhelfer]', e));
 })();

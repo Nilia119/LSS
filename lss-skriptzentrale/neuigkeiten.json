@@ -8,6 +8,10 @@
     "Dazu eine Liste, was gerade im Bau ist, und Erweiterungen lassen sich gesammelt ein- und ausschalten. Auch für Verbandsgebäude."] },
   { "datum": "2026-12-31", "modul": "kleine-helfer", "version": "0.1.0", "text": [
     "Neue Erweiterung: Beim Bauen sind der zuletzt gebaute Gebäudetyp und die Leitstelle schon ausgewählt."] },
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.2", "text": [
+    "Der gelbe oder rote Rahmen liegt nur noch um die Zeitangabe, und die steht jetzt neben der Adresse."] },
+  { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.2.0", "text": [
+    "Der Einsatzhelfer steht jetzt rechts über den freien Fahrzeugen, als farbiger Kasten mit Schildern für Credits, Einsatzart und Ausbreitungen. Farbe und Platz sind einstellbar."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.1", "text": [
     "Der Rahmen nach Alter richtet sich jetzt nach dem Tag: gelb, wenn der Einsatz von gestern ist, rot ab dem übernächsten Tag um 0 Uhr, weil das Spiel ihn dann ab 3 Uhr löscht."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.1.0", "text": [
