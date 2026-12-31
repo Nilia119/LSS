@@ -25,7 +25,7 @@
     { "k": "aaoMark", "t": "bool", "d": true, "l": "Angeklickte AAO umranden" },
     { "k": "aaoColor", "t": "color", "d": "#7d026b", "l": "Farbe der Umrandung" },
     { "k": "aaoWidth", "t": "num", "d": 2, "l": "Breite der Umrandung in Pixel" },
-    { "k": "time", "t": "bool", "d": true, "l": "Längste Anfahrtszeit der Auswahl neben „Alarmieren“" },
+    { "k": "time", "t": "bool", "d": true, "l": "Längste Anfahrtszeit der Auswahl im Knopf „Alarmieren“" },
     { "k": "staging", "t": "bool", "d": true, "l": "Ausgewählte Fahrzeuge aus dem Bereitstellungsraum zählen" }
   ];
   if (window.__lssEinsatzfenster || !/^\/missions\/\d+\/?$/.test(location.pathname)) return;
@@ -153,6 +153,7 @@
   .lef-n{margin-left:4px}
   .lef-age{display:inline-block;margin-left:8px;padding:0 5px;border:2px solid transparent;border-radius:3px;white-space:nowrap}.lef-age.lef-day1{border-color:#ff0}.lef-age.lef-day2{border-color:#f00}
   .lef-aao{outline:${Math.min(8, Math.max(1, +S.aaoWidth || 2))}px solid ${/^#[0-9a-f]{6}$/i.test(S.aaoColor) ? S.aaoColor : '#7d026b'}}
+  #lef-time{margin-left:5px;font-variant-numeric:tabular-nums}#lef-time:empty{display:none}
   #lef-sel{color:#fff;margin:0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .lef-pt{float:right;font-variant-numeric:tabular-nums}`;
   document.head.append(style);
@@ -221,7 +222,7 @@
   }
 
   /* ---------- Fußleiste ---------- */
-  let out = null;
+  let out = null, clock = null;
   function drawSelection() {
     if (S.missing) drawNeeds();
     if (!S.time && !S.staging) return;
@@ -230,16 +231,16 @@
     if (!holder) return;
     if (!out) { out = el('span', { id: 'lef-sel' }); holder.after(out); }
     const sel = selected(), parts = [];
-    if (S.time && sel.length) {
+    if (S.time) {
+      if (!clock) { clock = el('span', { id: 'lef-time', title: 'Längste Anfahrtszeit der ausgewählten Fahrzeuge' }); btn.append(clock); }
       const times = sel.map((c) => { const x = document.getElementById('vehicle_sort_' + c.value); return x ? parseInt(x.getAttribute('timevalue'), 10) : NaN; }).filter((x) => x >= 0);
-      if (times.length) parts.push('⏱ ' + dur(Math.max(...times)));
+      clock.textContent = times.length ? dur(Math.max(...times)) + (Math.max(...times) < 3600 ? ' Min.' : ' Std.') : '';
     }
     if (S.staging) {
       const n = sel.filter((c) => c.getAttribute('at_staging_area') === 'true').length;
       if (n) parts.push(n + ' aus dem Bereitstellungsraum');
     }
     out.textContent = parts.join(' · ');
-    out.title = parts.length ? 'Längste Anfahrtszeit der ausgewählten Fahrzeuge' : '';
   }
   let queued = false;
   function later() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; drawSelection(); }); }

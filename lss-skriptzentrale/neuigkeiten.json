@@ -1,6 +1,7 @@
 [
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.2.0", "text": [
-    "Die fehlenden Fahrzeuge stehen beim Nachalarmieren in einem farbigen Kasten über die ganze Breite, in zwei Spalten: Rot = es fehlt noch etwas, Grün = alle Bedingungen sind erfüllt, weil alles unterwegs oder ausgewählt ist."] },
+    "Die fehlenden Fahrzeuge stehen beim Nachalarmieren in einem farbigen Kasten über die ganze Breite, in zwei Spalten: Rot = es fehlt noch etwas, Grün = alle Bedingungen sind erfüllt, weil alles unterwegs oder ausgewählt ist.",
+    "Die Anfahrtszeit der Auswahl steht jetzt direkt im Knopf „Alarmieren“."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.2", "text": [
     "Der gelbe oder rote Rahmen liegt nur noch um die Zeitangabe, und die steht jetzt neben der Adresse."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.2.0", "text": [
