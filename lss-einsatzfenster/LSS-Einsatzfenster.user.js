@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.3.0
+// @version      0.3.1
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -271,6 +271,8 @@
 
   /* ---------- Fußleiste ---------- */
   let out = null, clock = null;
+  // wie in der Fahrzeugliste des Spiels: 02 Min. 44 Sek.
+  const long = (s) => { const p = (n) => String(n).padStart(2, '0'), h = Math.floor(s / 3600); return (h ? h + ' Std. ' : '') + p(Math.floor(s % 3600 / 60)) + ' Min. ' + p(Math.floor(s % 60)) + ' Sek.'; };
   function drawSelection() {
     if (S.missing) drawNeeds();
     if (!S.time && !S.staging) return;
@@ -282,7 +284,7 @@
     if (S.time) {
       if (!clock) { clock = el('span', { id: 'lef-time', title: 'Längste Anfahrtszeit der ausgewählten Fahrzeuge' }); btn.append(clock); }
       const times = sel.map((c) => { const x = document.getElementById('vehicle_sort_' + c.value); return x ? parseInt(x.getAttribute('timevalue'), 10) : NaN; }).filter((x) => x >= 0);
-      clock.textContent = times.length ? dur(Math.max(...times)) + (Math.max(...times) < 3600 ? ' Min.' : ' Std.') : '';
+      clock.textContent = times.length ? long(Math.max(...times)) : '';
     }
     if (S.staging) {
       const n = sel.filter((c) => c.getAttribute('at_staging_area') === 'true').length;

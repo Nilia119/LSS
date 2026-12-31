@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.1", "text": [
+    "Die Anfahrtszeit im Knopf „Alarmieren“ steht jetzt als „02 Min. 44 Sek.“ da."] },
   { "datum": "2026-12-31", "modul": "erweiterungs-manager", "version": "0.2.0", "text": [
     "Neu aufgebaut: Alle Gebäudearten stehen auf einer Seite, mit farbigen Knöpfen für Erweiterungen, Lagerräume, Ausbaustufen und Spezialisierung. Ein Klick klappt die Wachen darunter auf.",
     "Was fehlt, lässt sich je Wache direkt anklicken oder bei allen auf einmal wählen. Je Gebäudeart legst du unter „Einstellungen“ fest, was angezeigt und mitgebaut wird.",
