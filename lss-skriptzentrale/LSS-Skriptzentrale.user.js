@@ -12,7 +12,7 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T14:36:00.082Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T14:36:21.196Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
@@ -13537,7 +13537,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
   #lga-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:4px 6px;margin:6px 0 10px;font-variant-numeric:tabular-nums}
   .lga-t{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;padding:3px 8px;border-radius:4px;border-left:4px solid #5b9bd5;background:rgba(91,155,213,.16);line-height:1.35}
   .lga-t.lga-ok{border-color:#3fae4a;background:rgba(63,174,74,.18)}.lga-t.lga-gap{border-color:#ff4d42;background:rgba(255,77,66,.26)}
-  .lga-t>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lga-t small{opacity:.8}.lga-t small:last-child{text-align:right}
+  .lga-t>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lga-t small{opacity:.8}.lga-t b,.lga-t small:last-child{text-align:right}
   .lga-key{margin-left:12px;font-size:12px;white-space:nowrap}.lga-key::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;background:#5b9bd5}
   .lga-key.lga-ok::before{background:#3fae4a}.lga-key.lga-gap::before{background:#ff4d42}`;
   document.head.append(style);
