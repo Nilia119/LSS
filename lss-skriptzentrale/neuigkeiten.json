@@ -1,4 +1,7 @@
 [
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.12", "text": [
+    "ZBoot: Fehlt das zweite Boot unter den geladenen Fahrzeugen, wird wieder nachgeladen. Seit 1.17.7 hielt der Assistent den Klick fälschlich für erfüllt, weil das Taucherfahrzeug ebenfalls als Boot gekennzeichnet ist. Diese Prüfung gilt jetzt nur noch für AAOs mit „Weist Ausrüstung automatisch zu“.",
+    "Spielmeldungen im Wortlaut des AAO-Editors wie „Es fehlen: 1 Beliebiges Boot“ werden erkannt und nach dem Nachladen nicht mehr fälschlich als „Fehlend“ gezeigt."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.11", "text": [
     "TLF-W werden wieder vorgewählt: Eine gemerkte Wasser-AAO wie „TLF“ (100 l nur TLF) wird jetzt immer nach den Fahrzeug-AAOs geklickt. Vorher konnte sie einen TLF-W wegnehmen, sodass „W-TLF“ keinen mehr fand."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.10", "text": [

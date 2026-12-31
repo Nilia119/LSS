@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.11
+// @version      1.17.12
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.11';
+  const VERSION = '1.17.12';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1280,7 +1280,10 @@
     if (!btn) return false;
     const pre = new Set(document.querySelectorAll('.vehicle_checkbox:checked'));
     // Schlüssel des Knopfs (gwoel="1" …): Die Fahrzeug-Checkboxen tragen dieselben Attribute, auch für aufgeladene Module
-    const keys = Array.from(btn.attributes).filter((a) => /^\d+$/.test(a.value) && Number(a.value) > 0 && !/^(id|class|href|style|title|tabindex|reset|all_ok|equipment_mode|custom|vehicle_type_ids|.*amount.*|.*pump_value.*|police_horse_count|data-.*|aria-.*)$/i.test(a.name)).map((a) => a.name);
+    // Nur bei „Weist Ausrüstung automatisch zu“: Sonst trägt z. B. ein Boot samt Zugfahrzeug mehrere Merkmale,
+    // und ein fehlendes zweites Boot sähe wie „erfüllt“ aus (dann würde nicht nachgeladen)
+    const modAao = Number(btn.getAttribute('equipment_mode')) > 0;
+    const keys = !modAao ? [] : Array.from(btn.attributes).filter((a) => /^\d+$/.test(a.value) && Number(a.value) > 0 && !/^(id|class|href|style|title|tabindex|reset|all_ok|equipment_mode|custom|vehicle_type_ids|.*amount.*|.*pump_value.*|police_horse_count|data-.*|aria-.*)$/i.test(a.name)).map((a) => a.name);
     const keySum = () => Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).reduce((n, c) => n + keys.reduce((m, k) => m + (Number(c.getAttribute(k)) || 0), 0), 0);
     const sum0 = keys.length ? keySum() : 0;
     btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -1932,7 +1935,13 @@
           const lab = matchMissingLabel(x, KNOWN_LABELS);
           return lab ? typesForLabel(lab) : [];
         };
-        const t = one(name);
+        let t = one(name);
+        // „Beliebiges Boot“, „Beliebiger Hubschrauber mit Winde“: Wortlaut des AAO-Editors
+        if (!t.length && /^Beliebige[snr]?\s+/i.test(name)) {
+          const rest = name.replace(/^Beliebige[snr]?\s+/i, '');
+          t = one(rest);
+          if (!t.length) { const lab = Object.keys(CLASS_MAP).find((l) => norm(l).startsWith(norm(rest)) || norm(rest).startsWith(norm(l))); if (lab) t = typesForLabel(lab); }
+        }
         if (t.length || !/ oder /i.test(name)) return t;
         // „GW-A oder AB-Atemschutz“, „Dekon-P oder AB-Dekon-P“: alle Teile zusammen
         return [...new Set(String(name).split(/\s+oder\s+|\s*,\s*/i).flatMap(one))];
