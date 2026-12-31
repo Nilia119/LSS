@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statuszähler
 // @namespace    lss-statuszaehler
-// @version      0.2.0
+// @version      0.2.1
 // @description  Zeigt über dem Funk, wie viele deiner Fahrzeuge in welchem Status sind. Ein Klick blendet die Funksprüche dieses Status aus oder ein.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -14,14 +14,22 @@
   const LSZ_KIND = 'erweiterung';
   const STORE_KEY = 'lssStatuszaehler.v1';
   const LSZ_OPTIONS = [
-    { "k": "f1", "t": "select", "d": "1", "l": "Status 1 (frei auf Funk)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]], "s": "Anzeige pro Status" },
-    { "k": "f2", "t": "select", "d": "1", "l": "Status 2 (auf Wache)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
-    { "k": "f3", "t": "select", "d": "1", "l": "Status 3 (auf Anfahrt)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
-    { "k": "f4", "t": "select", "d": "1", "l": "Status 4 (am Einsatzort)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
-    { "k": "f5", "t": "select", "d": "aus", "l": "Status 5 (Sprechwunsch)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
-    { "k": "f6", "t": "select", "d": "1", "l": "Status 6 (nicht einsatzbereit)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
-    { "k": "f7", "t": "select", "d": "1", "l": "Status 7 (Patient oder Gefangener an Bord)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
-    { "k": "f9", "t": "select", "d": "1", "l": "Status 9 (wartet auf Zuweisung)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["0", "Anzahl und % (97 %)"], ["1", "Anzahl und % (97,4 %)"], ["2", "Anzahl und % (97,42 %)"]] },
+    { "k": "f1", "t": "select", "d": "p", "l": "Status 1 (frei auf Funk)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["p", "Anzahl und %"]], "s": "Anzeige pro Status" },
+    { "k": "d1", "t": "num", "d": 1, "m": 10, "if": "p", "l": "Nachkommastellen" },
+    { "k": "f2", "t": "select", "d": "p", "l": "Status 2 (auf Wache)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["p", "Anzahl und %"]] },
+    { "k": "d2", "t": "num", "d": 1, "m": 10, "if": "p", "l": "Nachkommastellen" },
+    { "k": "f3", "t": "select", "d": "p", "l": "Status 3 (auf Anfahrt)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["p", "Anzahl und %"]] },
+    { "k": "d3", "t": "num", "d": 1, "m": 10, "if": "p", "l": "Nachkommastellen" },
+    { "k": "f4", "t": "select", "d": "p", "l": "Status 4 (am Einsatzort)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["p", "Anzahl und %"]] },
+    { "k": "d4", "t": "num", "d": 1, "m": 10, "if": "p", "l": "Nachkommastellen" },
+    { "k": "f5", "t": "select", "d": "aus", "l": "Status 5 (Sprechwunsch)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["p", "Anzahl und %"]] },
+    { "k": "d5", "t": "num", "d": 1, "m": 10, "if": "p", "l": "Nachkommastellen" },
+    { "k": "f6", "t": "select", "d": "p", "l": "Status 6 (nicht einsatzbereit)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["p", "Anzahl und %"]] },
+    { "k": "d6", "t": "num", "d": 1, "m": 10, "if": "p", "l": "Nachkommastellen" },
+    { "k": "f7", "t": "select", "d": "p", "l": "Status 7 (Patient oder Gefangener an Bord)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["p", "Anzahl und %"]] },
+    { "k": "d7", "t": "num", "d": 1, "m": 10, "if": "p", "l": "Nachkommastellen" },
+    { "k": "f9", "t": "select", "d": "p", "l": "Status 9 (wartet auf Zuweisung)", "o": [["aus", "nicht anzeigen"], ["n", "nur Anzahl"], ["p", "Anzahl und %"]] },
+    { "k": "d9", "t": "num", "d": 1, "m": 10, "if": "p", "l": "Nachkommastellen" },
     { "k": "hideZero", "t": "bool", "d": true, "l": "Status ohne Fahrzeuge ausblenden", "s": "Allgemein" }
   ];
   if (window.__lssStatuszaehler || window.top !== window || location.pathname !== '/') return;
@@ -41,6 +49,12 @@
       delete saved.percent; delete saved.digits;
       localStorage.setItem(STORE_KEY, JSON.stringify(saved));
     }
+    // In 0.2.0 standen die Nachkommastellen (0 bis 2) mit in der Auswahl
+    const old = [1, 2, 3, 4, 5, 6, 7, 9].filter((n) => /^\d$/.test(saved['f' + n]));
+    if (old.length) {
+      for (const n of old) { saved['d' + n] = +saved['f' + n]; saved['f' + n] = 'p'; }
+      localStorage.setItem(STORE_KEY, JSON.stringify(saved));
+    }
     Object.assign(S, saved);
   } catch (e) { /* Vorgaben gelten */ }
 
@@ -50,7 +64,11 @@
   const STATES = [1, 2, 3, 4, 5, 6, 7, 9].filter((n) => S['f' + n] !== 'aus');
   let hidden = Array.isArray(S.hidden) ? S.hidden.filter((n) => STATES.includes(n)) : [];
   const num = new Intl.NumberFormat('de-DE');
-  const pct = [0, 1, 2].map((d) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const pct = {};   // Zahlenformat je Status, nur wo Prozent gewünscht ist
+  for (const n of STATES) {
+    const d = Math.min(10, Math.max(0, Math.round(+S['d' + n]) || 0));
+    if (S['f' + n] === 'p') pct[n] = new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
 
   const style = document.createElement('style');
   const rules = document.createElement('style');
@@ -128,7 +146,7 @@
       const all = Object.values(d).reduce((a, b) => a + b, 0);
       for (const n of STATES) {
         const c = d[n] || 0;
-        cells[n].b.textContent = num.format(c) + (pct[S['f' + n]] && all ? ' ' + pct[S['f' + n]].format(c / all * 100) + ' %' : '');
+        cells[n].b.textContent = num.format(c) + (pct[n] && all ? ' ' + pct[n].format(c / all * 100) + ' %' : '');
         cells[n].b.hidden = !!S.hideZero && !c && !hidden.includes(n);   // ein ausgeblendeter Status bleibt anklickbar
       }
     }).catch((e) => console.warn('[Statuszähler]', e));
