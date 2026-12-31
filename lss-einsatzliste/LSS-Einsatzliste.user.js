@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzliste
 // @namespace    lss-einsatzliste
-// @version      0.1.0
+// @version      0.1.1
 // @description  Ergänzt die Einsatzliste: Restzeiten für Einsätze, Patienten und Pumparbeiten, Credits, Zahl der Patienten, Einsätze anheften, einklappen und mit einem Klick im Verband freigeben.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -21,7 +21,8 @@
     { "k": "patients", "t": "bool", "d": true, "l": "Zahl der Patienten" },
     { "k": "prisoners", "t": "bool", "d": false, "l": "Zahl der Gefangenen" },
     { "k": "event", "t": "bool", "d": true, "l": "Zeitlich begrenzte Einsätze mit einem Symbol kennzeichnen" },
-    { "k": "pin", "t": "bool", "d": true, "l": "Einsätze anheften (stehen dann oben in ihrer Liste)", "s": "Knöpfe" },
+    { "k": "alarm", "t": "bool", "d": true, "l": "Alarm-Knopf groß und grün", "s": "Knöpfe" },
+    { "k": "pin", "t": "bool", "d": true, "l": "Einsätze anheften (stehen dann oben in ihrer Liste)" },
     { "k": "fold", "t": "bool", "d": true, "l": "Einsätze einklappen" },
     { "k": "share", "t": "bool", "d": true, "l": "Eigene Einsätze im Verband freigeben" },
     { "k": "shareGuard", "t": "bool", "d": true, "l": "Freigabe auch bei Sicherheitswachen" },
@@ -46,13 +47,24 @@
   style.textContent = `
   [id^=mission_list]:has(>.lel-pin){display:flex;flex-direction:column}
   [id^=mission_list]>.lel-pin{order:-1}
-  .lel-btns{display:inline-flex;gap:2px;margin-right:4px;vertical-align:middle}
+  .lel-btns{display:inline-flex;gap:2px;margin:0 4px;vertical-align:middle}
   .lel-pin .lel-b-pin{color:#e0a100}
   .lel-fold .panel-body{display:none}
-  .lel-info{float:right;font-size:12px;opacity:.9;display:inline-flex;gap:8px;font-variant-numeric:tabular-nums}
-  .lel-cr{font-size:11px;font-weight:700;white-space:nowrap;margin-top:2px}
+  .missionSideBarEntry .panel-heading{display:flow-root}
+  .lel-info{float:right;margin-left:8px;font-size:12px;opacity:.9;display:inline-flex;gap:8px;font-variant-numeric:tabular-nums}
+  /* Credits zwischen Symbol und Balken: feste Breite, damit alle Balken gleich beginnen */
+  .missionSideBarEntry .row:has(>.lel-col){display:flex}
+  .missionSideBarEntry .row:has(>.lel-col)::before,.missionSideBarEntry .row:has(>.lel-col)::after{display:none}
+  .missionSideBarEntry .lel-col{flex:none;width:auto;display:flex;align-items:flex-start;gap:4px;padding-right:0}
+  .missionSideBarEntry .lel-col+.col-xs-11{flex:1;min-width:0;width:auto;padding-left:8px}
+  .lel-cr{min-width:50px;font-size:12px;line-height:20px;font-weight:700;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+  .lel-pat{background:#c9302c;color:#fff;border-radius:9px;padding:1px 8px;font-weight:700;line-height:16px;opacity:1}
+  .lel-pat .glyphicon{margin-right:5px;top:2px}
+  .lel-pat[hidden]{display:none}
   .lel-time{font-size:11px;font-variant-numeric:tabular-nums}
-  .lel-ptime{float:right;font-variant-numeric:tabular-nums;opacity:.85}`;
+  .lel-ptime{float:right;font-variant-numeric:tabular-nums;opacity:.85}` + (S.alarm ? `
+  #missions_outer .mission-alarm-button{background:#2e9e3f none;border-color:#23802f;color:#fff;font-size:14px;font-weight:700;line-height:1.4;padding:3px 14px;text-shadow:none}
+  #missions_outer .mission-alarm-button:hover,#missions_outer .mission-alarm-button:focus{background:#37b54a none;color:#fff}` : '');
   document.head.append(style);
 
   function el(tag, cls, text, title) {
@@ -185,16 +197,19 @@
       }
       L.btns = btns;
       btns.querySelectorAll('button').forEach((b) => { b.type = 'button'; });
-      head.prepend(btns);
+      const alarm = document.getElementById('alarm_button_' + id);   // der wichtigste Knopf bleibt ganz links
+      if (alarm && alarm.parentElement === head) alarm.after(btns); else head.prepend(btns);
       L.info = el('span', 'lel-info');
       L.time = el('span', '', '', 'Restzeit');
-      L.pat = el('span', '', '', 'Patienten');
+      L.pat = el('span', 'lel-pat', null, 'Patienten');
+      L.patN = el('span');
+      L.pat.append(el('span', 'glyphicon glyphicon-bed'), L.patN);
       L.pris = el('span', '', '', 'Gefangene');
       L.ev = el('span', '', '', 'Zeitlich begrenzter Einsatz');
       L.info.append(L.ev, L.pat, L.pris, L.time);
-      head.append(L.info);
+      head.prepend(L.info);   // steht rechts oben, die Beschriftung bricht daneben um
       const col = e.querySelector('.panel-body .col-xs-1');
-      if (S.credits && col) { L.cr = el('div', 'lel-cr', '', 'Credits im Durchschnitt'); col.append(L.cr); }
+      if (S.credits && col) { L.cr = el('div', 'lel-cr', '', 'Credits im Durchschnitt'); col.classList.add('lel-col'); col.append(L.cr); }
     }
     const L = e.lel;
     if (L.pin) {
@@ -218,7 +233,8 @@
     } else if (!may && L.share) { L.share.remove(); L.share = null; }
     if (L.cr) setText(L.cr, d.average_credits ? '~ ' + num.format(d.average_credits) : '');
     const pat = now0(d.patients_count)[0], pris = now0(d.prisoners_count)[0];
-    setText(L.pat, S.patients && pat ? '🤕 ' + num.format(pat) : '');
+    setText(L.patN, num.format(pat));
+    L.pat.hidden = !(S.patients && pat);
     setText(L.pris, S.prisoners && pris ? '⛓ ' + num.format(pris) : '');
     setText(L.ev, S.event && seasonal[e.getAttribute('mission_type_id')] || '');
   }
