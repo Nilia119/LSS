@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Erweiterungs-Manager
 // @namespace    lss-erweiterungs-manager
-// @version      0.2.0
+// @version      0.2.1
 // @description  Erweiterungen, Lagerräume, Ausbaustufen und Spezialisierungen für viele Gebäude auf einmal bauen, nur mit Credits und nie ohne Nachfrage. Dazu alles, was gerade im Bau ist, und Erweiterungen gesammelt ein- oder ausschalten.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -159,42 +159,56 @@
     if (j.kind === 'stufe') j.b.level = j.to;
   }
   let running = null;   // { stop }
+  let state = null;     // Fortschritt oder letztes Ergebnis: { n, done, fails, verb, sum, now, from, log, end }
+  // Kasten über der Liste: Balken (grün = erledigt, rot = Fehler), was gerade dran ist, am Ende das Ergebnis
+  function status() {
+    const box = document.getElementById('lem-status');
+    if (!box) return;
+    box.hidden = !state;
+    if (!state) return;
+    const x = state, at = x.done + x.fails, part = (n) => (n / x.n * 100).toFixed(2) + '%', left = at ? Math.ceil((Date.now() - x.from) / at * (x.n - at) / 1000) : 0;
+    const cls = !x.end ? '' : x.done === x.n ? 'ok' : x.done ? 'warn' : 'err';
+    const head = x.end ? (cls === 'ok' ? '✓ Fertig: ' : cls === 'warn' ? '⚠ ' : '✗ ') + x.done + ' von ' + x.n + ' ' + x.verb : at < x.n && !running.stop ? 'Wird ' + x.verb + ': ' + (at + 1) + ' von ' + x.n : running.stop ? 'Wird angehalten …' : 'Gebäude werden neu geladen …';
+    box.className = cls;
+    box.replaceChildren(
+      h('div', { class: 'lem-st' }, h('b', { role: 'status' }, head), h('span', {}, x.sum ? cr(x.sum) + ' ausgegeben' : ''), h('span', { class: 'fill' }), x.end ? '' : h('b', {}, Math.floor(at / x.n * 100) + ' %'),
+        x.end ? h('button', { class: 'lem-btn', 'aria-label': 'Ergebnis ausblenden', onclick: () => { state = null; status(); } }, '×') : h('button', { class: 'lem-btn all', disabled: running.stop || at >= x.n, onclick: () => { running.stop = true; status(); } }, 'Anhalten')),
+      h('div', { class: 'lem-bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': x.n, 'aria-valuenow': at }, h('i', { style: 'width:' + part(x.done) }), h('i', { class: 'bad', style: 'width:' + part(x.fails) })),
+      x.end || at >= x.n || running.stop ? '' : h('div', { class: 'muted' }, 'Zurzeit: ' + x.now + (left > 1 ? ' · noch etwa ' + (left < 60 ? left + ' Sek.' : Math.ceil(left / 60) + ' Min.') : '')),
+      x.log.length ? h('ul', {}, (x.end ? x.log : x.log.slice(-5)).map((t) => h('li', {}, t))) : '');
+  }
   async function run(jobs, doOne, verb) {
     running = { stop: false };
-    const log = [];
-    let done = 0;
+    state = { n: jobs.length, done: 0, fails: 0, verb, sum: 0, now: '', from: Date.now(), log: [], end: false };
+    const x = state;
     render();
-    const box = document.getElementById('lem-run');
-    const show = () => {
-      if (!box) return;
-      box.replaceChildren(h('b', {}, done + ' von ' + jobs.length + ' ' + verb), ' ', running && !running.stop ? h('button', { class: 'lem-btn all', onclick: () => { running.stop = true; } }, 'Anhalten') : '',
-        h('ul', {}, log.slice(-12).map((x) => h('li', { class: 'err' }, x))));
-    };
-    show();
-    let fails = 0;
     for (const j of jobs) {
-      if (running.stop) { log.push('Angehalten, ' + (jobs.length - done - fails) + ' nicht mehr ausgeführt.'); break; }
-      try { await doOne(j); done++; } catch (e) {
-        fails++;
-        log.push(j.b.caption + ': ' + e.message);
-        if (/HTTP|fetch/i.test(e.message) && fails >= 3) { log.push('Nach mehreren Fehlern abgebrochen.'); break; }
+      if (running.stop) { x.log.push('Angehalten, ' + (x.n - x.done - x.fails) + ' nicht mehr ausgeführt.'); break; }
+      x.now = j.b.caption + ', ' + j.label;
+      status();
+      try { await doOne(j); x.done++; x.sum += j.price || 0; } catch (e) {
+        x.fails++;
+        x.log.push(j.b.caption + ', ' + j.label + ': ' + e.message);
+        if (/HTTP|fetch/i.test(e.message) && x.fails >= 3) { x.log.push('Nach mehreren Fehlern abgebrochen.'); break; }
       }
-      show();
+      const next = jobs[x.done + x.fails];
+      if (next) x.now = next.b.caption + ', ' + next.label;
+      status();
       await sleep(S.pause);
     }
-    running = null;
     view.pick.clear();
     view.ask = null;
     if (window.__lssData && window.__lssData.invalidate) { window.__lssData.invalidate('/api/buildings'); window.__lssData.invalidate('/api/alliance_buildings'); }
     await load(true).catch(() => {});
-    view.note = [done + ' von ' + jobs.length + ' ' + verb + '.'].concat(log);
+    running = null;
+    x.end = true;
     render();
   }
 
   /* ---------- Oberfläche ----------
    * Eine Seite: alle Gebäudearten untereinander, je Art ein Knopf für Erweiterungen, Lager, Stufen und Spezialisierung.
    * Ein Klick klappt die Gebäude darunter auf, was fehlt, lässt sich direkt anklicken. Unten steht die Summe. */
-  const view = { mode: 'bauen', side: 'own', ls: '', q: '', open: {}, limit: {}, pick: new Map(), ask: null, note: null };
+  const view = { mode: 'bauen', side: 'own', ls: '', q: '', open: {}, limit: {}, pick: new Map(), ask: null };
   const KINDS = { ext: 'Erweiterungen', lager: 'Lagerräume', stufe: 'Ausbaustufen', spez: 'Spezialisierung' };
   const CSS = `
   .lem{--bg:#2b2b2b;--bg2:#222;--bg3:#383838;--fg:#f0f0f0;--fg2:#b5b5b5;--line:#454545;--in:#1c1c1c;--ok:#6fcf73;--err:#ff7b72;--btn:#4a4a4a}
@@ -228,7 +242,12 @@
   .lem-cfg p{grid-column:1/-1;margin:0}
   #lem-box label{margin:0;font-weight:400;color:var(--fg)}
   #lem-box select,#lem-box input[type=search]{background:var(--in);color:var(--fg);border:1px solid var(--line);border-radius:3px;padding:5px 7px;font:inherit;max-width:230px}
-  #lem-foot ul{margin:4px 0;padding-left:18px}#lem-run{flex:1 1 300px}#lem-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center}`;
+  #lem-status{padding:10px 14px 12px;background:var(--bg3);border-bottom:1px solid var(--line);border-left:6px solid #2f7fd0}#lem-status[hidden]{display:none}
+  #lem-status.ok{border-left-color:#2fa84f}#lem-status.warn{border-left-color:#d98500}#lem-status.err{border-left-color:#d9433b;color:var(--fg)}
+  .lem-st{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:17px}.lem-st span{font-size:14px}#lem-status.ok .lem-st b{color:var(--ok)}
+  .lem-bar{display:flex;height:16px;margin:8px 0 4px;border-radius:8px;overflow:hidden;background:var(--in)}.lem-bar i{background:#2fa84f;transition:width .3s}.lem-bar i.bad{background:#d9433b}
+  #lem-status ul{margin:6px 0 0;padding-left:18px;max-height:22vh;overflow:auto;color:var(--err)}
+  #lem-run{flex:1 1 300px}#lem-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center}`;
 
   function close() { if (running) return; const o = document.getElementById('lem-overlay'); if (o) o.remove(); document.removeEventListener('keydown', esc, true); }
   function esc(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
@@ -298,9 +317,10 @@
         h('button', { class: 'lem-btn ally', disabled: busy, 'aria-expanded': String(isAlly()), onclick: () => { view.pick.clear(); setv({ side: isAlly() ? 'own' : 'ally', ls: '', open: {} }); } }, 'Verbandsgebäude'),
         h('button', { class: 'lem-btn', disabled: busy, title: 'Gebäude und Preise neu vom Spiel holen', onclick: () => { PRICES = {}; load(true).then(render); } }, 'Neu laden'),
         h('button', { class: 'lem-btn all', disabled: busy, onclick: close }, 'Schließen')),
-      h('div', { id: 'lem-page' }), h('div', { id: 'lem-foot' }, h('div', { id: 'lem-run' }), h('div', { id: 'lem-act' })));
+      h('div', { id: 'lem-status', hidden: true }), h('div', { id: 'lem-page' }), h('div', { id: 'lem-foot' }, h('div', { id: 'lem-run' }), h('div', { id: 'lem-act' })));
     page();
     document.getElementById('lem-page').scrollTop = top;
+    status();
   }
   const allKeys = () => [...new Set(src().map(keyOf))].sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.length - b.length);
   function page() {
@@ -347,7 +367,7 @@
     if (!kinds.length) return [];   // z. B. Schulen und Leitstellen: nichts zu bauen, nichts zeigen
     const buy = ['ext', 'lager'].filter((k) => kinds.includes(k)), miss = buy.flatMap((k) => rowsOf(key, k)).flatMap((r) => r.opts.filter(buyable).map((o) => [pk(r, o), o.job]));
     return [head, h('div', { class: 'lem-row' }, kinds.map((k) => toggle(k, KINDS[k], rowsOf(key, k).reduce((a, r) => a + (k === 'stufe' || k === 'spez' ? 1 : r.opts.length), 0))),
-      buy.length ? h('button', { class: 'lem-btn all', disabled: !miss.length, title: 'Fragt vorher mit der Gesamtsumme nach', onclick: () => { view.pick = new Map(miss); view.ask = [...view.pick.values()]; view.note = null; page(); } }, 'Alles Fehlende bauen') : null,
+      buy.length ? h('button', { class: 'lem-btn all', disabled: !miss.length, title: 'Fragt vorher mit der Gesamtsumme nach', onclick: () => { view.pick = new Map(miss); view.ask = [...view.pick.values()]; page(); } }, 'Alles Fehlende bauen') : null,
       kinds.some((k) => k !== 'stufe') ? h('button', { class: 'lem-btn', 'aria-expanded': String(cur === 'cfg'), 'data-f': 'cfg', title: 'Festlegen, was bei dieser Gebäudeart angezeigt und gebaut wird', onclick: () => { view.open[key] = cur === 'cfg' ? null : 'cfg'; redraw(key); } }, 'Einstellungen') : null),
       cur === 'cfg' ? config(key) : cur ? panel(key, cur) : null];
   }
@@ -365,7 +385,7 @@
     const rows = rowsOf(key, kind), sw = kind === 'schalten', lv = kind === 'stufe';
     if (!rows.length) return h('p', { class: 'muted', style: 'text-align:center;margin:10px 0' }, 'Hier ist nichts zu tun.');
     const ls = new Map(src().filter((b) => b.building_type === 7).map((b) => [b.id, b.caption]));
-    const change = (fn) => { view.ask = null; view.note = null; fn(); redraw(key); };
+    const change = (fn) => { view.ask = null; fn(); redraw(key); };
     const put = (r, o, on) => { if (on) view.pick.set(pk(r, o), o.job); else view.pick.delete(pk(r, o)); };
     // Kopfzeile: dasselbe bei allen Wachen auf einmal an- oder abwählen
     const groups = new Map();
@@ -380,7 +400,7 @@
       const mine = [...new Set(r.opts.map((o) => pk(r, o)))].map((k) => view.pick.get(k)).filter((j) => j && (!lv || j.kind === 'stufe'));
       return h('tr', {}, h('td', {}, ls.get(r.b.leitstelle_building_id) || ''), h('td', {}, h('a', { href: '/buildings/' + r.b.id, target: '_blank', title: 'Im Spiel öffnen' }, r.b.caption)), lv ? h('td', {}, String(r.b.level)) : null,
         h('td', {}, h('div', { class: 'lem-chips' }, r.opts.map((o) => h('button', { class: 'lem-chip' + (sw ? (o.state ? ' on' : ' aus') : ''), 'data-f': pk(r, o) + (o.to || o.id || ''), 'aria-pressed': String(picked(r, o)), disabled: !buyable(o), title: sw ? (o.state ? 'Ist an, Klick merkt Ausschalten vor' : 'Ist aus, Klick merkt Einschalten vor') : lv ? (buyable(o) ? cr(o.job.price) : 'Preis unbekannt') : o.tip, onclick: () => change(() => put(r, o, !exact(r, o))) }, o.label)))),
-        h('td', {}, h('button', { class: 'lem-btn go', 'data-f': 'r' + r.b.id, disabled: !mine.length, onclick: () => { view.ask = mine; view.note = null; foot(); } }, sw ? mine.length + ' umschalten' : cr(sumOf(mine)))));
+        h('td', {}, h('button', { class: 'lem-btn go', 'data-f': 'r' + r.b.id, disabled: !mine.length, onclick: () => { view.ask = mine; foot(); } }, sw ? mine.length + ' umschalten' : cr(sumOf(mine)))));
     });
     return [h('table', {}, h('thead', {}, h('tr', {}, ['Leitstelle', 'Wache'].concat(lv ? ['Stufe', 'Ausbaustufe wählen'] : [sw ? 'Erweiterungen (grün = an, rot = aus)' : kind === 'spez' ? 'Mögliche Spezialisierung' : 'Es fehlt'], sw ? 'Umschalten' : 'Bauen mit Credits').map((x) => h('th', {}, x))),
       h('tr', {}, h('th', { colspan: lv ? 3 : 2 }, 'Bei allen ' + rows.length + ' Wachen:'), h('th', { colspan: 2 }, h('div', { class: 'lem-chips' }, global)))), h('tbody', {}, body)),
@@ -395,11 +415,11 @@
     const kinds = {};
     jobs.forEach((j) => { const l = j.label + (sw ? (j.on ? ' an' : ' aus') : ''); kinds[l] = (kinds[l] || 0) + 1; });
     const what = Object.entries(kinds).map(([l, n]) => n + ' × ' + l).join(', ');
-    run1.replaceChildren(view.note ? h('ul', {}, view.note.map((x, i) => h('li', { class: i ? 'err' : 'ok' }, x))) : jobs.length ? h('span', {}, what) : h('span', { class: 'muted' }, isAlly() ? 'Bei Verbandsgebäuden bezahlst du so, wie es das Spiel auf der Gebäudeseite vorsieht.' : 'Klick an, was gebaut werden soll. Gebaut wird nur mit Credits und erst nach deiner Bestätigung.'));
+    run1.replaceChildren(jobs.length ? h('span', {}, what) : h('span', { class: 'muted' }, isAlly() ? 'Bei Verbandsgebäuden bezahlst du so, wie es das Spiel auf der Gebäudeseite vorsieht.' : 'Klick an, was gebaut werden soll. Gebaut wird nur mit Credits und erst nach deiner Bestätigung.'));
     if (!jobs.length) { act.replaceChildren(); return; }
     const text = sw ? jobs.length + ' × umschalten' : jobs.length + ' × bauen für ' + cr(sum);
     if (!view.ask) {
-      act.replaceChildren(h('button', { class: 'lem-btn', onclick: () => { view.pick.clear(); page(); } }, 'Auswahl löschen'), h('button', { class: 'lem-btn go', onclick: () => { view.ask = jobs; view.note = null; foot(); } }, text));
+      act.replaceChildren(h('button', { class: 'lem-btn', onclick: () => { view.pick.clear(); page(); } }, 'Auswahl löschen'), h('button', { class: 'lem-btn go', onclick: () => { view.ask = jobs; foot(); } }, text));
       return;
     }
     act.replaceChildren(h('b', {}, (sw ? jobs.length + ' × umschalten' : jobs.length + ' × für zusammen ' + cr(sum) + ' bauen') + '?'), low ? h('span', { class: 'err' }, 'Dafür reichen deine Credits nicht.') : '',
