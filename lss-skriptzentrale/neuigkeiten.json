@@ -1,14 +1,33 @@
 [
   { "datum": "2026-12-31", "modul": "kleine-helfer", "version": "0.1.0", "text": [
     "Neue Erweiterung: Beim Bauen sind der zuletzt gebaute Gebäudetyp und die Leitstelle schon ausgewählt."] },
-  { "datum": "2026-12-31", "modul": "schnellknoepfe", "version": "0.1.0", "text": [
-    "Neue Erweiterung: Abgabe, Erweiterungen, Personalwerbung, AAO löschen, Rechte im Verband und Gefangene arbeiten im Hintergrund, ohne dass die Seite neu lädt."] },
-  { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.2.0", "text": [
-    "Nach dem Anfahren öffnet sich automatisch der nächste Sprechwunsch, ohne den Knopf „Zum nächsten Fahrzeug im Status 5“ zu drücken. Abschaltbar."] },
-  { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.1.0", "text": [
-    "Neue Erweiterung: Filter über den Krankenhäusern und Zellen bei einem Sprechwunsch, nach Entfernung, Abgabe, Fachabteilung und freien Plätzen."] },
-  { "datum": "2026-12-31", "modul": "tagescredits", "version": "0.1.0", "text": [
-    "Neue Erweiterung: Die Tageszusammenfassung der Credits zeigt Einnahmen, Ausgaben und Ergebnis nach Gruppen. Ein Klick auf eine Gruppe filtert die Tabelle."] },
+  { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Der Einsatzhelfer zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht, mit Wahrscheinlichkeiten, Patienten, Wasser und Personal.",
+    "Die Angaben kommen direkt von der Hilfeseite des Spiels und sind damit immer aktuell."] },
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.0", "text": [
+    "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
+    "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
+    "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.3.0", "text": [
+    "Nach dem letzten Sprechwunsch schließt sich das Fenster von selbst. Abschaltbar in den Einstellungen."] },
+  { "datum": "2026-12-31", "modul": "tagescredits", "version": "0.2.0", "text": [
+    "Neue Darstellung: Einnahmen und Ausgaben stehen als farbige Kästchen mit Summe, Anzahl und Durchschnitt nebeneinander. Falschalarme sind eine eigene Gruppe."] },
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.16.2", "text": [
+    "Fahrzeugnamen an die Schreibweise im Spiel angeglichen, zum Beispiel SW-KatS."] },
+  { "datum": "2026-12-31", "modul": "personal-uebersicht", "version": "0.15.3", "text": [
+    "Die benötigten Ausbildungen stammen jetzt aus dem Fahrzeugmarkt. Gerechnet wird immer mit der vollen Besatzung, auch bei GRTW und NAW.",
+    "Der Anhänger Hund verlangt vier Personen mit Ausbildung."] },
+  { "datum": "2026-12-31", "modul": "wachen-namensgenerator", "version": "1.2.1", "text": [
+    "Texte zur 40-Zeichen-Grenze allgemeiner formuliert, an der Funktion ändert sich nichts."] },
+  { "datum": "2026-12-31", "modul": "heatmap", "version": "0.2.1", "text": [
+    "Namen der Gebäude, Erweiterungen und Fahrzeuge stammen jetzt direkt aus dem Spiel."] },
+  { "datum": "2026-12-31", "modul": "ausbau-planer", "version": "0.12.2", "text": [
+    "Preise und Stellplätze stammen jetzt direkt aus dem Spiel. Bahnrettung kostet 125.000 statt 150.000 Credits, der Sanitätsdienst der SEG 25.000 statt 25.500.",
+    "Bei der Wasserrettung der SEG gibt es je einen Platz für GW-Wasserrettung, MZB und GW-Taucher. Alle Abrollbehälter-Stellplätze zählen jetzt als reservierte Plätze."] },
+  { "datum": "2026-12-31", "modul": "profil", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Profile zeigen links Bild, Dienstgrad, verdiente Credits, Verband und Auszeichnungen.",
+    "Neuer Reiter „Gebäude“, nach Leitstellen geordnet, mit Suche und Sprung zur Karte. Auszeichnungen gibt es als durchsuchbare Liste.",
+    "Profiltext und Profilbild bearbeitest du in einem gemeinsamen Fenster."] },
   { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.1.1", "text": [
     "Der Wechsel zwischen Status 2 und 6 per Klick geht jetzt auch in der Fahrzeugliste der Leitstelle."] },
   { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.1.0", "text": [
@@ -17,15 +36,16 @@
     "Dazu Ausbildungen auf einen Blick, Leitstelle direkt umstellen, Nachfrage vor dem Ausbau und Filter in Schulen."] },
   { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.3", "text": [
     "Gemeinsame Liste aller Fahrzeugtypen für die Erweiterungen."] },
-  { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.1.0", "text": [
-    "Neue Erweiterung: Der Einsatzhelfer zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht, mit Wahrscheinlichkeiten, Patienten, Wasser und Personal.",
-    "Die Angaben kommen direkt von der Hilfeseite des Spiels und sind damit immer aktuell."] },
-  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.0", "text": [
-    "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
-    "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
-    "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
   { "datum": "2026-12-31", "modul": "sprechwunsch-assistent", "version": "0.4.1", "text": [
     "Status 5 blinkt jetzt auch in der Gebäudeleiste, in Wachen und in Einsätzen nicht mehr, sondern ist dauerhaft rot."] },
+  { "datum": "2026-12-31", "modul": "schnellknoepfe", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Abgabe, Erweiterungen, Personalwerbung, AAO löschen, Rechte im Verband und Gefangene arbeiten im Hintergrund, ohne dass die Seite neu lädt."] },
+  { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.2.0", "text": [
+    "Nach dem Anfahren öffnet sich automatisch der nächste Sprechwunsch, ohne den Knopf „Zum nächsten Fahrzeug im Status 5“ zu drücken. Abschaltbar."] },
+  { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Filter über den Krankenhäusern und Zellen bei einem Sprechwunsch, nach Entfernung, Abgabe, Fachabteilung und freien Plätzen."] },
+  { "datum": "2026-12-31", "modul": "tagescredits", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Die Tageszusammenfassung der Credits zeigt Einnahmen, Ausgaben und Ergebnis nach Gruppen. Ein Klick auf eine Gruppe filtert die Tabelle."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.5", "text": [
     "Die Zeile „Es fehlt“ erscheint jetzt auch, wenn nur einer von mehreren Patienten etwas braucht."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.4", "text": [
