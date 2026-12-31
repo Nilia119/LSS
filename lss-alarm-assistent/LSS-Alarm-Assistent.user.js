@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.5
+// @version      1.17.6
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.5';
+  const VERSION = '1.17.6';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1215,12 +1215,43 @@
   };
   const checkedIds = () => new Set(Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).map((c) => c.value || c.id));
   let UNIT_SEQ = 0;
+  // Laufende Anfragen des Spiels zählen. Beim Klick auf eine AAO mit Rollcontainer (z. B. „GW-A“ → AB-L mit
+  // Modul Atemschutz) fragt das Spiel erst /vehicles/ID/aao_settings ab und hakt das Fahrzeug knapp 1 s später an.
+  let PENDING = 0;
+  (() => {
+    const pw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
+    try {
+      const X = pw.XMLHttpRequest && pw.XMLHttpRequest.prototype;
+      if (X && !X.__laaHooked) {
+        X.__laaHooked = true;
+        const open = X.open; const send = X.send;
+        X.open = function (m, u) { this.__laaUrl = String(u || ''); return open.apply(this, arguments); };
+        X.send = function () {
+          if (/\/vehicles\/\d+\/aao|aao_settings|equipment/i.test(this.__laaUrl || '')) {
+            PENDING++;
+            let done = false;
+            const fin = () => { if (!done) { done = true; PENDING = Math.max(0, PENDING - 1); } };
+            this.addEventListener('loadend', fin);
+            setTimeout(fin, 5000);
+          }
+          return send.apply(this, arguments);
+        };
+      }
+    } catch (e) { /* ohne Zählung */ }
+  })();
+  async function waitRequests(max) {
+    const pw = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
+    const t0 = Date.now();
+    await sleep(30);
+    while (Date.now() - t0 < (max || 3000) && PENDING > 0) await sleep(50);
+  }
   const clickAao = async (id) => {
     const btn = document.getElementById('aao_' + id);
     if (!btn) return false;
     const pre = new Set(document.querySelectorAll('.vehicle_checkbox:checked'));
     btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await sleep(120);
+    await waitRequests(3000);
     // Was dieser eine Klick angehakt hat, gehört zusammen (z. B. THW-Zug, SEG BT): bei der Höchstzahl je Alarm
     // nur gemeinsam zurückstellen
     const unit = 'aao' + id + ':' + (++UNIT_SEQ);
@@ -1239,6 +1270,7 @@
 
   // Wartet, bis sich die Fahrzeugliste und die Haken nicht mehr ändern (max. ca. 4 s)
   async function settle() {
+    await waitRequests(4000);
     let last = ''; let stable = 0;
     for (let i = 0; i < 20 && stable < 3; i++) {
       await sleep(200);
@@ -1811,8 +1843,18 @@
       const missing = [];
       // Meldungen des Spiels können vor dem Nachladen gekommen sein: was inzwischen angehakt ist, nicht mehr als fehlend zeigen
       const typesOfName = (name) => {
-        const same = Object.keys(LSS_TYPES).filter((id) => norm(LSS_TYPES[id]) === norm(name));
-        return same.length ? same : typesForLabel(name);
+        const one = (x) => {
+          const same = Object.keys(LSS_TYPES).filter((id) => norm(LSS_TYPES[id]) === norm(x));
+          if (same.length) return same;
+          const t = typesForLabel(x);
+          if (t.length) return t;
+          const lab = matchMissingLabel(x, KNOWN_LABELS);
+          return lab ? typesForLabel(lab) : [];
+        };
+        const t = one(name);
+        if (t.length || !/ oder /i.test(name)) return t;
+        // „GW-A oder AB-Atemschutz“, „Dekon-P oder AB-Dekon-P“: alle Teile zusammen
+        return [...new Set(String(name).split(/\s+oder\s+|\s*,\s*/i).flatMap(one))];
       };
       const newOf = (types, label) => Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).filter((c) => !before.has(c.value || c.id) &&
         (types.includes(String(c.getAttribute('vehicle_type_id'))) || (label && modFits(checkboxMods(c), label)))).length;
@@ -1832,6 +1874,27 @@
       // Eine Meldung kann mehrere Sätze enthalten: „Es fehlen: 3 leBefKw. Es fehlen: 9 GruKw. …“
       const msgItems = (m) => String(m).split(/Es fehlen:?/i).map((x) => x.trim().replace(/[.\s]+$/, ''))
         .filter(Boolean).flatMap((x) => x.split(/\s*,\s*(?=\d)/)).map((x) => x.trim()).filter(Boolean);
+      // Nach dem Nachladen: Was das Spiel vorher als fehlend gemeldet hat und noch immer nicht angehakt ist,
+      // mit der AAO des Plans, die dieses Fahrzeug bringt, noch einmal anklicken (jetzt sind mehr Fahrzeuge geladen)
+      if (reloaded) {
+        const aaoTy = (a) => [...new Set(Object.entries((a && a.entries) || {}).filter(([k, v]) => v > 0 && !NON_VEHICLE_KEYS.test(k)).flatMap(([k]) => keyTypes(k)))];
+        const seen = new Set();
+        for (const m of gameMsgs.slice()) for (const x of msgItems(m)) {
+          const mm = String(x).match(/^(\d+)\s*[x×]?\s+(.+)$/i);
+          if (!mm || seen.has(mm[2])) continue;
+          seen.add(mm[2]);
+          const types = typesOfName(mm[2].trim());
+          if (!types.length) continue;
+          const left = Number(mm[1]) - newOf(types, mm[2].trim());
+          if (left <= 0) continue;
+          const st = plan.steps.find((s2) => s2.aao && /^\d+$/.test(String(s2.aao.id)) && aaoTy(s2.aao).some((t) => types.includes(t)));
+          if (!st) continue;
+          for (let i = 0; i < left; i++) await clickAao(st.aao.id);
+          await sleep(150);
+        }
+        await trimTrailers(plan, before);
+        got = checkedIds().size - before.size;
+      }
       const openItems = [];
       gameMsgs.forEach((m) => msgItems(m).forEach((x) => { const r = stillMissing(x); if (r) { const t = r === true ? x : r; missing.push(t); openItems.push(t); } }));
       plan.steps.forEach((st) => {

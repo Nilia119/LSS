@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.6", "text": [
+    "GW-A, GW-G, Dekon-P und andere Gerätewagen standen fälschlich unter „Fehlend“, obwohl sie nach dem Nachladen ausgewählt waren. Die Spielmeldung „GW-A oder AB-Atemschutz“ (bzw. „Dekon-P oder AB-Dekon-P“) wird jetzt erkannt und mit der Auswahl abgeglichen.",
+    "Wählt eine AAO einen AB-L mit Rollcontainer, setzt das Spiel den Haken erst nach knapp einer Sekunde. Der Alarm-Assistent wartet jetzt darauf, bevor er zählt.",
+    "Fehlt nach dem Nachladen noch ein Fahrzeug, das das Spiel vorher gemeldet hat, klickt der Assistent die zugehörige AAO noch einmal an."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.5", "text": [
     "Rollcontainer zählen mit: Ein AB-L oder anderes Fahrzeug mit Modul (z. B. „RC-Modul: Atemschutz“) auf Anfahrt deckt die passende Anforderung ab, es wird kein zusätzlicher GW-A mehr vorgewählt.",
     "Ist ein solches Fahrzeug angehakt, steht die Anforderung nicht mehr rot unter „Fehlend“.",
