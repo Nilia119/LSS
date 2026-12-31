@@ -12,7 +12,7 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2026-12-31T13:53:06.128Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2026-12-31T13:53:49.571Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
@@ -13280,7 +13280,7 @@ tile('Transporte', num(add(trips, 'n')), num(add(trips.filter((o) => o.key === '
       const id = e.getAttribute('mission_id'), text = missionTime(id, t);
       setText(e.lel.time, text);
       const m = runs[id];
-      const tip = !text || !m || !m.tv ? 'Restzeit' : text[0] === '⏸' ? 'Steht, bis die fehlenden Fahrzeuge da sind. Danach noch so lange (geschätzt).' : ends[id] > t ? 'Restzeit (geschätzt). Fehlen weiter Fahrzeuge, bleibt der Einsatz in ' + left(ends[id] - t) + ' stehen.' : '';
+      const tip = !text || !m || !m.tv ? 'Restzeit' : text[0] === '⏸' ? (text.includes('~') ? 'Steht, bis die fehlenden Fahrzeuge da sind. Danach noch so lange (geschätzt).' : 'Steht, bis die fehlenden Fahrzeuge da sind. Wie lange er dann noch dauert, ist bekannt, sobald ein Einsatz dieser Art einmal gelaufen ist.') : ends[id] > t ? 'Restzeit (geschätzt). Fehlen weiter Fahrzeuge, bleibt der Einsatz in ' + left(ends[id] - t) + ' stehen.' : '';
       if (e.lel.time.title !== tip) e.lel.time.title = tip;
     });
     if (S.patTime) for (const id of Object.keys(pats)) {
