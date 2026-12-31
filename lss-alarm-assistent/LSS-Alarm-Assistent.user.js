@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.15.4
+// @version      1.16.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.15.4';
+  const VERSION = '1.16.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1009,11 +1009,15 @@
   // Ohne eigene Zuordnung wird hier direkt das schnellste freie Fahrzeug genau dieses Typs angehakt.
   // Anforderungen einzeln einplanen und jeden Schritt seiner Anforderung zuordnen (für − + ✕ im Alarmfenster)
   function addExtraSteps(plan, list, water, aaos, prefix) {
+    // Gemerkte AAO bleiben wie gemerkt: Die Ergänzung darf nicht festlegen, welche Typen „gebraucht“ werden,
+    // sonst würden Anhänger der gemerkten Gruppen (Anh SwPu, Anh TeSi, Anh SchlB …) wieder abgewählt
+    const keep = { neededTypes: plan.neededTypes, tractorNeed: plan.tractorNeed };
     list.forEach((r, i) => {
       const before = plan.steps.length;
       addNeedSteps(plan, [r], i === 0 ? water : 0, aaos);
       plan.steps.slice(before).forEach((st) => { st.label = prefix + st.label; st.extraLabel = r.label; st.extraN = r.n; });
     });
+    plan.neededTypes = keep.neededTypes; plan.tractorNeed = keep.tractorNeed;
   }
   const EXACT_TYPES = { 'Funkstreifenwagen': ['32'] };
   // Typen, von denen nie mehr vorgewählt wird, als der Einsatz ausdrücklich verlangt; Ersatz dafür: FuStW
@@ -1682,7 +1686,17 @@
         got = checkedIds().size - before.size;
         reloaded = true;
       }
-      const short = want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
+      const missing = [];
+      gameMsgs.forEach((m) => String(m).replace(/^.*?Es fehlen:?\s*/i, '').replace(/\.\s*$/, '').split(/\s*,\s*(?=\d)/).forEach((x) => missing.push(x.trim())));
+      plan.steps.forEach((st) => {
+        if (st.kind === 'fastest' && st.short) {
+          const left = Math.max(1, (st.n || 0) - (st.picked || []).length);
+          missing.push(left + ' ' + (st.aao.base || String(st.label).replace(/^.*?\d+× /, '').replace(/,\s*schnellstes aus \d+ Typen$/, '')));
+        } else if (st.missing) missing.push((st.aao && st.aao.caption) + ' (kein Fahrzeug / Knopf)');
+      });
+      (plan.unmapped || []).forEach((u) => missing.push(u + ' (ohne Zuordnung)'));
+      if (panel.missing) panel.missing(missing);
+      const short = !missing.length && want != null && got < want ? ' Es fehlen ' + (want - got) + ' Fahrzeug(e).' : '';
       const limited = limitSelection(before);
       if (limited) got = checkedIds().size - before.size;
       const picks = plan.steps.filter((s) => s.kind === 'fastest' && s.picked && s.picked.length).map((s) => (s.aao.base || s.label.replace(/^\d+× /, '').replace(/,\s*schnellstes aus \d+ Typen$/, '')) + ': ' + s.picked.join(', '));
@@ -1704,6 +1718,8 @@
   const CSS = `
   .laa-theme{${VARS}}
   .laa-theme.light{${VARS_LIGHT}}
+  #laa-panel .laa-missing{color:var(--err);font-weight:600;border:1px solid var(--err);border-radius:4px;padding:3px 6px;margin:4px 0}
+  #laa-panel .laa-miss-hint{font-weight:400;color:var(--fg2)}
   #laa-panel.laa-flagged{border:2px solid var(--warn);border-left:4px solid var(--warn)}
   #laa-panel .laa-flag{color:var(--warn);font-weight:600;margin:2px 0}
   #laa-panel{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:6px 10px;margin:6px 0;font:12px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
@@ -1806,6 +1822,7 @@
 
     const listEl = h('div');
     const statusEl = h('div', { class: 'muted' }, 'Lade Anforderungen …');
+    const missEl = h('div', { class: 'laa-missing', style: { display: 'none' } });
     const runBtn = h('button', { type: 'button', class: 'laa-btn primary', disabled: true }, 'Vorauswählen');
     if (S.hotkey) runBtn.title = 'Taste: ' + keyLabel(S.hotkey);
     const learnBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Merkt sich die AAO-Knöpfe, die du in diesem Fenster selbst geklickt hast, für alle Einsätze dieser Art.' }, 'Für diese Einsatzart merken');
@@ -1821,8 +1838,17 @@
         h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key)),
         restBtn, S.rdButton ? rdBtn : null, runBtn, missBtn, S.learnHint ? learnBtn : null, forgetBtn,
         flagBtn, addBtn, h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
-      listEl, statusEl);
+      listEl, missEl, statusEl);
     panel.status = (t, cls) => { statusEl.className = cls || 'muted'; statusEl.textContent = t; };
+    // Was nicht vorgewählt werden konnte, rot und einzeln: Spiel-Meldungen „Es fehlen: …“, „schnellstes“ ohne
+    // freies Fahrzeug, fehlende AAO-Knöpfe, Anforderungen ohne Zuordnung. Mit „+“ lässt sich eine AAO ergänzen.
+    panel.missing = (items) => {
+      missEl.innerHTML = '';
+      const list = [...new Set((items || []).filter(Boolean))];
+      missEl.style.display = list.length ? '' : 'none';
+      if (!list.length) return;
+      missEl.append(h('b', null, 'Fehlend: '), list.join(', '), h('span', { class: 'laa-miss-hint' }, ' · mit „+“ eine passende AAO hinzufügen'));
+    };
     alertPanel = panel;
     installAlertFilter();
 
@@ -1949,7 +1975,7 @@
           h('button', { type: 'button', class: 'laa-btn laa-mini', onclick: () => { clearFlag(); refresh(); } }, 'Markierung entfernen')));
       }
       forgetBtn.style.display = learned ? '' : 'none';
-      addBtn.style.display = learned ? '' : 'none';
+      addBtn.style.display = '';
       listEl.append(h('div', { class: 'muted' }, 'Quelle: ' + (plan.source || '–')));
       if (plan.steps.length) listEl.append(h('ul', null, plan.steps.map((s) => h('li', s.title ? { title: 'Gleichwertig: ' + s.title } : null, s.clicks + '× ', h('b', null, s.aao.caption), h('span', { class: 'muted' }, '  ← ' + s.label + (s.how === 'erkannt' ? ' (automatisch erkannt)' : '')),
         s.extraLabel ? h('span', { class: 'laa-edit' },
@@ -1960,8 +1986,9 @@
           h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'einmal weniger', onclick: () => editLearned(s.learnedId, -1) }, '−'),
           h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'einmal mehr', onclick: () => editLearned(s.learnedId, +1) }, '+'),
           h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'aus der Merkung entfernen', onclick: () => editLearned(s.learnedId, null) }, '✕')) : null))));
-      if (plan.learnedKey) {
-        // Weiteren AAO-Knopf zur Merkung hinzufügen, ohne alles neu zu klicken
+      {
+        // Weiteren AAO-Knopf hinzufügen: bei gemerkten Einsatzarten in die Merkung und gleich vorwählen,
+        // sonst nur vorwählen (zählt für „Für diese Einsatzart merken“ mit)
         // Eigene Auswahlliste im Feld statt <select>: die Liste des Browsers ragt im Einsatzfenster über den Rand
         // und ist im dunklen Schema kaum lesbar. Eintippen filtert.
         const all = aaoButtons().map((b) => ({ id: b.id.slice(4), cap: captionOf(b) })).filter((x) => /^\d+$/.test(x.id) && x.cap)
@@ -1972,7 +1999,7 @@
           const q = norm(inp.value);
           pick.innerHTML = '';
           const hits = all.filter((x) => !q || norm(x.cap).includes(q));
-          hits.forEach((x) => pick.append(h('div', { class: 'laa-pick-i', onmousedown: (e) => { e.preventDefault(); pick.style.display = 'none'; editLearned(x.id, +1); } }, x.cap)));
+          hits.forEach((x) => pick.append(h('div', { class: 'laa-pick-i', onmousedown: (e) => { e.preventDefault(); pick.style.display = 'none'; addAao(x.id, x.cap); } }, x.cap)));
           if (!hits.length) pick.append(h('div', { class: 'muted', style: { padding: '2px 6px' } }, 'keine AAO gefunden'));
         };
         inp.onfocus = () => { fill(); pick.style.display = ''; };
@@ -1986,7 +2013,7 @@
         // eigene Klasse statt „row“: Bootstrap im Spiel gibt .row negative Außenabstände (ragte links über den Rand)
         if (addOpen) {
           listEl.append(h('div', { class: 'laa-addrow' }, h('div', { class: 'laa-flex' }, inp,
-            h('span', { class: 'muted' }, plan.learnedVariant ? ' Wird für diese Variante (' + info.key + ') gemerkt.' : ' Klick übernimmt die AAO in die Merkung.')), pick));
+            h('span', { class: 'muted' }, !plan.learnedKey ? ' Klick wählt die AAO gleich vor (merken mit „Für diese Einsatzart merken“).' : plan.learnedVariant ? ' Klick wählt vor und merkt für diese Variante (' + info.key + ').' : ' Klick wählt vor und übernimmt die AAO in die Merkung.')), pick));
           setTimeout(() => inp.focus(), 0);
         }
       }
@@ -2000,6 +2027,15 @@
 
     // Gemerkte Zuordnung direkt ändern: delta +1/−1, null = entfernen. Bei übernommener Variante als eigene Merkung
     // für genau diese Variante speichern.
+    const addAao = async (id, cap) => {
+      if (applying) return;
+      if (plan && plan.learnedKey) editLearned(id, +1);
+      clickLog[id] = (clickLog[id] || 0) + 1;
+      const before = checkedCount();
+      await clickAao(id);
+      await settle();
+      panel.status('„' + cap + '“ geklickt: ' + Math.max(0, checkedCount() - before) + ' Fahrzeug(e) dazu vorgewählt.' + (plan && plan.learnedKey ? ' In der Merkung ergänzt.' : ''), 'ok');
+    };
     const editLearned = (aaoId, delta, extraEdit) => {
       if (!plan || !plan.learnedKey) return;
       const from = plan.learnedVariant ? plan.learnedKey : plan.learnedKey;
