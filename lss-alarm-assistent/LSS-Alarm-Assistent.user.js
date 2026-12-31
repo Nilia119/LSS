@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.0
+// @version      1.17.2
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.0';
+  const VERSION = '1.17.2';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1498,7 +1498,9 @@
     const P = pat.n || (reqs.patients && (reqs.patients.max || reqs.patients.min)) || 0;
     const ch = reqs.chances || {};
     const hasReq = (lab) => need.some((r) => norm(r.label) === norm(lab));
-    if (P > 0 && !hasReq('RTW')) need.push({ label: 'RTW', n: P, types: Object.keys(rdTypeWeights('RTW')), rd: true, note: P + ' Patient' + (P === 1 ? '' : 'en') });
+    // RTH/ITH zählen hier als Notarzt (NEF), nicht zusätzlich als RTW; NAW ist beides
+    const RTW_TYPES = Object.keys(LSS_TYPES).filter((t) => ['RTW', 'NAW', 'GRTW'].includes(LSS_TYPES[t]));
+    if (P > 0 && !hasReq('RTW')) need.push({ label: 'RTW', n: P, types: RTW_TYPES, rd: true, note: P + ' Patient' + (P === 1 ? '' : 'en') });
     const NEF_TYPES = Object.keys(LSS_TYPES).filter((t) => ['NEF', 'NAW', 'RTH', 'RTH Winde', 'ITH', 'GW-Bergrettung (NEF)'].includes(LSS_TYPES[t]));
     Object.entries(ch).forEach(([lab, p]) => {
       if (/^Transport$/i.test(lab) || hasReq(lab) || !P) return;
@@ -1506,24 +1508,26 @@
       if (!types.length) return;
       need.push({ label: lab, n: Math.max(1, Math.ceil(P * p / 100 - 1e-9)), chance: p, types, rd: true });
     });
-    // engste Anforderung zuerst, dann passende Plätze mit den wenigsten Typen
-    const used = new Set();
-    need.slice().sort((a, b) => (a.types.length || 99) - (b.types.length || 99)).forEach((r) => {
+    // Wie im Spiel zählt ein Fahrzeug für jede Anforderung, die es erfüllt (HLF für Löschfahrzeug und Rüstwagen,
+    // GKW für GKW und Rüstwagen, ELW 2 für ELW 2 und ELW 1). Sicher zählt ein Platz nur, wenn jeder Typ, der dort
+    // fahren kann, die Anforderung erfüllt; erfüllen nur manche (z. B. „LF oder gleichwertig“ als Rüstwagen), heißt das „vielleicht“.
+    const sub = (sl, set) => sl.types.length && sl.types.every((t) => set.has(String(t)));
+    const some = (sl, set) => sl.types.some((t) => set.has(String(t)));
+    const usedSlot = new Set();
+    need.forEach((r) => {
       const set = new Set(r.types.map(String));
-      const cands = slots.map((sl, i) => ({ sl, i })).filter(({ sl, i }) => !used.has(i) && sl.types.length && sl.types.some((t) => set.has(String(t))))
-        .sort((x, y) => x.sl.types.length - y.sl.types.length);
-      r.have = 0;
-      cands.forEach(({ i }) => { if (r.have < r.n) { used.add(i); r.have++; } });
-      r.more = cands.length - r.have; // weitere passende Plätze = zu viel
+      r.have = 0; r.maybe = 0;
+      slots.forEach((sl, i) => {
+        if (sub(sl, set)) { r.have++; usedSlot.add(i); } else if (some(sl, set)) { r.maybe++; usedSlot.add(i); }
+      });
+      r.more = Math.max(0, r.have - r.n);
     });
+    const tname = (sl) => sl.types.length ? ' (' + sl.types.slice(0, 3).map((t) => LSS_TYPES[t] || t).join('/') + (sl.types.length > 3 ? ' …' : '') + ')' : ' (Fahrzeugart unbekannt)';
     const extra = {};
-    slots.forEach((sl, i) => { if (used.has(i)) return; const k = sl.from + (sl.types.length === 1 && norm(LSS_TYPES[sl.types[0]]) !== norm(sl.from) ? ' (' + LSS_TYPES[sl.types[0]] + ')' : ''); extra[k] = (extra[k] || 0) + 1; });
-    // überzählige Plätze, die zu einer Anforderung passen, stehen dort als „zu viel“, nicht doppelt als „zusätzlich“
-    need.forEach((r) => { r.more = 0; });
     slots.forEach((sl, i) => {
-      if (used.has(i) || !sl.types.length) return;
-      const r = need.find((x) => x.types.some((t) => sl.types.map(String).includes(String(t))));
-      if (r) { r.more++; const k = sl.from + (sl.types.length === 1 && norm(LSS_TYPES[sl.types[0]]) !== norm(sl.from) ? ' (' + LSS_TYPES[sl.types[0]] + ')' : ''); extra[k]--; if (!extra[k]) delete extra[k]; }
+      if (usedSlot.has(i)) return;
+      const k = sl.from + (sl.types.length === 1 && norm(LSS_TYPES[sl.types[0]]) === norm(sl.from) ? '' : tname(sl));
+      extra[k] = (extra[k] || 0) + 1;
     });
     return { key: lf.key, variant: !!lf.variant, need, extra, water: reqs.water || 0, P, transport: ch.Transport };
   }
@@ -2019,11 +2023,20 @@
         let cls; let txt;
         if (r.have >= r.n && !r.more) { cls = 'ok'; txt = '✓ passt'; }
         else if (r.have >= r.n) { cls = 'muted'; txt = '↑ ' + r.more + ' zu viel'; }
+        else if (r.have + r.maybe >= r.n) { cls = 'warn'; txt = '? nur vielleicht: ' + r.have + ' sicher, ' + r.maybe + ' je nach Fahrzeug'; }
         else if (maybe) { cls = 'muted'; txt = '? vielleicht nötig, gemerkt ' + r.have; }
         else { cls = 'err'; txt = '✗ zu wenig: ' + r.have + ' von ' + r.n; }
         const row = h('div', { class: 'laa-cmp-r' }, h('span', { class: cls }, txt), ' ', lab);
         if (r.have < r.n) {
-          const m = resolveMapping(r.label, aaosNow, r.n - r.have);
+          // Vorschlag: die einfachste AAO, die genau dieses Fahrzeug bringt (z. B. „AH DLE“ statt ganzem „THW BrR Zg“)
+          const left = r.n - r.have;
+          const keys = CLASS_MAP[r.label] || [];
+          const tset = new Set(r.types.map(String));
+          const singles = aaosNow.filter((x) => x.single && /^\d+$/.test(x.id) && (keys.includes(x.single) ||
+            (/^t:/.test(x.single) && x.single.slice(2).split(',').every((t) => tset.has(t)))) && !(noRdOn() && aaoHasRd(x) && !r.rd))
+            .map((x) => ({ x, clicks: Math.ceil(left / (x.per || 1)) })).sort((p, q) => (p.clicks * (p.x.per || 1) - left) - (q.clicks * (q.x.per || 1) - left) || p.clicks - q.clicks || p.x.caption.length - q.x.caption.length);
+          const m0 = resolveMapping(r.label, aaosNow, left);
+          const m = (m0 && m0.aao && m0.aao.single) || !singles.length ? m0 : { aao: singles[0].x, per: singles[0].x.per || 1 };
           if (m && /^\d+$/.test(m.aao.id)) {
             const clicks = Math.ceil((r.n - r.have) / (m.per || 1));
             row.append(' ', h('button', { type: 'button', class: 'laa-btn laa-mini', title: 'In die Merkung übernehmen', onclick: () => { editLearned(m.aao.id, clicks); } }, '+ ' + clicks + '× ' + m.aao.caption));
