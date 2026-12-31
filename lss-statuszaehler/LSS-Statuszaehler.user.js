@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statuszähler
 // @namespace    lss-statuszaehler
-// @version      0.1.3
+// @version      0.1.4
 // @description  Zeigt über dem Funk, wie viele deiner Fahrzeuge in welchem Status sind. Ein Klick blendet die Funksprüche dieses Status aus oder ein.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -83,7 +83,8 @@
   }
   showFilter();
 
-  // Das Spiel zählt selbst. Nach Funksprüchen wird höchstens alle 10 Sekunden neu gefragt, sonst alle 5 Minuten.
+  // Das Spiel zählt selbst. Nach Funksprüchen wird sofort neu gefragt, höchstens alle 3 Sekunden, sonst alle 5 Minuten.
+  // Ohne `no-store` liefert der Browser bis zu 60 Sekunden lang den alten Stand.
   // Dabei übersieht es die Dienstzeiten: Fahrzeuge, die gerade nicht im Dienst sind, zählt es als Status 2 statt 6.
   // Welche das sind, steht in der Fahrzeugliste (höchstens 15 Minuten alt).
   let own = null, ownAt = 0;
@@ -106,7 +107,7 @@
     timer = null;
     last = Date.now();
     Promise.all([
-      fetch('/api/vehicle_states', { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))),
+      fetch('/api/vehicle_states', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))),
       vehicles().catch(() => [])
     ]).then(([d, list]) => {
       const h = new Date().getHours();
@@ -121,7 +122,7 @@
       }
     }).catch((e) => console.warn('[Statuszähler]', e));
   }
-  function soon() { if (!timer) timer = setTimeout(load, Math.max(1500, last + 10000 - Date.now())); }
+  function soon() { if (!timer) timer = setTimeout(load, Math.max(300, last + 3000 - Date.now())); }
   load();
   setInterval(soon, 5 * 60 * 1000);
   const lists = ['radio_messages', 'radio_messages_important'].map((id) => document.getElementById(id)).filter(Boolean);
