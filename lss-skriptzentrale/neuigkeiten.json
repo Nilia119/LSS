@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "dashboard", "version": "0.2.1", "text": [
+    "Neue Kachel: So viele Hubschrauber sind je Organisation möglich, und so viele hast du schon."] },
   { "datum": "2026-12-31", "modul": "erweiterungs-manager", "version": "0.2.2", "text": [
     "Neuer Knopf „Einstellungen“ oben: Farben, Pause zwischen zwei Bauten und für alle Gebäudearten auf einer Seite, was angezeigt und gebaut wird."] },
   { "datum": "2026-12-31", "modul": "erweiterungs-manager", "version": "0.2.1", "text": [

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Dashboard
 // @namespace    lss-dashboard
-// @version      0.2.0
+// @version      0.2.1
 // @description  Überblick über alles, was dir gehört: Zahl der Gebäude und Fahrzeuge, Personal, Wasser und Schaummittel, Fahrzeuge nach Typ und Status und der Ausbau aller Gebäude. Mit Listen zum Anklicken.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -292,6 +292,9 @@
   }
   // Zuschlag auf das Wasser, den ein Fahrzeug am Einsatzort bringt, in Prozent
   const BONUS = { 11: 25, 13: 25, 14: 25, 15: 25, 16: 25, 62: 25, 101: 25, 102: 25, 143: 10 };
+  // Hubschrauber: 4 je Organisation, ab 100 Gebäuden einer je 25 Gebäude. Es zählen immer alle Gebäude, auch wenn nur eine Leitstelle gewählt ist.
+  const HELI = [['Rettungsdienst', 'RD', [31, 157, 193]], ['Polizei', 'Pol', [61, 156]], ['Seenotrettung', 'SAR', [161]]];
+  const heliMax = (n) => Math.max(4, Math.floor(n / 25));
   function drawSum() {
     const bs = B.filter(inLs), vs = V.filter((v) => inLs(byId[v.building_id])), sum = (l, k) => l.reduce((a, x) => a + (x[k] || 0), 0);
     const work = bs.reduce((a, b) => a + (b.extensions || []).filter((e) => e.available === false).length, 0);
@@ -302,7 +305,9 @@
       h('div', { class: 'ldb-tiles' }, tile('Gebäude', num.format(bs.length), work ? work + ' Erweiterungen im Bau' : ''), tile('Fahrzeuge', num.format(vs.length), num.format(vs.filter((v) => v.fms_real === 6).length) + ' außer Dienst'),
         tile('Personal', num.format(sum(bs, 'personal_count')), num.format(sum(vs, 'assigned_personnel_count')) + ' fest zugewiesen'),
         tile('Wasser', num.format(water) + ' l', bonus ? 'mit Bonus ' + num.format(Math.round(water * (1 + bonus / 100))) + ' l' : '', bonus ? 'Bonus von Schlauchwagen und Pumpen zusammen: ' + num.format(bonus) + ' %. Er gilt nur, wenn alle am selben Einsatz sind.' : null), tile('Schaummittel', num.format(foam) + ' l'),
-        max[0] ? tile('Maximale Einsätze', num.format(max[0]), max[1] ? 'und ' + num.format(max[1]) + ' Sicherheitswachen' : '') : null),
+        max[0] ? tile('Maximale Einsätze', num.format(max[0]), max[1] ? 'und ' + num.format(max[1]) + ' Sicherheitswachen' : '') : null,
+        tile('Hubschrauber je Organisation', num.format(heliMax(B.length)), HELI.map(([, l, t]) => l + ' ' + num.format(V.filter((v) => t.includes(v.vehicle_type)).length)).join(' · ') + ' vorhanden',
+          'So viele Hubschrauber sind jeweils bei Rettungsdienst, Polizei und Seenotrettung möglich. Der nächste kommt mit ' + num.format((heliMax(B.length) + 1) * 25) + ' Gebäuden dazu.')),
       h('section', { class: 'ldb-card' }, h('div', { class: 'ldb-head' }, h('b', {}, 'Gebäude nach Organisation'),
         h('label', {}, h('input', { type: 'checkbox', checked: !!S.plain, onchange: (e) => { S.plain = e.target.checked; save(); render(); } }), ' Einfache Balken'), saveBtn(() => chartB, 'Gebäude')), chartB),
       h('section', { class: 'ldb-card' }, h('div', { class: 'ldb-head' }, h('b', {}, 'Fahrzeuge nach Organisation')),
