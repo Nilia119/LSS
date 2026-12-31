@@ -26,6 +26,8 @@
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
     "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "sprechwunsch-assistent", "version": "0.4.1", "text": [
+    "Status 5 blinkt jetzt auch in der Gebäudeleiste, in Wachen und in Einsätzen nicht mehr, sondern ist dauerhaft rot."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.5", "text": [
     "Die Zeile „Es fehlt“ erscheint jetzt auch, wenn nur einer von mehreren Patienten etwas braucht."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.4", "text": [
