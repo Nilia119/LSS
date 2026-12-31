@@ -14,6 +14,10 @@
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
     "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.1", "text": [
+    "Der Alarm-Knopf hat jetzt denselben Verlauf und Rand wie die Knöpfe daneben, nur in Grün."] },
+  { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.15.4", "text": [
+    "Abrollbehälter auf Anfahrt (z. B. AB-Gefahrgut auf einem WLF) werden jetzt von den fehlenden Fahrzeugen abgezogen. Das Spiel zeigt sie nur als Bild in der Zeile des WLF. Dasselbe gilt für Anhänger, die nur am Zugfahrzeug stehen."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.0", "text": [
     "Die Restzeit steht jetzt auch dann im Balken, wenn noch Fahrzeuge fehlen: Sie zählt die ganze Dauer (geschätzt, mit ~) und zeigt ⏸, solange der Einsatz steht.",
     "Die Restzeit beim Abpumpen steht als Kasten links direkt hinter dem Text."] },
