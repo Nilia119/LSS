@@ -18,7 +18,7 @@
     { "k": "patTime", "t": "bool", "d": true, "l": "Restzeit je Patient" },
     { "k": "pumpTime", "t": "bool", "d": true, "l": "Restzeit beim Abpumpen" },
     { "k": "compact", "t": "bool", "d": true, "l": "Patienten platzsparend anzeigen", "s": "Patienten" },
-    { "k": "patMax", "t": "num", "d": 20, "m": 20, "l": "Einzeln anzeigen bis zu so vielen Patienten, darüber zusammengefasst", "h": "Höchstens 20. Ab 6 wird dafür der Einsatz nachgeladen, sobald er zu sehen ist." },
+    { "k": "patMax", "t": "num", "d": 20, "m": 20, "l": "Einzeln anzeigen bis zu so vielen Patienten, darüber zusammengefasst", "h": "Höchstens 20. Bei größeren Einsätzen werden die Patienten nachgeladen, sobald der Einsatz zu sehen ist." },
     { "k": "credits", "t": "bool", "d": true, "l": "Credits im Durchschnitt", "s": "Angaben" },
     { "k": "patients", "t": "bool", "d": true, "l": "Zahl der Patienten" },
     { "k": "prisoners", "t": "bool", "d": false, "l": "Zahl der Gefangenen" },
@@ -190,7 +190,7 @@
     return !!p && !p.classList.contains('panel-success') && (d.average_credits || 0) >= (+S.shareMin || 0);
   }
 
-  /* ---------- Einsätze mit 6 bis 20 Patienten ----------
+  /* ---------- Größere Einsätze bis 20 Patienten ----------
    * Dafür schickt das Spiel der Liste nur Summen. Die einzelnen Patienten stehen im Einsatz selbst: Er wird geladen,
    * sobald er in der Liste zu sehen ist und sich etwas geändert hat, immer nur einer und jeder höchstens alle 15 Sekunden.
    * Gezeichnet wird mit patientMarkerAdd, so laufen die Balken wie bei kleinen Einsätzen.

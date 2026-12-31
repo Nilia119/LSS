@@ -1,6 +1,6 @@
 [
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.3.0", "text": [
-    "Patienten werden jetzt bis zu 20 einzeln angezeigt, mit Name, Balken und Restzeit. Die Grenze ist einstellbar (0 bis 20)."] },
+    "Patienten werden jetzt bis zu 20 einzeln angezeigt, mit Name, Balken und Restzeit. Weniger geht auf Wunsch in den Einstellungen."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.2.1", "text": [
     "Die Restzeit des Einsatzes steht jetzt gut sichtbar links im Balken."] },
   { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.2.0", "text": [
