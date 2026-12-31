@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzhelfer
 // @namespace    lss-einsatzhelfer
-// @version      0.5.1
+// @version      0.5.2
 // @description  Zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht: Fahrzeuge mit Wahrscheinlichkeit, Patienten, Gefangene, Wasser, Personal, Credits und mögliche weitere Einsätze.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -22,7 +22,7 @@
     { "k": "prisoners", "t": "bool", "d": true, "l": "Gefangene" },
     { "k": "reward", "t": "bool", "d": true, "l": "Credits, Einsatzart und POI" },
     { "k": "source", "t": "bool", "d": true, "l": "Welche Wache den Einsatz erzeugt hat" },
-    { "k": "type", "t": "select", "d": "title", "l": "Typnummer der Einsatzart", "o": [["title", "hinter dem Einsatznamen des Spiels"], ["box", "im Kasten hinter dem Namen"], ["off", "nicht anzeigen"]] },
+    { "k": "type", "t": "select", "d": "box", "l": "Typnummer der Einsatzart", "o": [["box", "im Kasten hinter dem Namen"], ["title", "oben hinter dem Einsatznamen des Spiels"], ["off", "nicht anzeigen"]] },
     { "k": "follow", "t": "bool", "d": true, "l": "Ausbreitung, Folge- und Anschlusseinsätze" },
     { "k": "require", "t": "bool", "d": false, "l": "Voraussetzungen (Zahl der Wachen und Erweiterungen)" },
     { "k": "sort", "t": "select", "d": "name", "l": "Fahrzeuge sortieren nach", "o": [["name", "Name"], ["org", "Organisation, darin nach Name"], ["count", "Anzahl, meiste zuerst"], ["chance", "Wahrscheinlichkeit, sichere zuerst"], ["game", "Reihenfolge des Spiels"]], "s": "Darstellung" },
