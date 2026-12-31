@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.1.1", "text": [
+    "Status 5 sieht im Zähler jetzt genauso aus wie in der Funkliste: kräftig rot und ohne Blinken."] },
   { "datum": "2026-12-31", "modul": "uhr", "version": "0.1.1", "text": [
     "Die Uhr steht jetzt links direkt neben dem Logo."] },
   { "datum": "2026-12-31", "modul": "statuszaehler", "version": "0.1.0", "text": [
