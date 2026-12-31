@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         LSS Sprechwünsche
 // @namespace    lss-sprechwuensche
-// @version      0.2.0
-// @description  Filter für Sprechwünsche: nur Krankenhäuser und Zellen zeigen, die zu Entfernung, Abgabe, Fachabteilung und freien Plätzen passen. Die Filter bleiben gemerkt. Öffnet nach dem Anfahren automatisch den nächsten Sprechwunsch.
+// @version      0.3.0
+// @description  Filter für Sprechwünsche: nur Krankenhäuser und Zellen zeigen, die zu Entfernung, Abgabe, Fachabteilung und freien Plätzen passen. Die Filter bleiben gemerkt. Öffnet nach dem Anfahren automatisch den nächsten Sprechwunsch und schließt das Fenster nach dem letzten.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
 // @run-at       document-idle
@@ -15,6 +15,7 @@
   const STORE_KEY = 'lssSprechwuensche.v1';
   const LSZ_OPTIONS = [
     { "k": "next", "t": "bool", "d": true, "l": "Nach dem Anfahren automatisch den nächsten Sprechwunsch öffnen", "s": "Ablauf" },
+    { "k": "close", "t": "bool", "d": true, "l": "Fenster nach dem letzten Sprechwunsch schließen" },
     { "k": "free", "t": "bool", "d": true, "l": "Volle Krankenhäuser und Zellen ausblenden", "s": "Vorgaben für die Filter" },
     { "k": "dept", "t": "bool", "d": false, "l": "Nur Krankenhäuser mit passender Fachabteilung" },
     { "k": "alliance", "t": "bool", "d": true, "l": "Verband anzeigen" },
@@ -28,14 +29,17 @@
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* Vorgaben gelten */ }
 
   /* Nach „Anfahren“ meldet das Spiel den Transport und bietet „Zum nächsten Fahrzeug im Status 5“ an: diesen Link gleich öffnen.
-   * Nur bei einer Erfolgsmeldung. Bei einem Fehler bleibt die Seite stehen, und ohne weiteren Sprechwunsch gibt es den Link nicht.
+   * Nur bei einer Erfolgsmeldung, bei einem Fehler bleibt die Seite stehen. Ohne weiteren Sprechwunsch gibt es den Link nicht,
+   * dann schließt sich das Fenster.
    * Der Link öffnet nur das nächste Fahrzeugfenster. Angefahren wird weiterhin nur, wenn du selbst klickst. */
   const visible = (sel) => [...document.querySelectorAll(sel)].some((x) => x.offsetParent && x.textContent.trim());
-  if (S.next && visible('.alert-success') && !visible('.alert-danger')) {
+  if (visible('.alert-success') && !visible('.alert-danger')) {
     const a = [...document.querySelectorAll('a[href]')].find((x) => /nächsten Fahrzeug im Status 5/i.test(x.textContent));
-    if (a) {
+    if (a && S.next) {
       const to = new URL(a.href, location.href);
       if (to.origin === location.origin && to.pathname !== location.pathname && !/\/(patient|gefangener)\//.test(to.pathname)) { location.replace(to.href); return; }
+    } else if (!a && S.close && (/^\/vehicles\/\d+\/(patient|gefangener)\//.test(location.pathname) || visible('h1') && /wird transportiert/i.test(document.querySelector('h1').textContent))) {
+      try { if (window.parent !== window && /^lightbox_iframe/.test(window.frameElement.id)) { window.parent.lightboxClose(); return; } } catch (e) { /* kein Fenster des Spiels: Seite bleibt offen */ }
     }
   }
   if (!/^\/vehicles\/\d+\/?$/.test(location.pathname)) return;
