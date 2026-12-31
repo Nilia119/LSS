@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Schnellknöpfe
 // @namespace    lss-schnellknoepfe
-// @version      0.1.0
+// @version      0.2.0
 // @description  Knöpfe, die sonst die ganze Seite neu laden, arbeiten im Hintergrund: Abgabe, Erweiterungen bereit oder nicht, Personal werben, AAO löschen, Rechte im Verband, Gefangene.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -47,13 +47,13 @@
       if (old && now) old.replaceWith(document.importNode(now, true)); else if (now) tr.cells[1].append(document.importNode(now, true)); else if (old) old.remove();
       box.replaceChildren(...[...nb.childNodes].map((n) => document.importNode(n, true)));
     }],
-    ['prisoners', /^\/missions\/\d+$/, 'a[href^="/missions/"][href*="/gefangen"]', async (a) => {
-      const doc = await page();
-      let el = a.parentElement;
-      while (el && !(el.id && doc.getElementById(el.id))) el = el.parentElement;
-      // Kein kleiner Kasten gefunden, der nur die Gefangenen enthält: dann lieber ganz neu laden
-      if (!el || el.querySelector('#mission-aao-group, .vehicle_checkbox')) { location.reload(); return; }
-      swap(el, doc.getElementById(el.id));
+    ['prisoners', /^\/missions\/\d+$/, 'a[href^="/vehicles/"][href*="/gefangener/"], a[href^="/missions/"][href*="/gefangen"]:not([data-confirm])', (a) => {
+      const car = (a.getAttribute('href').match(/^\/vehicles\/(\d+)\//) || [])[1];
+      if (car) sent.add(car);
+      cellBoxes().filter((x) => carOf(x) === car).forEach((x) => { x.style.display = 'none'; });
+      // Mehrere Klicks kurz nacheinander: erst danach einmal nachsehen, was noch da ist
+      clearTimeout(timer);
+      timer = setTimeout(() => prisoners().catch(() => location.reload()), 250);
     }]
   ];
   const mine = RULES.filter((r) => r[1].test(PATH));
@@ -63,6 +63,29 @@
   LSZ_OPTIONS.forEach((o) => { S[o.k] = o.d; });
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) { /* Vorgaben gelten */ }
   const active = mine.filter((r) => S[r[0]]);
+
+  /* Gefangene: Die Seite bleibt stehen. Anzahl, freie Zellen und Fahrzeuge kommen aus einem frischen Abruf im Hintergrund. */
+  const sent = new Set();
+  let timer = null, run = 0;
+  const cellBoxes = (doc) => [...(doc || document).querySelectorAll('[id^="vehicle_prisoner_select_"], .vehicle_prisoner_select')];
+  const carOf = (x) => ((x.id || '').match(/_(\d+)$/) || ((x.querySelector('a[href*="/gefangener/"]') || x).getAttribute('href') || '').match(/^\/vehicles\/(\d+)\//) || [])[1];
+  async function prisoners() {
+    const mine = ++run, doc = await page();
+    if (mine !== run) return;   // inzwischen wurde noch einer weggeschickt
+    if (!doc.getElementById('mission_general_info')) { location.reload(); return; }   // Einsatz beendet
+    const head = document.getElementById('h2_prisoners'), nh = doc.getElementById('h2_prisoners');
+    if (head && nh) head.replaceChildren(...[...nh.childNodes].map((n) => document.importNode(n, true))); else if (head) head.remove();
+    const fresh = new Map(cellBoxes(doc).map((x) => [carOf(x), x]));
+    cellBoxes().forEach((x) => {
+      const id = carOf(x), now = fresh.get(id);
+      if (!now) { x.remove(); return; }
+      x.replaceChildren(...[...now.childNodes].map((n) => document.importNode(n, true)));
+      x.style.display = '';
+      if (sent.has(id)) { x.style.outline = '2px solid #d9534f'; x.title = 'Der Transport hat nicht geklappt, das Fahrzeug wartet noch.'; }
+    });
+    sent.forEach((id) => { const row = document.getElementById('vehicle_row_' + id); if (row && !doc.getElementById(row.id)) row.remove(); });
+    sent.clear();
+  }
 
   const page = () => fetch(location.href, { credentials: 'include' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then((t) => new DOMParser().parseFromString(t, 'text/html'));
   function swap(old, fresh) {

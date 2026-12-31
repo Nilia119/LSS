@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "schnellknoepfe", "version": "0.2.0", "text": [
+    "Gefangene aus dem Einsatz abtransportieren: Die Seite bleibt stehen, nur Anzahl, freie Zellen und Fahrzeuge werden im Hintergrund erneuert."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.6", "text": [
     "GW-A, GW-G, Dekon-P und andere Gerätewagen standen fälschlich unter „Fehlend“, obwohl sie nach dem Nachladen ausgewählt waren. Die Spielmeldung „GW-A oder AB-Atemschutz“ (bzw. „Dekon-P oder AB-Dekon-P“) wird jetzt erkannt und mit der Auswahl abgeglichen.",
     "Wählt eine AAO einen AB-L mit Rollcontainer, setzt das Spiel den Haken erst nach knapp einer Sekunde. Der Alarm-Assistent wartet jetzt darauf, bevor er zählt.",
