@@ -1,4 +1,8 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.1.0", "text": [
+    "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
+    "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
+    "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
   { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.2.1", "text": [
     "Die Ausbildungen in der Personalliste stehen als farbige Kacheln nebeneinander: Rot = zu wenig, Grün = Bedarf gedeckt, Blau = kein Bedarf."] },
   { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.2.0", "text": [
