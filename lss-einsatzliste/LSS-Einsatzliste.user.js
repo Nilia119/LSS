@@ -50,7 +50,8 @@
   .lel-btns{display:inline-flex;gap:2px;margin:0 4px;vertical-align:middle}
   .lel-pin .lel-b-pin{color:#e0a100}
   .lel-fold .panel-body{display:none}
-  .lel-info{float:right;font-size:12px;opacity:.9;display:inline-flex;gap:8px;font-variant-numeric:tabular-nums}
+  .missionSideBarEntry .panel-heading{display:flow-root}
+  .lel-info{float:right;margin-left:8px;font-size:12px;opacity:.9;display:inline-flex;gap:8px;font-variant-numeric:tabular-nums}
   /* Credits zwischen Symbol und Balken: feste Breite, damit alle Balken gleich beginnen */
   .missionSideBarEntry .row:has(>.lel-col){display:flex}
   .missionSideBarEntry .row:has(>.lel-col)::before,.missionSideBarEntry .row:has(>.lel-col)::after{display:none}
@@ -206,7 +207,7 @@
       L.pris = el('span', '', '', 'Gefangene');
       L.ev = el('span', '', '', 'Zeitlich begrenzter Einsatz');
       L.info.append(L.ev, L.pat, L.pris, L.time);
-      head.append(L.info);
+      head.prepend(L.info);   // steht rechts oben, die Beschriftung bricht daneben um
       const col = e.querySelector('.panel-body .col-xs-1');
       if (S.credits && col) { L.cr = el('div', 'lel-cr', '', 'Credits im Durchschnitt'); col.classList.add('lel-col'); col.append(L.cr); }
     }
