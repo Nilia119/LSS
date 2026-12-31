@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzhelfer
 // @namespace    lss-einsatzhelfer
-// @version      0.5.2
+// @version      0.5.3
 // @description  Zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht: Fahrzeuge mit Wahrscheinlichkeit, Patienten, Gefangene, Wasser, Personal, Credits und mögliche weitere Einsätze.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -267,7 +267,7 @@
     const b = el('button', { type: 'button', className: 'leh-st ' + st, title: text.replace('von am', 'vom') }, el('span', { className: 'glyphicon glyphicon-' + STATE[st][0] }));
     b.setAttribute('aria-label', b.title);
     b.addEventListener('click', (e) => { e.preventDefault(); if (st !== 'pruef') update(cur, true); });
-    if (old) old.replaceWith(b); else head.append(b);
+    if (old) old.replaceWith(b); else head.prepend(b);   // vor dem Text, sonst rutscht es bei langen Namen in die nächste Zeile
   }
   let cur = null;   // was gerade gezeigt wird
   function show(d, st) {
