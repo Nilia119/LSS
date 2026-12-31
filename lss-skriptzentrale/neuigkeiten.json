@@ -12,6 +12,8 @@
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
     "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "heatmap", "version": "0.3.0", "text": [
+    "Eigene Gebäude und Verbandsgebäude stehen getrennt in der Liste, zum Beispiel „Krankenhaus“ und „Krankenhaus (Verband)“, und lassen sich einzeln wählen. Sind beide gewählt, stehen beide Zahlen dabei."] },
   { "datum": "2026-12-31", "modul": "wachen-namensgenerator", "version": "1.2.2", "text": [
     "Gebäudenamen haben immer 150 Zeichen, ganz ohne Einstellung."] },
   { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.3.0", "text": [
