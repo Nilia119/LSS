@@ -1265,6 +1265,15 @@
     const box = document.getElementById('lsz-news');
     if (box) { box.remove(); checkRemind(); }
   }
+  // Nach einem Klick in die Meldungen unten rechts gehen Tasten wieder an das offene Spielfenster, sonst reagieren S, D und X dort nicht
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest || !e.target.closest('#lsz-news, #lsz-ask')) return;
+    setTimeout(() => {
+      if (document.getElementById('lsz-overlay')) return;
+      const f = [...document.querySelectorAll('#lightbox_box iframe')].filter((x) => x.offsetHeight).pop();
+      if (f) f.focus();
+    }, 0);
+  }, true);
   function checkNews() {
     // Änderungen an ausgeschalteten Modulen stehen nur im Reiter. Ausnahme: Eine neue Erweiterung ist zuerst immer
     // aus, deshalb wird ihr erster Eintrag trotzdem gemeldet.

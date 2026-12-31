@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzfenster
 // @namespace    lss-einsatzfenster
-// @version      0.3.6
+// @version      0.3.7
 // @description  Ergänzt das Einsatzfenster: fehlende Fahrzeuge als Tabelle mit Anfahrt und Auswahl, Anfahrtszeit der Auswahl, Zähler an den AAO, Zusammenfassung der Patienten und Alter des Einsatzes.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -413,6 +413,19 @@
     const step = document.getElementById('vehicle_list_step');
     if (step) new MutationObserver(() => { const o = orig(); b.disabled = false; b.classList.toggle('lef-hide', !o); later(); }).observe(step, { childList: true });
   }
+
+  /* ---------- Tastenkürzel des Spiels ----------
+   * Das Spiel merkt sich gedrückte Tasten in pressedKeys und reagiert nur, wenn genau eine gedrückt ist. Wer mit Alt+Tab
+   * oder Win+Umschalt+S das Fenster verlässt, lässt die Taste woanders los: Sie gilt dann weiter als gedrückt, und S, D, X …
+   * tun nichts mehr. Deshalb beim Verlassen alles vergessen und hängende Sondertasten vor jeder Taste lösen. */
+  const forget = () => { const k = window.pressedKeys; if (k && typeof k === 'object') Object.keys(k).forEach((c) => { k[c] = false; }); };
+  window.addEventListener('blur', forget);
+  window.addEventListener('focus', forget);
+  window.addEventListener('keydown', (e) => {
+    const k = window.pressedKeys;
+    if (!k || typeof k !== 'object') return;
+    [[16, e.shiftKey], [17, e.ctrlKey], [18, e.altKey], [91, e.metaKey], [92, e.metaKey]].forEach(([c, down]) => { if (!down && k[c]) k[c] = false; });
+  }, true);
 
   if (S.age) drawAge();
   if (S.loadMore) loadMore();

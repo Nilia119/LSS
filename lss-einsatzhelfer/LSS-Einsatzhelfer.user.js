@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzhelfer
 // @namespace    lss-einsatzhelfer
-// @version      0.5.3
+// @version      0.6.0
 // @description  Zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht: Fahrzeuge mit Wahrscheinlichkeit, Patienten, Gefangene, Wasser, Personal, Credits und mögliche weitere Einsätze.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -90,14 +90,18 @@
    * Fahrzeuge und Personal, Weitere Informationen. Jede Zeile ist Bezeichnung | Wert. */
   function read(doc) {
     const out = [];
-    doc.querySelectorAll('.col-md-4 table').forEach((t) => t.querySelectorAll('tr').forEach((r) => {
-      if (r.cells.length !== 2 || r.querySelector('th')) return;
-      const cell = r.cells[1], row = { k: clean(r.cells[0].textContent), v: clean(cell.textContent) };
-      const a = [...cell.querySelectorAll('a[href]')].map((x) => [clean(x.textContent), x.getAttribute('href')]).filter((x) => /^\/(einsaetze|buildings)\//.test(x[1]));
-      if (a.length) row.a = a;
-      if (/^POI/.test(row.k)) row.v = [...cell.childNodes].map((n) => clean(n.textContent)).filter(Boolean).join(', ');
-      out.push(row);
-    }));
+    doc.querySelectorAll('.col-md-4 table').forEach((t) => {
+      // 0 Voraussetzungen, 1 Fahrzeuge und Personal, 2 Weiteres. Nach der Überschrift, weil Tabellen fehlen können
+      const title = clean((t.querySelector('th') || {}).textContent), kind = /^Belohnung/.test(title) ? 0 : /^Benötigte Fahrzeuge/.test(title) ? 1 : 2;
+      t.querySelectorAll('tr').forEach((r) => {
+        if (r.cells.length !== 2 || r.querySelector('th')) return;
+        const cell = r.cells[1], row = { k: clean(r.cells[0].textContent), v: clean(cell.textContent), t: kind };
+        const a = [...cell.querySelectorAll('a[href]')].map((x) => [clean(x.textContent), x.getAttribute('href')]).filter((x) => /^\/(einsaetze|buildings)\//.test(x[1]));
+        if (a.length) row.a = a;
+        if (/^POI/.test(row.k)) row.v = [...cell.childNodes].map((n) => clean(n.textContent)).filter(Boolean).join(', ');
+        out.push(row);
+      });
+    });
     return out;
   }
   function links(row, max) {
@@ -112,7 +116,7 @@
     ['Feuerwehr', null],
     ['Rettungsdienst und SEG', /^(RTW|KTW|NAW|NEF|RTH|ITH|LNA|OrgL|KdoW|GW-San|GW-Bt|Bt-|Tragehilfe|Rettungshunde|Hubschrauber mit Winde)|TeSi|\(SEG\)/],
     ['Polizei', /polizei|streifenwagen|FuStW|diensthund|Außenlast|^(DHuFüKW|FüKW|GefKw|GruKw|leBefKw|LauKw|MEK|SEK|Reiterstaffel|Wasserwerfer)/i],
-    ['THW', /THW|FGr|^(GKW|MTW-TZ|MTW-OV|MzGW|BRmG|LKW|MLW|FüKomKW|FmKW|Anh FüLa|Anh DLE|Schmutzwasserpumpe|NEA|Mobilkr[aä]n)/],
+    ['THW', /THW|FGr|^(GKW|MTW-TZ|MTW-OV|MzGW|BRmG|LKW|MLW|FüKomKW|FmKW|Anh FüLa|Anh DLE|Anhänger Drucklufterzeugung|Schmutzwasserpumpe|NEA|Mobilkr[aä]n)/],
     ['Berg-, Wasser- und Seenotrettung', /Bergrettung|Seenot|Wasserrettung|^(ATV|Boot|MZB|GW-Taucher|Schneefahrzeug)/]
   ];
   // von hinten, weil dort die genaueren Muster stehen: „FüKW (THW)“ ist THW und nicht Polizei
@@ -128,7 +132,8 @@
 
     // Kopfzeile
     const credits = take(/^Credits/)[0], kind = take(/^Einsatzart/)[0], poi = take(/^POI/)[0], noPoi = take(/ohne POI/)[0], src = take(/^Generiert von/)[0];
-    const need = take(/Voraussetzung|^(Min|Max)\. /).filter((r) => !/Pumpenleistung/.test(r.k) || (used.delete(r), false));
+    // In der ersten Tabelle meint „Benötigte X“ Wachen und Erweiterungen, keine Fahrzeuge
+    const need = rows.filter((r) => r.t === 0 && !used.has(r) && used.add(r)).concat(take(/Voraussetzung|^(Min|Max)\. /)).filter((r) => !/Pumpenleistung/.test(r.k) || (used.delete(r), false));
     const from = S.source && src ? links(src, 1) : [];
     const head = el('summary', {}, title, S.source && src ? el('small', {}, ' von ', ...(from.length ? from : [src.v])) : null);
     const facts = [];
@@ -140,18 +145,19 @@
 
     // Fahrzeuge: „Benötigte X“ mit „X Anforderungswahrscheinlichkeit“ zusammenlegen
     const chances = new Map(take(/ Anforderungswahrscheinlichkeit$/).map((r) => [r.k.replace(/ Anforderungswahrscheinlichkeit$/, ''), r.v]));
-    const staff = take(/^Benötigte Minimum/).concat(take(/bedarf$|Pumpenleistung|abzupumpen|^Pumpeneinsatz|^Dauer/));
+    const staff = take(/^Benötigte Minimum/).concat(take(/bedarf$|Pumpenleistung|abzupumpen|^Pumpeneinsatz|^Dauer|^Betroffene$|personal für |Personalanzahl/));
     const skilled = take(/^Benötigtes Personal mit Ausbildung/).flatMap((r) => r.v.split(/,\s*(?=\d)/)).map((x) => { const m = x.match(/^(\d+)\s*x\s*(.+)$/); return m ? [el('b', {}, m[1]), ' ' + m[2] + ' (Ausbildung)'] : [x]; });
-    let veh = take(/^Benötigte /).map((r) => ({ name: r.k.replace(/^Benötigte /, ''), n: r.v }));
+    const only = take(/nur (angefordert, )?wenn vorhanden|nur angefordert/);
+    // Einige Fahrzeuge stehen ohne „Benötigte“ da, z. B. „Anhänger Drucklufterzeugung“
+    let veh = take(/^Benötigte /).concat(rows.filter((r) => r.t === 1 && !used.has(r) && !/ersetz/.test(r.k) && used.add(r))).map((r) => ({ name: r.k.replace(/^Benötigte /, ''), n: r.v }));
     // „1 pro 250 Betroffene und Einsatzkräfte“ ist keine Stückzahl und gehört zu den Mitteln
     const gear = S.staff ? veh.filter((v) => !/^[\d.]+$/.test(v.n)) : [];
     veh = veh.filter((v) => !gear.includes(v));
-    veh.forEach((v) => {
-      // Die Wahrscheinlichkeit nennt lange Namen verkürzt, z. B. „Schlauchwagen“ ohne die Klammer
-      const key = chances.has(v.name) ? v.name : [...chances.keys()].find((k) => v.name.startsWith(k + ' ('));
-      v.c = chances.get(key);
-      chances.delete(key);
-    });
+    // Wahrscheinlichkeit und Ersatz nennen Fahrzeuge kürzer: „Dekon P“, „Drehleiter“, „LF“, „Schlauchwagen“ ohne die Klammer
+    const plain = (t) => t.toLowerCase().replace(/^lf$/, 'löschfahrzeuge').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/-/g, ' ');
+    const means = (name, short) => { const a = plain(name), b = plain(short); return a.startsWith(b) && /^(e|n|en|er|s)?( \((?!dienst).*| mit .*)?$/.test(a.slice(b.length)); };
+    const find = (short) => veh.find((v) => v.name === short) || veh.find((v) => means(v.name, short));
+    [...chances].forEach(([k, c]) => { const v = find(k); if (v) { v.c = c; chances.delete(k); } });
     const byName = (a, b) => a.name.localeCompare(b.name, 'de');
     if (S.sort === 'name' || S.sort === 'org') veh.sort(byName);
     if (S.sort === 'count') veh.sort((a, b) => (+b.n || 0) - (+a.n || 0) || byName(a, b));
@@ -162,7 +168,7 @@
       const m = r.k.match(/^Anzahl an (.+), welche durch (.+) ersetzt werden können$/), k = r.k.match(/^(.+) (?:kann|können) (.+) ersetzen$/);
       const of = m ? m[1] : k && k[2], by = m ? 'bis zu ' + num(r.v) + ' ' + m[2] : k && k[1];
       if (S.swapAs === 'off' || (k && r.v !== 'Ja')) return;
-      const hit = S.swapAs === 'line' && of && (veh.find((v) => v.name === of) || veh.find((v) => v.name.startsWith(of) && /^(e|n|en|er|s)?$/.test(v.name.slice(of.length))));
+      const hit = S.swapAs === 'line' && of && (find(of));
       if (hit) (hit.by = hit.by || []).push(by); else swap.push(of ? [el('b', {}, of), ': auch ' + by] : [r.k + ': ' + r.v]);
     });
     const names = new Map();   // fertige Zeile -> Bezeichnung
@@ -170,7 +176,6 @@
     veh = veh.map((v) => line(v.name, [el('b', { className: 'leh-n' + (/^[\d.]+$/.test(v.n) ? '' : ' leh-long') }, num(v.n)), v.name, S.chance && v.c && v.c !== '100' ? el('span', { className: 'leh-p' }, v.c + ' %') : null,
       v.by ? el('span', { className: 'leh-swap' }, 'auch möglich: ' + v.by.join(', ')) : null]));
     chances.forEach((c, k) => { if (!/^(NEF|RTH|ITH|RTW|KTW|NAW|LNA|OrgL|Tragehilfe)|Winde/.test(k)) { veh.push(line(k, [el('b', {}, c + ' %'), ' ' + k])); chances.delete(k); } });
-    const only = take(/nur (angefordert, )?wenn vorhanden|nur angefordert/);
     const pat = take(/Patient|Patienten/);
     const pris = take(/Gefangen/);
     const grouped = (l) => (S.sort !== 'org' ? l : ORGS.flatMap(([org], i) => { const x = l.filter((v) => orgOf(names.get(v)) === i); return x.length ? [{ org }, ...x] : []; }));
@@ -201,8 +206,9 @@
     const more = take(/^(Ausbreitungs|Folgeeins|Anschlusseins)/);
     if (S.require) add(sec('Voraussetzungen', need.map(val)));
     if (two && side.children.length) cols.append(side);
+    const rest = S.reward ? rows.filter((r) => !used.has(r) && !/^Einsatzvarianten/.test(r.k)).map((r) => tag(r.k + (r.v === 'Ja' ? '' : ': ' + r.v))) : [];
     const rowsOf = S.follow ? more.map((r) => { const l = links(r, Math.max(1, +S.followMax || 30)); return tags(r.k.replace('Ausbreitungsmöglichkeiten', 'Ausbreitungen') + ':', ...(l.length ? l : [tag(r.v)])); }) : [];
-    return el('details', { id: 'leh', open: S.open !== false }, head, cols, facts.length ? tags(...facts) : null, ...rowsOf);
+    return el('details', { id: 'leh', open: S.open !== false }, head, cols, facts.length || rest.length ? tags(...facts, ...rest) : null, ...rowsOf);
   }
 
   /* ---------- Laden und Merken ----------
@@ -213,7 +219,7 @@
   key.searchParams.delete('mission_id');
   const DAYS = Math.max(0, +S.days || 0), CACHE = 'lssEinsatzhelfer.v1';
   const store = () => (DAYS && window.caches ? caches.open(CACHE).catch(() => null) : Promise.resolve(null));
-  const recall = () => store().then((c) => c && c.match(key.href)).then((x) => x && x.json()).then((x) => (x && Array.isArray(x.rows) ? x : null)).catch(() => null);
+  const recall = () => store().then((c) => c && c.match(key.href)).then((x) => x && x.json()).then((x) => (x && Array.isArray(x.rows) && x.rows.some((r) => r.t != null) ? x : null)).catch(() => null);
   const remember = (d) => store().then((c) => c && c.put(key.href, new Response(JSON.stringify(d)))).catch(() => {});
   const load = () => fetch(url, { credentials: 'include' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then((html) => {
     const doc = new DOMParser().parseFromString(html, 'text/html'), h = doc.querySelector('h1, h3'), rows = read(doc);

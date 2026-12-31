@@ -1,4 +1,11 @@
 [
+  { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.7", "text": [
+    "Tasten wie S, D und X reagieren wieder zuverlässig, auch nach Alt+Tab oder einem Bildschirmfoto."] },
+  { "datum": "2026-12-31", "modul": "skriptzentrale", "version": "1.3.9", "text": [
+    "Nach einem Klick auf „Verstanden“ reagieren die Tasten im offenen Einsatzfenster sofort wieder."] },
+  { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.6.0", "text": [
+    "Fahrzeuge, die das Spiel anders benennt, fehlen nicht mehr: Anhänger Drucklufterzeugung, BRmG R und LKW K 9.",
+    "Neu im Kasten: Betreuungs- und Verpflegungspersonal, Zahl der Betroffenen und Hinweise wie „Nur als Verbandseinsatz“. Wahrscheinlichkeiten stehen jetzt auch bei Dekon-P, Drehleitern und Löschfahrzeugen direkt am Fahrzeug."] },
   { "datum": "2026-12-31", "modul": "einsatzhelfer", "version": "0.5.3", "text": [
     "Das Symbol oben rechts im Kasten rutscht bei langen Einsatznamen nicht mehr in die zweite Zeile."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.3.6", "text": [
