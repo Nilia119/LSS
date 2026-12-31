@@ -2,12 +2,12 @@
   { "datum": "2026-12-31", "modul": "dashboard", "version": "0.1.0", "text": [
     "Neue Erweiterung: Das Dashboard zeigt Zahl und Art deiner Gebäude und Fahrzeuge, dazu Personal, Wasser und Schaummittel.",
     "Fahrzeuge nach Typ und Status sowie alle Erweiterungen je Gebäudeart als Tabelle. Ein Klick auf eine Zahl zeigt die Fahrzeuge oder Gebäude dazu."] },
+  { "datum": "2026-12-31", "modul": "kleine-helfer", "version": "0.1.0", "text": [
+    "Neue Erweiterung: Beim Bauen sind der zuletzt gebaute Gebäudetyp und die Leitstelle schon ausgewählt."] },
   { "datum": "2026-12-31", "modul": "erweiterungs-manager", "version": "0.1.0", "text": [
     "Neue Erweiterung: Der Erweiterungs-Manager zeigt, welche Erweiterungen, Lagerräume und Ausbaustufen fehlen, und baut sie auf Wunsch für viele Gebäude auf einmal.",
     "Bezahlt wird nur mit Credits und immer erst nach einer Bestätigung mit der Gesamtsumme.",
     "Dazu eine Liste, was gerade im Bau ist, und Erweiterungen lassen sich gesammelt ein- und ausschalten. Auch für Verbandsgebäude."] },
-  { "datum": "2026-12-31", "modul": "kleine-helfer", "version": "0.1.0", "text": [
-    "Neue Erweiterung: Beim Bauen sind der zuletzt gebaute Gebäudetyp und die Leitstelle schon ausgewählt."] },
   { "datum": "2026-12-31", "modul": "gebaeudeansicht", "version": "0.2.2", "text": [
     "Die Knöpfe in der Fahrzeugliste stehen rechtsbündig untereinander, der Schraubenschlüssel zum Umrüsten steht mit Abstand davor."] },
   { "datum": "2026-12-31", "modul": "einsatzfenster", "version": "0.2.0", "text": [
