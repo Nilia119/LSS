@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Einsatzhelfer
 // @namespace    lss-einsatzhelfer
-// @version      0.5.0
+// @version      0.5.1
 // @description  Zeigt im Einsatzfenster kompakt, was der Einsatz insgesamt braucht: Fahrzeuge mit Wahrscheinlichkeit, Patienten, Gefangene, Wasser, Personal, Credits und mögliche weitere Einsätze.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -22,6 +22,7 @@
     { "k": "prisoners", "t": "bool", "d": true, "l": "Gefangene" },
     { "k": "reward", "t": "bool", "d": true, "l": "Credits, Einsatzart und POI" },
     { "k": "source", "t": "bool", "d": true, "l": "Welche Wache den Einsatz erzeugt hat" },
+    { "k": "type", "t": "select", "d": "title", "l": "Typnummer der Einsatzart", "o": [["title", "hinter dem Einsatznamen des Spiels"], ["box", "im Kasten hinter dem Namen"], ["off", "nicht anzeigen"]] },
     { "k": "follow", "t": "bool", "d": true, "l": "Ausbreitung, Folge- und Anschlusseinsätze" },
     { "k": "require", "t": "bool", "d": false, "l": "Voraussetzungen (Zahl der Wachen und Erweiterungen)" },
     { "k": "sort", "t": "select", "d": "name", "l": "Fahrzeuge sortieren nach", "o": [["name", "Name"], ["org", "Organisation, darin nach Name"], ["count", "Anzahl, meiste zuerst"], ["chance", "Wahrscheinlichkeit, sichere zuerst"], ["game", "Reihenfolge des Spiels"]], "s": "Darstellung" },
@@ -53,6 +54,8 @@
   #leh .leh-st .glyphicon{top:1px;color:#5fe07a}#leh .leh-st.pruef .glyphicon{color:#ffd23f}#leh .leh-st.neu .glyphicon{color:#6cc4ff}#leh .leh-st.fehler .glyphicon{color:#ff9a8f}
   #leh summary small{color:inherit;opacity:.85;font-size:13px}
   #leh a{color:inherit;text-decoration:underline}
+  #leh-type{margin-left:8px;color:inherit;opacity:.75;font-size:16px;font-weight:400;white-space:nowrap}
+  #leh #leh-type{margin-left:4px;font-size:13px}
   #leh .leh-cols{display:flex;flex-wrap:wrap;gap:8px 30px;margin-top:6px}
   #leh .leh-cols>div{max-width:100%}
   #leh .leh-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));align-items:start}
@@ -230,6 +233,15 @@
     return { d: { at: d.at, title: d.title, rows }, full };
   }
 
+  // „326“, mit Variante wie in den Spieldaten: „689/abd“ oder „695-0“
+  const M = info.dataset, TYPE = (M.missionType || '') + (M.overlayIndex ? '-' + M.overlayIndex : '') + (M.additiveOverlays ? '/' + M.additiveOverlays : '');
+  const typeTag = () => el('small', { id: 'leh-type', title: 'Nummer der Einsatzart' + (TYPE !== M.missionType ? ' mit Variante' : '') }, 'Typ ' + TYPE);
+  const h1 = document.getElementById('missionH1');
+  if (S.type === 'title' && M.missionType && h1) {
+    const name = [...h1.childNodes].filter((n) => n.nodeType === 3 && n.data.trim()).pop();
+    if (name) name.after(typeTag()); else h1.append(typeTag());
+  }
+
   const STATE = { ok: ['ok-circle', 'Gemerkte Angaben, zuletzt geprüft '], pruef: ['refresh', 'Gemerkte Angaben, werden gerade geprüft. Zuletzt geprüft '], neu: ['cloud-download', 'Neu aus dem Spiel geladen '], fehler: ['alert', 'Prüfen fehlgeschlagen, gemerkte Angaben von '] };
   const right = document.getElementById('col_right'), wide = window.matchMedia('(min-width:1200px)');
   let box = null;
@@ -265,6 +277,7 @@
       localStorage.setItem(STORE_KEY, JSON.stringify(saved));
     });
     if (box) { box.replaceWith(next); box = next; } else { box = next; put(); }
+    if (S.type === 'box' && M.missionType) box.querySelector('summary').append(' ', typeTag());
     mark(st, d.at);
   }
   // Frisch laden. old = gemerkter Stand, der bis dahin stehen bleibt
