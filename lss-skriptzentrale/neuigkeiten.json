@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "tagescredits", "version": "0.2.0", "text": [
+    "Neue Darstellung: Einnahmen und Ausgaben stehen als farbige Kästchen mit Summe, Anzahl und Durchschnitt nebeneinander. Falschalarme sind eine eigene Gruppe."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.16.2", "text": [
     "Fahrzeugnamen an die Schreibweise im Spiel angeglichen, zum Beispiel SW-KatS."] },
   { "datum": "2026-12-31", "modul": "personal-uebersicht", "version": "0.15.3", "text": [
