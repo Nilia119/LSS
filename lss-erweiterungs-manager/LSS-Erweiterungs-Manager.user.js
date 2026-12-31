@@ -55,7 +55,7 @@
       if (!tr) return;
       const b = tr.cells[0].querySelector('b');
       const name = clean(b ? b.textContent : [...tr.cells[0].childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '));
-      out[kind + ':' + id] = { kind, id, name: name || id, price: price(a.textContent), time: clean(tr.cells[1] && tr.cells[1].textContent), href: a.getAttribute('href'), off: a.classList.contains('disabled'), need: clean(tr.cells[2] && tr.cells[2].textContent) };
+      out[kind + ':' + id] = { kind, id, name: name || id, price: price(a.textContent), time: clean(tr.cells[1] && tr.cells[1].textContent), href: a.getAttribute('href'), off: a.classList.contains('disabled'), need: tr.cells[2] && !tr.cells[2].contains(a) ? clean(tr.cells[2].textContent) : '' };
     };
     doc.querySelectorAll('a[data-method="post"]').forEach((a) => {
       const u = a.getAttribute('href') || '';
@@ -153,6 +153,7 @@
     if (link.price !== j.price) throw new Error('Preis ist ' + (link.price == null ? 'unklar' : cr(link.price)) + ' statt ' + cr(j.price));
     await post(link.href, link.method || 'get');
     if (j.kind === 'ext') exts(j.b).push({ caption: j.label, available: false, enabled: true, type_id: +j.id });
+    if (j.kind === 'spez') j.b.specialization = { type: j.id };
     if (j.kind === 'lager') stores(j.b).push({ upgrade_type: j.label, available: false, type_id: j.id });
     if (j.kind === 'stufe') j.b.level = j.to;
   }
@@ -165,8 +166,8 @@
     const box = document.getElementById('lem-run');
     const show = () => {
       if (!box) return;
-      box.replaceChildren(h('b', {}, done + ' von ' + jobs.length + ' ' + verb), ' ', running && !running.stop ? h('button', { class: 'lem-btn', onclick: () => { running.stop = true; } }, 'Anhalten') : null,
-        log.length ? h('ul', {}, log.slice(-12).map((x) => h('li', { class: 'err' }, x))) : null);
+      box.replaceChildren(h('b', {}, done + ' von ' + jobs.length + ' ' + verb), ' ', running && !running.stop ? h('button', { class: 'lem-btn', onclick: () => { running.stop = true; } }, 'Anhalten') : '',
+        h('ul', {}, log.slice(-12).map((x) => h('li', { class: 'err' }, x))));
     };
     show();
     let fails = 0;
@@ -240,7 +241,7 @@
     const keys = [...new Set(list.map(keyOf))].sort((a, b) => typeLabel(a).localeCompare(typeLabel(b), 'de'));
     if (view.tab !== 'bau' && (!view.type || !keys.includes(view.type))) view.type = keys.includes('0') ? '0' : keys[0];
     const setv = (o) => { Object.assign(view, o); view.note = null; render(); };
-    const centers = list.filter((b) => b.building_type === 7).concat(isAlly() ? [] : []).sort((a, b) => a.caption.localeCompare(b.caption, 'de', { numeric: true }));
+    const centers = list.filter((b) => b.building_type === 7).sort((a, b) => a.caption.localeCompare(b.caption, 'de', { numeric: true }));
     const search = h('input', { type: 'search', placeholder: 'Gebäude suchen', value: view.q, disabled: busy, oninput: (e) => { view.q = e.target.value; clearTimeout(search.t); search.t = setTimeout(() => { render(); const s = document.querySelector('#lem-bar input[type=search]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 250); } });
     box.replaceChildren(
       h('header', {}, h('h3', {}, 'Erweiterungs-Manager'), CREDITS != null ? h('span', {}, 'Kontostand: ' + cr(CREDITS)) : null,
@@ -289,7 +290,7 @@
   }
   function ask(el, jobs, sum, go) {
     const low = !isAlly() && CREDITS != null && sum > CREDITS;
-    el.act.replaceChildren(h('b', {}, go.question(jobs, sum)), low ? h('span', { class: 'err' }, ' Dafür reichen deine Credits nicht.') : null, ' ',
+    el.act.replaceChildren(h('b', {}, go.question(jobs, sum)), h('span', { class: 'err' }, low ? ' Dafür reichen deine Credits nicht.' : ''), ' ',
       h('button', { class: 'lem-btn go', disabled: low, onclick: () => run(jobs, go.one, go.verb) }, go.yes), ' ', h('button', { class: 'lem-btn', onclick: render }, 'Abbrechen'));
   }
   const itemBtn = (it, on, count, sub, right) => h('button', { 'aria-pressed': String(on), onclick: () => { view.sel.clear(); view.item = it; view.note = null; render(); } }, h('span', {}, count.name), h('span', {}, count.n), h('span', { class: 'muted' }, sub), h('span', { class: 'muted' }, right));
@@ -307,14 +308,15 @@
     if (!cur) { el.list.replaceChildren(); return; }
     const name = label(cur);
     let miss = cur.miss;
-    // Spezialisierungen brauchen die passende Erweiterung; ob schon eine aktiv ist, weiß erst die Gebäudeseite
+    // Spezialisierungen brauchen die passende Erweiterung, und es geht immer nur eine zur gleichen Zeit
+    if (spez) miss = miss.filter((b) => !b.specialization);
     if (spez && cur.it.need) miss = miss.filter((b) => exts(b).some((e) => e.available && e.caption === cur.it.need));
     pickList(el, miss, ['Preis'], () => [cur.it.price != null ? cr(cur.it.price) : '?'], (b) => (cur.it.price != null ? { b, kind: cur.it.kind, id: cur.it.id, label: cur.it.name, price: cur.it.price } : null), {
       label: (j, s) => (j.length ? j.length + ' × bauen für ' + cr(s) : 'Gebäude auswählen'),
       question: (j, s) => j.length + ' × ' + name + ' für zusammen ' + cr(s) + ' bauen?',
       yes: 'Ja, bauen', verb: 'gebaut', one: buildOne
     });
-    if (spez && !miss.length) el.list.replaceChildren(h('p', { class: 'muted' }, cur.it.need ? 'Kein Gebäude hat die nötige Erweiterung „' + cur.it.need + '“.' : 'Hier ist nichts zu tun.'));
+    if (spez && !miss.length) el.list.replaceChildren(h('p', { class: 'muted' }, cur.it.need ? 'Kein Gebäude ohne Spezialisierung hat die nötige Erweiterung „' + cur.it.need + '“.' : 'Hier ist nichts zu tun.'));
   }
 
   function drawLevels(el, list, cat) {
@@ -353,12 +355,14 @@
     const items = {};
     list.forEach((b) => exts(b).forEach((e) => { if (!e.available) return; const it = items[e.type_id] = items[e.type_id] || { name: e.caption, on: 0, off: 0 }; if (e.enabled) it.on++; else it.off++; }));
     const keys = Object.keys(items).sort((a, b) => items[a].name.localeCompare(items[b].name, 'de') || a - b);
+    const seen = {};
+    keys.forEach((k) => { const it = items[k]; seen[it.name] = (seen[it.name] || 0) + 1; it.label = keys.filter((x) => items[x].name === it.name).length > 1 ? it.name + ' ' + seen[it.name] : it.name; });
     if (!items[view.item]) view.item = keys.find((k) => items[k].off) || keys[0] || null;
-    el.items.replaceChildren(...(keys.length ? keys.map((k) => itemBtn(k, k === String(view.item), { name: items[k].name, n: items[k].off ? items[k].off + ' aus' : '' }, '', items[k].on + ' an')) : [h('p', { class: 'muted', style: 'padding:10px 14px' }, 'Keine Erweiterungen vorhanden.')]));
+    el.items.replaceChildren(...(keys.length ? keys.map((k) => itemBtn(k, k === String(view.item), { name: items[k].label, n: items[k].off ? items[k].off + ' aus' : '' }, '', items[k].on + ' an')) : [h('p', { class: 'muted', style: 'padding:10px 14px' }, 'Keine Erweiterungen vorhanden.')]));
     if (!view.item) { el.list.replaceChildren(); return; }
     const id = String(view.item), state = (b) => (exts(b).find((e) => String(e.type_id) === id && e.available) || {}).enabled;
     const mine = list.filter((b) => state(b) !== undefined);
-    const name = items[id].name;
+    const name = items[id].label;
     const pick = (on) => ({ label: () => '', question: (j) => j.length + ' × ' + name + (on ? ' einschalten?' : ' ausschalten?'), yes: 'Ja', verb: 'umgeschaltet', one: switchOne });
     const update = () => {
       const jobs = (on) => mine.filter((b) => view.sel.has(b.id) && state(b) !== on).map((b) => ({ b, id, on, price: 0 }));
