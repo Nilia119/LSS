@@ -24,6 +24,8 @@
     "Neue Erweiterung für das Einsatzfenster: Fehlende Fahrzeuge stehen als Tabelle mit Anfahrt, Auswahl und Rest da.",
     "Neben „Alarmieren“ steht die längste Anfahrtszeit der Auswahl. Angeklickte AAO werden umrandet und gezählt.",
     "Der Kopf zeigt Eingang und Alter des Einsatzes, alte Einsätze bekommen einen roten Rahmen. Viele Patienten sind eingeklappt, mit Zusammenfassung und Restzeit."] },
+  { "datum": "2026-12-31", "modul": "einsatzliste", "version": "0.5.2", "text": [
+    "Der Bedarf der Patienten steht immer in der Reihenfolge RTH, OrgL, LNA, NEF, RTW. Die Summe heißt jetzt „Es fehlt“."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.16.0", "text": [
     "Fehler behoben: Übernahm eine Einsatzart die Merkung einer anderen Variante und kam eine Ergänzung dazu (z. B. „Hubschrauber mit Winde“ bei 664+abcde), wurden die Anhänger deiner gemerkten Gruppen wieder abgewählt: Anh SwPu, Anh 7, Anh SchlB, Anh TeSi, Anh FüLa usw. Gemerkte AAO bleiben jetzt vollständig.",
     "Was nicht vorgewählt werden konnte, steht jetzt rot als „Fehlend: …“ im Feld. Dazu zählen Meldungen des Spiels wie „Es fehlen: 1 GKW“, Anforderungen ohne freies Fahrzeug und Anforderungen ohne AAO-Zuordnung. Die ungenaue Angabe „Es fehlen N Fahrzeug(e)“ entfällt dann.",
