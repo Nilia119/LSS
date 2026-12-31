@@ -223,8 +223,11 @@
     function age(url) { const e = mem[url]; return e ? Date.now() - e.at : null; }
     const list = (url) => (opts) => get(url, opts).then((d) => (Array.isArray(d) ? d : (d && Array.isArray(d.result) ? d.result : [])));
 
+    const TYPES = __VEHICLE_TYPES__;   // Fahrzeugtypen: Nummer -> [Name, Besatzung], gepflegt in src/fahrzeuge.json
     const api = {
       version: 1,
+      types: TYPES,
+      typeName: (id) => (TYPES[id] || ['Typ ' + id])[0],
       get, invalidate, patch, age, stats,
       sources: () => Object.entries(SOURCES).map(([url, c]) => ({ url, name: c.name, maxAge: c.maxAge, age: age(url), count: mem[url] && Array.isArray(mem[url].data) ? mem[url].data.length : null })),
       buildings: list('/api/buildings'),
