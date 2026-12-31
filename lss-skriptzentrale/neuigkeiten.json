@@ -1,4 +1,6 @@
 [
+  { "datum": "2026-12-31", "modul": "sprechwuensche", "version": "0.3.0", "text": [
+    "Nach dem letzten Sprechwunsch schließt sich das Fenster von selbst. Abschaltbar in den Einstellungen."] },
   { "datum": "2026-12-31", "modul": "tagescredits", "version": "0.2.0", "text": [
     "Neue Darstellung: Einnahmen und Ausgaben stehen als farbige Kästchen mit Summe, Anzahl und Durchschnitt nebeneinander. Falschalarme sind eine eigene Gruppe."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.16.2", "text": [

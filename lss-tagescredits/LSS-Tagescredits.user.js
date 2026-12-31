@@ -59,7 +59,7 @@
   const style = document.createElement('style');
   style.textContent = `
   #ltc{margin:0 0 14px}
-  #ltc .ltc-top{display:flex;flex-wrap:wrap;gap:6px 28px;margin-bottom:8px;font-size:16px}
+  #ltc .ltc-top{display:flex;flex-wrap:wrap;gap:6px 28px;margin:12px 0 10px;font-size:16px}
   #ltc .ltc-top b,#ltc .ltc-chip{font-variant-numeric:tabular-nums}
   #ltc .ltc-row{display:flex;flex-wrap:wrap;gap:8px 10px;margin-bottom:8px}
   #ltc .ltc-chip{display:inline-flex;padding:0;border:1px solid #cfcfcf;border-radius:4px;overflow:hidden;background:#2b2b2b;font:inherit;line-height:1.4;cursor:pointer}
