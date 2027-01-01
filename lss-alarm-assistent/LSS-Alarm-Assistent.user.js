@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.15
+// @version      1.17.16
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.15';
+  const VERSION = '1.17.16';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -987,6 +987,16 @@
           });
         }
       } catch (e) { /* ohne Anforderungen keine Höchstzahl */ }
+      // Ausdrücklich gemerkte DGL (eigene AAO nur mit FuStW (DGL)) gelten immer, auch wenn der Einsatz keinen verlangt
+      // (z. B. für Gefangene): Höchstzahl mindestens so hoch wie gemerkt, sonst würde er durch einen FuStW ersetzt
+      const learnedCap = {};
+      Object.entries(learned.picks).forEach(([id, n]) => {
+        const ty = aaoTypes(byId(id));
+        CAP_TYPES.forEach((t) => {
+          if (ty && ty.length && ty.every((x) => String(x) === t)) learnedCap[t] = (learnedCap[t] || 0) + n * Math.max(1, byId(id).per || 1);
+        });
+      });
+      Object.entries(learnedCap).forEach(([t, n]) => { plan.caps[t] = Math.max(plan.caps[t] || 0, n); });
       Object.entries(learned.picks).forEach(([id, n]) => {
         const aao = byId(id);
         if (noRdOn() && aaoHasRd(aao)) { plan.skipped.push(aao.caption + ' (enthält Rettungsdienst)'); return; }

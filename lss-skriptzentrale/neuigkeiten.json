@@ -1,4 +1,6 @@
 [
+  { "datum": "2027-01-01", "modul": "alarm-assistent", "version": "1.17.16", "text": [
+    "Gemerkte FuStW (DGL) bleiben ausgewählt, auch wenn der Einsatz keinen DGL verlangt (z. B. für Gefangene). Bisher wurde ein ausdrücklich gemerkter DGL wieder abgewählt und durch einen normalen FuStW ersetzt. Die Höchstzahl für DGL bei „schnellstes gleichwertiges“ bleibt sonst bestehen."] },
   { "datum": "2027-01-01", "modul": "statistik", "version": "0.9.0", "text": [
     "Übersicht → Verlauf: Mit der neuen Auswahl „Einnahmen/Ausgaben“ stehen beide je Tag als zwei halbe Balken nebeneinander, Einnahmen blau und Ausgaben rot.",
     "Ausgaben sind jetzt überall rot statt orange."] },
