@@ -1,4 +1,7 @@
 [
+  { "datum": "2027-01-01", "modul": "statistik", "version": "0.9.0", "text": [
+    "Übersicht → Verlauf: Mit der neuen Auswahl „Einnahmen/Ausgaben“ stehen beide je Tag als zwei halbe Balken nebeneinander, Einnahmen blau und Ausgaben rot.",
+    "Ausgaben sind jetzt überall rot statt orange."] },
   { "datum": "2027-01-01", "modul": "alarm-assistent", "version": "1.17.15", "text": [
     "Ist für eine Variante nichts gemerkt und wird die Merkung einer anderen geladen, steht das jetzt in einem roten Kasten, samt Abweichung: wie viele Fahrzeuge in der Merkung fehlen (werden ergänzt) und wie viele zu viel sind. Im Kopf steht zusätzlich „geladen: …“ mit dem tatsächlich geladenen Typ.",
     "Fehler behoben: War nur die Grundart gemerkt (z. B. „131“ für einen Einsatz „131+a“), wurde das wie eine genaue Merkung behandelt, ohne Hinweis und ohne Abgleich der Variante."] },
