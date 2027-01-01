@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Skriptzentrale
 // @namespace    lss-skriptzentrale
-// @version      1.3.10.202701011554
+// @version      1.3.10.202701011555
 // @description  Alle eigenen LSS-Skripte in einem: Namensgenerator, Wachen-Namensgenerator, Alarm-Assistent, Sprechwunsch-Assistent, Ausbildungs-Filter, Verbandsschul-Lehrgänge, Personal-Übersicht, Ausbau-Planer, Krankenhaus-Übersicht, Statistik, Heatmap, Landkreise, Uhr, Statuszähler, Einsatzliste, Einsatzfenster, Einsatzhelfer, Gebäudeansicht, Tagescredits, Sprechwünsche, Schnellknöpfe, Kleine Helfer, Erweiterungs-Manager, Dashboard, Profil, Auslastung. Module im Profil-Menü unter „Skriptzentrale“ ein-/ausschalten, Einstellungen öffnen und sichern.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -12,11 +12,11 @@
 // @supportURL   https://github.com/Nilia119/LSS
 // ==/UserScript==
 
-// Automatisch gebaut von build.js am 2027-01-01T15:54:51.848Z – nicht von Hand ändern,
+// Automatisch gebaut von build.js am 2027-01-01T15:55:18.868Z – nicht von Hand ändern,
 // sondern das Einzelskript bzw. src/kern.js bearbeiten und neu bauen.
 (function () {
   'use strict';
-  const VERSION = '1.3.10.202701011554';
+  const VERSION = '1.3.10.202701011555';
   const CFG_KEY = 'lssSkriptzentrale.v1';
 
   /*
