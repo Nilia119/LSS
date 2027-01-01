@@ -1,4 +1,6 @@
 [
+  { "datum": "2027-01-01", "modul": "alarm-assistent", "version": "1.17.14", "text": [
+    "Auffüllen mit gleichwertiger AAO jetzt auch bei gemerkten Zuordnungen: Die gemerkte AAO (z. B. „W-TLF“) bleibt zuerst dran, was danach noch fehlt, füllt eine andere AAO mit Fahrzeugen derselben Ersatzgruppe auf (z. B. „W-GTLF“, beide zählen als TLF-W). Knappe Fahrzeuge wie FuStW (DGL) werden dafür nicht genommen."] },
   { "datum": "2027-01-01", "modul": "alarm-assistent", "version": "1.17.13", "text": [
     "Bei Einsätzen mit Wasserbedarf wird wieder nachgeladen: Eine Wasser-AAO machte die erwartete Fahrzeugzahl unbekannt, dann lud der Assistent gar nicht mehr nach. Findet ein Schritt kein freies Fahrzeug, wird jetzt immer nachgeladen.",
     "Wasser-AAOs werden erst nach dem Nachladen geklickt. So bringen die dann gefundenen Fahrzeuge (z. B. TLF-W) ihr Wasser zuerst ein, und es wird nicht unnötig Wasser dazugewählt.",

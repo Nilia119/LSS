@@ -1597,7 +1597,37 @@
         }
         continue;
       }
+      // Gleichwertige AAO (z. B. „W-TLF“ und „W-GTLF“, beide TLF-W): Anforderungsgruppe aus der Ersatzliste,
+      // die alle Fahrzeugtypen dieser AAO enthält (engste zuerst)
+      const own = step.learnedId && n ? aaoTypes(step.aao) : null;
+      let grp = null;
+      if (own && own.length) {
+        grp = Object.values(parseReplace(S.replace)).map((ts) => ts.map(String)).filter((ts) => own.every((t) => ts.includes(String(t))))
+          .sort((x, y) => x.length - y.length)[0] || null;
+      }
+      const g0 = grp ? selectedOfTypes(grp) : 0;
       for (let i = 0; i < step.clicks; i++) if (!(await clickChosen(step))) { step.missing = true; break; }
+      // Gemerkte AAO zuerst; was danach noch fehlt, mit der gleichwertigen AAO auffüllen
+      if (grp) {
+        const target = n * step.clicks;
+        let have = selectedOfTypes(grp) - g0;
+        if (have < target) {
+          const gset = new Set(grp);
+          const alts = (await loadAaos()).filter((x) => x.id !== step.aao.id && /^\d+$/.test(x.id) && x.single)
+            .filter((x) => { const ty = aaoTypes(x); return ty && ty.length && ty.every((t) => gset.has(String(t))) && !ty.some((t) => CAP_TYPES.includes(String(t))); });
+          for (const alt of alts) {
+            while (have < target) {
+              const t0 = checkedIds().size;
+              if (!(await clickAao(alt.id))) break;
+              const now = selectedOfTypes(grp) - g0;
+              if (now <= have && checkedIds().size <= t0) break;
+              have = now;
+              step.filled = step.filled || {}; step.filled[alt.caption] = (step.filled[alt.caption] || 0) + 1;
+            }
+            if (have >= target) break;
+          }
+        }
+      }
     }
     return want;
   }
@@ -2040,7 +2070,7 @@
       if (gameMsgs.length) plan.gameMsgs = gameMsgs;
       LAST_GAME_MSGS = gameMsgs.slice();
       const swapTxt = plan.steps.filter((s) => s.swapped).map((s) => Object.entries(s.swapped).map(([k, v]) => v + '× ' + k + ' statt ' + s.aao.caption + ' (schneller)').join(', '));
-      plan.steps.filter((s) => s.filled).forEach((s) => swapTxt.push(Object.entries(s.filled).map(([k, v]) => v + '× ' + k).join(', ') + ' zusätzlich für ' + s.req.label));
+      plan.steps.filter((s) => s.filled).forEach((s) => swapTxt.push(Object.entries(s.filled).map(([k, v]) => v + '× ' + k).join(', ') + ' zusätzlich für ' + (s.req ? s.req.label : s.aao.caption)));
       const trimTxt = (swapTxt.length ? swapTxt.join('; ') + '. ' : '') + (plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '');
       // Nur zeigen, was nach dem Nachladen noch fehlt; ist alles da, kein Rückblick
       const openMsgs = openItems.length ? ['Es fehlen: ' + openItems.join(', ')] : [];
