@@ -1,4 +1,6 @@
 [
+  { "datum": "2027-01-01", "modul": "alarm-assistent", "version": "1.17.17", "text": [
+    "Gemerkte Gruppen-AAO alarmieren wieder genau ihre Fahrzeuge. Bringt ein gemerkter Knopf wie „X 3xFuStW+DGL“ einen DGL mit, bleibt er ausgewählt, auch wenn der Einsatz keinen DGL verlangt. Bisher wurde er abgewählt und durch einen normalen FuStW ersetzt. Die Höchstzahl für DGL gilt nur noch dort, wo der Assistent selbst aussucht: bei „schnellstes statt …“, bei Vorschlägen aus den Anforderungen und beim Auffüllen."] },
   { "datum": "2027-01-01", "modul": "statistik", "version": "0.10.0", "text": [
     "Die Höhe der Balkendiagramme ist wählbar: „alles“, „ohne Ausreißer“ oder „passend für heute“. So bleibt der heutige Tag gut lesbar, auch wenn ein anderer Tag viel höher war. Zu hohe Balken sind oben schräg durchgeschnitten, ihr Betrag steht darüber."] },
   { "datum": "2027-01-01", "modul": "alarm-assistent", "version": "1.17.16", "text": [

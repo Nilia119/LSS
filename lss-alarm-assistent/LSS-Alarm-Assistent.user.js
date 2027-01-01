@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.16
+// @version      1.17.17
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.16';
+  const VERSION = '1.17.17';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -987,13 +987,21 @@
           });
         }
       } catch (e) { /* ohne Anforderungen keine Höchstzahl */ }
-      // Ausdrücklich gemerkte DGL (eigene AAO nur mit FuStW (DGL)) gelten immer, auch wenn der Einsatz keinen verlangt
-      // (z. B. für Gefangene): Höchstzahl mindestens so hoch wie gemerkt, sonst würde er durch einen FuStW ersetzt
+      // Gemerkte AAO alarmieren genau ihre Fahrzeuge: jede DGL, die ein gemerkter Knopf fest mitbringt
+      // (eigene DGL-AAO oder Gruppe wie „3xFuStW+DGL“), gilt immer, auch wenn der Einsatz keine verlangt.
+      // Die Höchstzahl greift nur noch für Fahrzeuge, die der Assistent selbst aussucht.
       const learnedCap = {};
       Object.entries(learned.picks).forEach(([id, n]) => {
-        const ty = aaoTypes(byId(id));
+        const aao = byId(id);
+        if (!aao) return;
         CAP_TYPES.forEach((t) => {
-          if (ty && ty.length && ty.every((x) => String(x) === t)) learnedCap[t] = (learnedCap[t] || 0) + n * Math.max(1, byId(id).per || 1);
+          let k = 0;
+          for (const [key, v] of Object.entries(aao.entries || {})) {
+            if (!(v > 0)) continue;
+            const ty = key.startsWith('t:') ? key.slice(2).split(',') : CLASS_TYPES[key];
+            if (ty && ty.length && ty.every((x) => String(x) === t)) k += Number(v);
+          }
+          if (k) learnedCap[t] = (learnedCap[t] || 0) + n * k;
         });
       });
       Object.entries(learnedCap).forEach(([t, n]) => { plan.caps[t] = Math.max(plan.caps[t] || 0, n); });
