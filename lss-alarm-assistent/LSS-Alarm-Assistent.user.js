@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.14
+// @version      1.17.15
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.14';
+  const VERSION = '1.17.15';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -699,7 +699,8 @@
     if (L[info.key]) return { entry: L[info.key], key: info.key };
     const same = Object.keys(L).find((k) => normKey(k) === normKey(info.key) && L[k] && L[k].picks);
     if (same) return { entry: L[same], key: same };
-    if (L[info.id]) return { entry: L[info.id], key: String(info.id) };
+    // Nur die Grundart gemerkt (z. B. „131“ für „131+a“): das ist eine andere Variante, also als solche kennzeichnen
+    if (L[info.id]) return { entry: L[info.id], key: String(info.id), variant: String(info.id) !== String(info.key) };
     const base = String(info.id);
     const other = Object.keys(L).filter((k) => k.split(/[-+]/)[0] === base && L[k] && L[k].picks)
       .sort((a, b) => (L[b].t || 0) - (L[a].t || 0))[0];
@@ -1007,6 +1008,7 @@
       }
       // Gemerkt nur für eine andere Variante: mit den Anforderungen genau dieser Variante abgleichen
       plan.learnedKey = lf.key; plan.learnedVariant = !!lf.variant;
+      if (lf.variant) plan.variantInfo = { loaded: lf.key, more: [], less: [], water: 0 };
       if (lf.variant) {
         try {
           const url = helpUrlOf(lf.key);
@@ -1024,7 +1026,7 @@
               addExtraSteps(plan, plan.extraNeeds, water, aaos, 'diese Variante zusätzlich: ');
               plan.caps = caps;
             }
-            if (less.length) plan.note = (plan.note ? plan.note + ' ' : '') + 'Diese Variante braucht weniger als ' + lf.key + ': ' + less.map((r) => r.n + '× ' + r.label).join(', ') + '. Bitte prüfen und ggf. abwählen.';
+            plan.variantInfo = { loaded: lf.key, more, less, water, checked: true };
           }
         } catch (e) { /* ohne Anforderungen kein Abgleich */ }
       }
@@ -2101,6 +2103,8 @@
   #laa-panel .laa-miss-hint{font-weight:400;color:var(--fg2)}
   #laa-panel.laa-flagged{border:2px solid var(--warn);border-left:4px solid var(--warn)}
   #laa-panel .laa-flag{color:var(--warn);font-weight:600;margin:2px 0}
+  #laa-panel .laa-variant{color:#fff;background:#b3261e;border-radius:4px;padding:5px 8px;margin:3px 0;font-weight:500}
+  #laa-panel .laa-loaded{color:#ff6b6b;font-weight:700}
   #laa-panel{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:6px 10px;margin:6px 0;font:12px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
   #laa-panel *{box-sizing:border-box}
   #laa-panel .laa-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -2210,13 +2214,14 @@
     const rdBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Wählt Rettungsdienst nach Patientenzahl vor: RTW je Patient und was unter ⚙ → Rettungsdienst eingestellt ist (z. B. NEF, RTH, ELW SEG). Fahrzeuge auf Anfahrt und vor Ort werden abgezogen.' }, 'RD');
     const flagBtn = h('button', { type: 'button', class: 'laa-btn', title: 'Auswahl als fehlerhaft markieren (z. B. wenn nach dem Alarm Fahrzeuge fehlen). Beim nächsten Einsatz dieser Art wird das Feld umrahmt und ein Hinweis gezeigt.' }, '⚑');
     let addOpen = false; let cmpOpen = false;
+    const titleLoaded = h('span', { class: 'laa-loaded' });
     const cmpBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' }, title: 'Gemerkte AAO mit der Vorgabe dieser Einsatzart vergleichen (ändert nichts)' }, 'Abgleich');
     const cmpEl = h('div', { class: 'laa-cmp', style: { display: 'none' } });
     const addBtn = h('button', { type: 'button', class: 'laa-btn', style: { display: 'none' }, title: 'Weitere AAO zur gemerkten Einsatzart hinzufügen' }, '+');
     const restBtn = h('button', { type: 'button', class: 'laa-btn primary', style: { display: 'none' }, title: 'Wählt die Fahrzeuge vor, die wegen der Höchstzahl je Alarm zurückgestellt wurden.' }, 'Rest vorwählen');
     const panel = h('div', { id: 'laa-panel', class: themeClass(), 'data-version': VERSION },
       h('div', { class: 'laa-head' },
-        h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key)),
+        h('span', { class: 'laa-title' }, 'Alarm-Assistent', h('span', { class: 'muted' }, ' · Einsatzart ' + info.key), titleLoaded),
         restBtn, S.rdButton ? rdBtn : null, runBtn, missBtn, S.learnHint ? learnBtn : null, forgetBtn,
         cmpBtn, flagBtn, addBtn, h('button', { type: 'button', class: 'laa-btn', title: 'Einstellungen', onclick: () => openUI() }, '⚙')),
       listEl, cmpEl, missEl, statusEl);
@@ -2397,6 +2402,21 @@
         const when = d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ', ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
         listEl.append(h('div', { class: 'laa-flag' }, '⚑ Auswahl am ' + when + ' als fehlerhaft markiert' + (fl.flag.note ? ': ' + fl.flag.note : '') + '. Bitte anpassen (− + ✕, „+“ oder neu merken). ',
           h('button', { type: 'button', class: 'laa-btn laa-mini', onclick: () => { clearFlag(); refresh(); } }, 'Markierung entfernen')));
+      }
+      // Nur die Merkung einer anderen Variante geladen: deutlich rot sagen, welche, und was abweicht
+      const vi = plan.variantInfo;
+      titleLoaded.textContent = vi ? ' · geladen: ' + vi.loaded : '';
+      if (vi) {
+        const fmt = (l) => l.map((r) => r.n + '× ' + r.label).join(', ');
+        const nMore = vi.more.reduce((n, r) => n + r.n, 0); const nLess = vi.less.reduce((n, r) => n + r.n, 0);
+        listEl.append(h('div', { class: 'laa-variant' },
+          h('b', null, 'Für Einsatzart ' + info.key + ' ist nichts gemerkt. '), 'Geladen wurde die Merkung von ' + vi.loaded + '. ',
+          !vi.checked ? 'Die Anforderungen beider Varianten ließen sich nicht vergleichen, bitte Auswahl prüfen. ' : null,
+          vi.checked && !nMore && !nLess && !vi.water ? 'Laut Einsatzarten brauchen beide dieselben Fahrzeuge. ' : null,
+          nMore ? nMore + ' Fahrzeug(e) zu wenig in der Merkung, werden ergänzt: ' + fmt(vi.more) + '. ' : null,
+          vi.water ? vi.water.toLocaleString('de-DE') + ' l Wasser mehr, wird ergänzt. ' : null,
+          nLess ? nLess + ' Fahrzeug(e) zu viel: ' + fmt(vi.less) + ', bitte abwählen. ' : null,
+          'Auswahl prüfen und mit „Für diese Einsatzart merken“ eine eigene Merkung für ' + info.key + ' anlegen.'));
       }
       forgetBtn.style.display = learned ? '' : 'none';
       addBtn.style.display = '';
