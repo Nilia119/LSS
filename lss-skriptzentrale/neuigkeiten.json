@@ -1,4 +1,8 @@
 [
+  { "datum": "2027-01-01", "modul": "alarm-assistent", "version": "1.17.13", "text": [
+    "Bei Einsätzen mit Wasserbedarf wird wieder nachgeladen: Eine Wasser-AAO machte die erwartete Fahrzeugzahl unbekannt, dann lud der Assistent gar nicht mehr nach. Findet ein Schritt kein freies Fahrzeug, wird jetzt immer nachgeladen.",
+    "Wasser-AAOs werden erst nach dem Nachladen geklickt. So bringen die dann gefundenen Fahrzeuge (z. B. TLF-W) ihr Wasser zuerst ein, und es wird nicht unnötig Wasser dazugewählt.",
+    "Reicht eine AAO für eine Anforderung nicht, füllt der Assistent mit anderen passenden AAOs auf, z. B. „W-GTLF“ für TLF-W, wenn „W-TLF“ keinen mehr findet."] },
   { "datum": "2026-12-31", "modul": "alarm-assistent", "version": "1.17.12", "text": [
     "ZBoot: Fehlt das zweite Boot unter den geladenen Fahrzeugen, wird wieder nachgeladen. Seit 1.17.7 hielt der Assistent den Klick fälschlich für erfüllt, weil das Taucherfahrzeug ebenfalls als Boot gekennzeichnet ist. Diese Prüfung gilt jetzt nur noch für AAOs mit „Weist Ausrüstung automatisch zu“.",
     "Spielmeldungen im Wortlaut des AAO-Editors wie „Es fehlen: 1 Beliebiges Boot“ werden erkannt und nach dem Nachladen nicht mehr fälschlich als „Fehlend“ gezeigt."] },

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.12
+// @version      1.17.13
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.12';
+  const VERSION = '1.17.13';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -1493,6 +1493,8 @@
     const ordered = plan.steps.map((st, i) => [st, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || spec(a[0]) - spec(b[0]) || a[1] - b[1]).map((x) => x[0]);
     for (const step of ordered) {
       step.swapped = null;
+      // Wasser erst nach dem Nachladen: Die dann gefundenen Fahrzeuge (z. B. TLF-W) bringen selbst Wasser mit
+      if (plan.deferWater && isWaterAao(step)) { step.deferred = true; continue; }
       if (step.req) {
         const per = Math.max(1, step.aao.per || 1);
         const start = selectedOfTypes(step.req.types, step.req.label);
@@ -1509,6 +1511,25 @@
           if (now <= have && total <= (step.lastTotal || 0)) break; // Klick hat nichts mehr angehakt
           step.lastTotal = total;
           have = now;
+        }
+        // Reicht die AAO nicht, den Rest mit anderen AAO auffüllen, deren Fahrzeuge die Anforderung ebenso erfüllen
+        // (z. B. „W-GTLF“ für TLF-W, wenn „W-TLF“ keinen mehr findet)
+        if (have < step.req.n) {
+          const all = await loadAaos();
+          const reqSet = new Set(step.req.types.map(String));
+          const alts = all.filter((x) => x.id !== step.aao.id && /^\d+$/.test(x.id) && x.single && !(x.entries || {}).reset)
+            .filter((x) => { const ty = aaoTypes(x); return ty && ty.length && ty.every((t) => reqSet.has(String(t))); });
+          for (const alt of alts) {
+            for (let i = 0; i < step.req.n && have < step.req.n; i++) {
+              const t0 = document.querySelectorAll('.vehicle_checkbox:checked').length;
+              if (!(await clickAao(alt.id))) break;
+              const now = selectedOfTypes(step.req.types, step.req.label);
+              if (now <= have && document.querySelectorAll('.vehicle_checkbox:checked').length <= t0) break;
+              have = now;
+              step.filled = step.filled || {}; step.filled[alt.caption] = (step.filled[alt.caption] || 0) + 1;
+            }
+            if (have >= step.req.n) break;
+          }
         }
         if (start > 0) step.counted = start;
         continue;
@@ -1558,7 +1579,9 @@
         }
         continue;
       }
-      const n = vehCount(step.aao);
+      // Wasser-AAO ohne Fahrzeugklasse: zählt für die erwartete Fahrzeugzahl nicht (sonst wäre sie unbekannt
+      // und es würde gar nicht mehr nachgeladen)
+      const n = isWaterAao(step) ? 0 : vehCount(step.aao);
       want = want == null || n == null ? null : want + n * step.clicks;
       // Wasser: nach jedem Klick am Wasserbalken des Spiels nachrechnen, bis der Bedarf gedeckt ist (höchstens 15 Klicks)
       if (step.water && waterBar()) {
@@ -1887,6 +1910,7 @@
       const modsInPlay = () => Array.from(document.querySelectorAll('.vehicle_checkbox:checked')).some((c) => checkboxMods(c).length);
       const shortNow = () => !modsInPlay() || gameMsgs.some((m) => /fehl/i.test(String(m))) || plan.steps.some((st) => st.kind === 'fastest' && st.short) || plan.steps.some((st) => st.missing);
       MOD_GAIN = 0;
+      plan.deferWater = !!(S.loadAll && hasLoadMore() && plan.steps.some((st) => st.water || (st.aao && st.aao.waterAny > 0)));
       let want = await clickPlan(plan);
       plan.trimmed = null; plan.capped = null;
       let trimmed = await trimTrailers(plan, before);
@@ -1895,7 +1919,9 @@
       let got = checkedIds().size - before.size;
       let reloaded = false;
       // Nur nachladen, wenn die geladenen Fahrzeuge nicht gereicht haben, und nur so oft wie nötig (höchstens 3×)
-      for (let round = 1; round <= 3 && S.loadAll && want != null && got < wantNow() && shortNow() && hasLoadMore(); round++) {
+      // Fand ein „schnellstes“-Schritt kein freies Fahrzeug oder fehlt ein Knopf, wird immer nachgeladen
+      const hardShort = () => plan.steps.some((st) => (st.kind === 'fastest' && st.short) || st.missing);
+      for (let round = 1; round <= 3 && S.loadAll && ((want != null && got < wantNow()) || hardShort()) && shortNow() && hasLoadMore(); round++) {
         panel.status('Nicht genug Fahrzeuge geladen (' + got + ' von ' + wantNow() + '). Lade weitere (' + round + '. Mal) …');
         // Eigene Auswahl zurücknehmen, dann nachladen. Das Spiel wiederholt nach dem Nachladen
         // die zuvor geklickten AAO selbst; nur wenn danach nichts angehakt ist, wählt das Script neu.
@@ -1923,6 +1949,12 @@
         await enforceCaps(plan, before);
         got = checkedIds().size - before.size;
         reloaded = true;
+      }
+      // Zurückgestellte Wasser-AAO jetzt klicken (nach dem Vorwählen und ggf. Nachladen)
+      if (plan.deferWater) {
+        plan.deferWater = false;
+        const ws = plan.steps.filter((st) => st.deferred);
+        if (ws.length) { await clickPlan({ steps: ws, caps: plan.caps, noGroup: true }); ws.forEach((st) => { st.deferred = false; }); got = checkedIds().size - before.size; }
       }
       const missing = [];
       // Meldungen des Spiels können vor dem Nachladen gekommen sein: was inzwischen angehakt ist, nicht mehr als fehlend zeigen
@@ -2008,6 +2040,7 @@
       if (gameMsgs.length) plan.gameMsgs = gameMsgs;
       LAST_GAME_MSGS = gameMsgs.slice();
       const swapTxt = plan.steps.filter((s) => s.swapped).map((s) => Object.entries(s.swapped).map(([k, v]) => v + '× ' + k + ' statt ' + s.aao.caption + ' (schneller)').join(', '));
+      plan.steps.filter((s) => s.filled).forEach((s) => swapTxt.push(Object.entries(s.filled).map(([k, v]) => v + '× ' + k).join(', ') + ' zusätzlich für ' + s.req.label));
       const trimTxt = (swapTxt.length ? swapTxt.join('; ') + '. ' : '') + (plan.trimmed ? 'Nicht benötigt und wieder abgewählt: ' + Object.entries(plan.trimmed).map(([k, v]) => v + '× ' + k).join(', ') + '. ' : '');
       // Nur zeigen, was nach dem Nachladen noch fehlt; ist alles da, kein Rückblick
       const openMsgs = openItems.length ? ['Es fehlen: ' + openItems.join(', ')] : [];
