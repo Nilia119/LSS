@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statistik
 // @namespace    lss-statistik
-// @version      0.9.0
+// @version      0.10.0
 // @description  Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.9.0';
+  const VERSION = '0.10.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -37,6 +37,7 @@
     measure: 'plus',    // Diagramm in der Übersicht
     topN: 10,           // Fahrzeuge je Typ in der aufgeklappten Liste
     group: 'auto',      // Tag / Woche / Monat
+    scale: 'full',      // Höhe der Balkendiagramme: full (alles), normal (ohne Ausreißer), last (letzter Balken)
     best: '3',          // Bestenliste: letzte X Monate oder 'all'
   };
   const BEST_PERIODS = [['1', 'Letzter Monat bis heute'], ['3', 'Letzte 3 Monate'], ['6', 'Letzte 6 Monate'], ['12', 'Letzte 12 Monate'], ['all', 'Alles']];
@@ -46,6 +47,7 @@
     s = Object.assign({}, DEFAULTS, s && typeof s === 'object' ? s : {});
     s.everyMin = clampMin(s.everyMin);
     s.topN = [5, 10, 25, 50].includes(+s.topN) ? +s.topN : DEFAULTS.topN;
+    if (!['full', 'normal', 'last'].includes(s.scale)) s.scale = DEFAULTS.scale;
     s.best = BEST_PERIODS.some((x) => x[0] === s.best) ? s.best : DEFAULTS.best;
     return s;
   }
@@ -673,6 +675,7 @@
   .lst-chart{position:relative}
   .lst-chart svg{display:block;width:100%;overflow:visible}
   .lst-chart text{fill:var(--fg2);font:11px -apple-system,Segoe UI,Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
+  .lst-chart text.tag{fill:var(--fg);font-weight:600}
   .lst-chart .hit{fill:transparent}
   .lst-chart .hit:hover,.lst-chart .hit.on{fill:var(--fg);fill-opacity:.07}
   .lst-tip{position:absolute;pointer-events:none;background:var(--bg3);border:1px solid var(--line);border-radius:5px;padding:5px 9px;white-space:nowrap;font-size:12px;z-index:3;box-shadow:0 4px 14px rgba(0,0,0,.35)}
@@ -731,19 +734,38 @@
   }
   function hideTip(box) { box.querySelectorAll('.lst-tip').forEach((t) => t.remove()); }
 
+  // Bis zu welchem Betrag die Balken ganz gezeigt werden. Höhere werden am Rand abgeschnitten.
+  function scaleCap(items, of) {
+    const abs = (list) => list.flatMap(of).map((v) => Math.abs(v || 0)).filter((v) => v > 0).sort((a, b) => a - b);
+    if (S.scale === 'full') return Infinity;
+    const last = abs(items.slice(-1)).pop();
+    if (S.scale === 'last' && last) return last;   // ohne Wert im letzten Balken wie „ohne Ausreißer“
+    const a = abs(items);
+    if (a.length < 4) return Infinity;
+    const q = (p) => a[Math.round(p * (a.length - 1))];
+    const limit = q(0.75) + 1.5 * (q(0.75) - q(0.25));   // übliche Grenze für Ausreißer
+    return a.filter((v) => v <= limit).pop();
+  }
+
   // items: [{ label, full, v (null = keine Daten), note }]
   // Mit pair = [[Name, Farbe], [Name, Farbe]] hat jeder Eintrag statt v zwei Werte vs: zwei halbe Balken nebeneinander
   function columns(items, fmt, color, name, pair) {
     const of = (it) => (pair ? it.vs : [it.v]);
     return chartBase((box, W) => {
-      const H = 220, L = 66, R = 6, T = 22, B = 24;
-      const vals = items.flatMap(of).map((v) => v || 0);
+      const cap = scaleCap(items, of);
+      const vals = items.flatMap(of).map((v) => Math.max(-cap, Math.min(cap, v || 0)));
       const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
       const step = niceMax(Math.max(hi, -lo) / 4);
       const top = hi > 0 ? Math.ceil(hi / step - 1e-9) * step : lo < 0 ? 0 : step;
       const bot = lo < 0 ? Math.floor(lo / step + 1e-9) * step : 0;
-      const y = (v) => T + (top - v) / (top - bot) * (H - T - B);
-      const slot = (W - L - R) / items.length, full = Math.max(1, Math.min(pair ? 32 : 24, slot - 2));
+      const cut = (v) => v > top * (1 + 1e-9) || v < bot * (1 + 1e-9);
+      // Platz für die Beträge abgeschnittener Balken, bei zwei Balken untereinander
+      const tags = items.map((it) => of(it).filter((v) => v && cut(v)));
+      const rowsUp = Math.max(0, ...tags.map((t) => t.filter((v) => v > 0).length)), rowsDown = Math.max(0, ...tags.map((t) => t.filter((v) => v < 0).length));
+      const L = 66, R = 6, slot = (W - L - R) / items.length, tagged = slot >= 54;
+      const T = 22 + (tagged && rowsUp > 1 ? 14 : 0), B = 24 + (tagged && rowsDown ? 14 : 0), H = T + 174 + B;
+      const y = (v) => T + (top - Math.max(bot, Math.min(top, v))) / (top - bot) * (H - T - B);
+      const full = Math.max(1, Math.min(pair ? 32 : 24, slot - 2));
       const gap = pair && full >= 8 ? 2 : 0, bw = pair ? (full - gap) / 2 : full;
       const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': name });
       for (let v = bot; v <= top + step / 2; v += step) {
@@ -757,12 +779,19 @@
         of(it).forEach((v, k) => {
           if (!v) return;
           const x = cx - full / 2 + k * (bw + gap);
-          const h1 = Math.abs(y(v) - y(0)), r = Math.min(4, bw / 2, h1), s = v > 0 ? -1 : 1, y0 = y(0), y1 = y0 + s * h1;
+          const over = cut(v), h1 = Math.abs(y(v) - y(0)), r = over ? 0 : Math.min(4, bw / 2, h1), s = v > 0 ? -1 : 1, y0 = y(0), y1 = y0 + s * h1;
           svg.append(sv('path', { fill: pair ? pair[k][1] : color, d: `M${x},${y0}V${y1 - s * r}Q${x},${y1} ${x + r},${y1}H${x + bw - r}Q${x + bw},${y1} ${x + bw},${y1 - s * r}V${y0}Z` }));
+          // schräger Schnitt: Der Balken geht über den Rand hinaus
+          if (over) svg.append(sv('path', { class: 'cut', stroke: 'var(--bg)', 'stroke-width': 3, d: `M${x - 1},${y1 - s * 14}L${x + bw + 1},${y1 - s * 9}` }));
         });
+        if (tagged) {
+          const up = tags[i].filter((v) => v > 0), down = tags[i].filter((v) => v < 0);
+          up.forEach((v, k) => svg.append(sv('text', { class: 'tag', x: cx, y: T - 6 - 14 * (up.length - 1 - k), 'text-anchor': 'middle' }, short(v))));
+          down.forEach((v) => svg.append(sv('text', { class: 'tag', x: cx, y: H - B + 13, 'text-anchor': 'middle' }, short(v))));
+        }
         if (i % every === 0) svg.append(sv('text', { x: cx, y: H - 6, 'text-anchor': 'middle' }, it.label));
         const hit = sv('rect', { class: 'hit', x: L + slot * i, y: T, width: slot, height: H - T - B });
-        const on = () => showTip(box, cx, W, [it.full].concat(of(it)[0] == null ? 'keine Daten' : pair ? it.vs.map((v, k) => pair[k][0] + ': ' + fmt(v)) : fmt(it.v), it.note || []));
+        const on = () => showTip(box, cx, W, [it.full].concat(of(it)[0] == null ? 'keine Daten' : pair ? it.vs.map((v, k) => pair[k][0] + ': ' + fmt(v)) : fmt(it.v), it.note || [], tags[i].length ? 'höher als das Diagramm' : []));
         hit.addEventListener('pointerenter', on);
         hit.addEventListener('pointerleave', () => hideTip(box));
         svg.append(hit);
@@ -954,7 +983,8 @@
         v: b.have ? (ratio ? (b.y ? b.x / b.y : 0) : b.x) : null, note };
     });
   }
-  const groupSel = () => select([['auto', 'Automatisch'], ['day', 'Pro Tag'], ['week', 'Pro Woche'], ['month', 'Pro Monat']], S.group, (x) => setS('group', x), 'Zusammenfassen');
+  const scaleSel = () => select([['full', 'Höhe: alles'], ['normal', 'Höhe: ohne Ausreißer'], ['last', view && view.b === view.today ? 'Höhe: passend für heute' : 'Höhe: passend für den letzten Balken']], S.scale, (x) => setS('scale', x), 'Höhe des Diagramms');
+  const groupSel = () => [scaleSel(), select([['auto', 'Automatisch'], ['day', 'Pro Tag'], ['week', 'Pro Woche'], ['month', 'Pro Monat']], S.group, (x) => setS('group', x), 'Zusammenfassen')];
   const asTable = (items, name, fmt) => h('details', null, h('summary', null, 'Als Tabelle'), table('chart', [{ k: 'i', name: 'Zeitraum', f: (_, r) => r.full }, { k: 'v', name, f: (x) => (x == null ? 'keine Daten' : fmt(x)) }], items.map((x, i) => Object.assign({ i }, x)), { sort: 'i', limit: 1000 }));
 
   const cr = (n) => num(n) + ' Credits';
