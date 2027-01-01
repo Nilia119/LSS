@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Statistik
 // @namespace    lss-statistik
-// @version      0.8.1
+// @version      0.9.0
 // @description  Führt dauerhaft Statistik über Credits, Einsätze je Typ, Patienten und Fahrzeuge (Alarmierungen, Kilometer), auch über die 7 Tage hinaus, die das Spiel speichert. Liest nur, handelt nie selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.8.1';
+  const VERSION = '0.9.0';
   // Der Menüeintrag bleibt auch in der Skriptzentrale sichtbar (Übersicht, keine Einstellungsseite)
   const LSZ_MENU_VISIBLE = true;
 
@@ -623,8 +623,8 @@
   }
   const fmtTime = (t) => new Date(t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-  const VARS = '--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--c1:#338ced;--c2:#e76624;color-scheme:dark';
-  const VARS_LIGHT = '--bg:#fff;--bg2:#f6f6f6;--bg3:#eef1f5;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--c1:#257de0;--c2:#f47230;color-scheme:light';
+  const VARS = '--bg:#1e2126;--bg2:#262a30;--bg3:#2e333a;--fg:#e8e8e8;--fg2:#a9b0ba;--line:#3a3f47;--in-bg:#14161a;--in-fg:#f2f2f2;--in-line:#4a505a;--link:#7cb8ff;--accent:#d9534f;--ok:#6fcf73;--warn:#f0b44c;--err:#ff7b72;--btn:#33383f;--c1:#338ced;--c2:#e5484d;color-scheme:dark';
+  const VARS_LIGHT = '--bg:#fff;--bg2:#f6f6f6;--bg3:#eef1f5;--fg:#222;--fg2:#666;--line:#e1e1e1;--in-bg:#fff;--in-fg:#222;--in-line:#c4c4c4;--link:#1a5fb4;--accent:#c9302c;--ok:#2a7d2a;--warn:#a86200;--err:#c9302c;--btn:#f0f0f0;--c1:#257de0;--c2:#d63b3f;color-scheme:light';
   const CSS = `
   .lst-theme{${VARS}}
   .lst-theme.light{${VARS_LIGHT}}
@@ -676,6 +676,8 @@
   .lst-chart .hit{fill:transparent}
   .lst-chart .hit:hover,.lst-chart .hit.on{fill:var(--fg);fill-opacity:.07}
   .lst-tip{position:absolute;pointer-events:none;background:var(--bg3);border:1px solid var(--line);border-radius:5px;padding:5px 9px;white-space:nowrap;font-size:12px;z-index:3;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  .lst-legend{display:flex;gap:16px;margin:0 0 4px 66px}
+  .lst-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
   .lst-scroll{overflow-x:auto}
   .lst-best{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
   .lst-best section{background:var(--bg2);border-radius:6px;padding:12px 14px}
@@ -730,16 +732,19 @@
   function hideTip(box) { box.querySelectorAll('.lst-tip').forEach((t) => t.remove()); }
 
   // items: [{ label, full, v (null = keine Daten), note }]
-  function columns(items, fmt, color, name) {
+  // Mit pair = [[Name, Farbe], [Name, Farbe]] hat jeder Eintrag statt v zwei Werte vs: zwei halbe Balken nebeneinander
+  function columns(items, fmt, color, name, pair) {
+    const of = (it) => (pair ? it.vs : [it.v]);
     return chartBase((box, W) => {
       const H = 220, L = 66, R = 6, T = 22, B = 24;
-      const vals = items.map((i) => i.v || 0);
+      const vals = items.flatMap(of).map((v) => v || 0);
       const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
       const step = niceMax(Math.max(hi, -lo) / 4);
       const top = hi > 0 ? Math.ceil(hi / step - 1e-9) * step : lo < 0 ? 0 : step;
       const bot = lo < 0 ? Math.floor(lo / step + 1e-9) * step : 0;
       const y = (v) => T + (top - v) / (top - bot) * (H - T - B);
-      const slot = (W - L - R) / items.length, bw = Math.max(1, Math.min(24, slot - 2));
+      const slot = (W - L - R) / items.length, full = Math.max(1, Math.min(pair ? 32 : 24, slot - 2));
+      const gap = pair && full >= 8 ? 2 : 0, bw = pair ? (full - gap) / 2 : full;
       const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': name });
       for (let v = bot; v <= top + step / 2; v += step) {
         const zero = Math.abs(v) < step / 2;
@@ -748,14 +753,16 @@
       }
       const every = Math.max(1, Math.ceil(items.length * 52 / (W - L - R)));
       items.forEach((it, i) => {
-        const cx = L + slot * (i + 0.5), x = cx - bw / 2;
-        if (it.v) {
-          const h1 = Math.abs(y(it.v) - y(0)), r = Math.min(4, bw / 2, h1), s = it.v > 0 ? -1 : 1, y0 = y(0), y1 = y0 + s * h1;
-          svg.append(sv('path', { fill: color, d: `M${x},${y0}V${y1 - s * r}Q${x},${y1} ${x + r},${y1}H${x + bw - r}Q${x + bw},${y1} ${x + bw},${y1 - s * r}V${y0}Z` }));
-        }
+        const cx = L + slot * (i + 0.5);
+        of(it).forEach((v, k) => {
+          if (!v) return;
+          const x = cx - full / 2 + k * (bw + gap);
+          const h1 = Math.abs(y(v) - y(0)), r = Math.min(4, bw / 2, h1), s = v > 0 ? -1 : 1, y0 = y(0), y1 = y0 + s * h1;
+          svg.append(sv('path', { fill: pair ? pair[k][1] : color, d: `M${x},${y0}V${y1 - s * r}Q${x},${y1} ${x + r},${y1}H${x + bw - r}Q${x + bw},${y1} ${x + bw},${y1 - s * r}V${y0}Z` }));
+        });
         if (i % every === 0) svg.append(sv('text', { x: cx, y: H - 6, 'text-anchor': 'middle' }, it.label));
         const hit = sv('rect', { class: 'hit', x: L + slot * i, y: T, width: slot, height: H - T - B });
-        const on = () => showTip(box, cx, W, [it.full, it.v == null ? 'keine Daten' : fmt(it.v)].concat(it.note || []));
+        const on = () => showTip(box, cx, W, [it.full].concat(of(it)[0] == null ? 'keine Daten' : pair ? it.vs.map((v, k) => pair[k][0] + ': ' + fmt(v)) : fmt(it.v), it.note || []));
         hit.addEventListener('pointerenter', on);
         hit.addEventListener('pointerleave', () => hideTip(box));
         svg.append(hit);
@@ -952,7 +959,7 @@
 
   const cr = (n) => num(n) + ' Credits';
   const MEASURES = {
-    plus: ['Einnahmen', (r) => sumDay(r).plus, cr], minus: ['Ausgaben', (r) => sumDay(r).minus, cr], net: ['Saldo', (r) => sumDay(r).net, cr],
+    plus: ['Einnahmen', (r) => sumDay(r).plus, cr], minus: ['Ausgaben', (r) => sumDay(r).minus, cr], both: ['Einnahmen/Ausgaben', (r) => sumDay(r).plus, cr], net: ['Saldo', (r) => sumDay(r).net, cr],
     missions: ['Einsätze', (r) => sumDay(r).missions, (n) => num(n) + ' Einsätze'], patients: ['Patienten', (r) => sumDay(r).patients, (n) => num(n) + ' Patienten'], avg: ['Credits pro Einsatz', (r) => { const s = sumDay(r); return [s.missionCr, s.missions]; }, cr, true],
   };
 
@@ -967,11 +974,20 @@
       tile('Einsätze', num(s.missions), delta(s.missions, p && p.missions) || perDay(s.missions)),
       tile('Credits pro Einsatz', num(avg), delta(avg, p && p.missions ? p.missionCr / p.missions : null)),
       tile('Patienten', num(s.patients), delta(s.patients, p && p.patients) || perDay(s.patients), cr(s.patientCr))));
-    const m = MEASURES[S.measure] || MEASURES.plus;
+    const m = MEASURES[S.measure] || MEASURES.plus, both = S.measure === 'both';
     const items = buckets(v, m[1], m[3]);
+    let chart;
+    if (both) {
+      const out = buckets(v, MEASURES.minus[1]), pair = [['Einnahmen', 'var(--c1)'], ['Ausgaben', 'var(--c2)']];
+      items.forEach((x, i) => { x.vs = [x.v, out[i].v]; });
+      const f = (x) => (x == null ? 'keine Daten' : cr(x));
+      chart = [h('div', { class: 'lst-legend' }, pair.map(([n, c]) => h('span', null, h('i', { style: { background: c } }), n))), columns(items, cr, null, m[0], pair),
+        h('details', null, h('summary', null, 'Als Tabelle'), table('chartBoth', [{ k: 'i', name: 'Zeitraum', f: (_, r) => r.full }, { k: 'plus', name: 'Einnahmen', f }, { k: 'minus', name: 'Ausgaben', f }],
+          items.map((x, i) => ({ i, full: x.full, plus: x.vs[0], minus: x.vs[1] })), { sort: 'i', limit: 1000 }))];
+    } else chart = [columns(items, m[2], S.measure === 'minus' ? 'var(--c2)' : 'var(--c1)', m[0]), asTable(items, m[0], m[2])];
     body.append(h('div', { class: 'lst-row' }, h('h4', null, 'Verlauf'),
       select(Object.entries(MEASURES).map(([k, x]) => [k, x[0]]), S.measure, (x) => setS('measure', x), 'Wert im Diagramm'), groupSel()),
-    columns(items, m[2], S.measure === 'minus' ? 'var(--c2)' : 'var(--c1)', m[0]), asTable(items, m[0], m[2]));
+    ...chart);
     const cats = byCat(byDesc(v.days));
     const list = (sign) => cats.map((c) => ({ name: c.name, v: c.items.reduce((a, e) => a + Math.max(0, sign * e.total), 0), n: c.items.filter((e) => sign * e.total > 0).reduce((a, e) => a + e.n, 0) })).filter((c) => c.v > 0).sort((a, b) => b.v - a.v);
     const inc = list(1), exp = list(-1);
