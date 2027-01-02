@@ -1,4 +1,7 @@
 [
+  { "datum": "2027-01-02", "modul": "alarm-assistent", "version": "1.18.2", "text": [
+    "Neu: Verlauf der Merkungen unter ⚙ → Gemerkte Einsatzarten. Jede Änderung steht dort mit Zeit, Einsatzart, Fenster und dem Stand davor. Mit „Wiederherstellen“ holst du eine gelöschte oder überschriebene Merkung zurück.",
+    "Verschwindet eine Merkung, ohne dass der Alarm-Assistent sie geändert hat (z. B. durch eine Wiederherstellung), steht sie dort gelb als „außerhalb entfernt“, ebenfalls mit „Wiederherstellen“."] },
   { "datum": "2027-01-02", "modul": "alarm-assistent", "version": "1.18.1", "text": [
     "Behoben: „Gemerktes löschen“ hat eine andere Merkung gelöscht, wenn für genau diese Variante nichts gemerkt war. Im Fenster von 695 ging so z. B. die geladene Merkung von 695+b verloren. Der Knopf erscheint jetzt nur noch, wenn genau diese Einsatzart gemerkt ist, und löscht nur diese.",
     "Nach dem Löschen gibt es einen Knopf „Rückgängig“."] },

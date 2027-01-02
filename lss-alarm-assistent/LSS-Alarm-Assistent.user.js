@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.18.1
+// @version      1.18.2
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.18.1';
+  const VERSION = '1.18.2';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -21,6 +21,8 @@
   const STORE_KEY = 'lssAlarmAssistent.v1';
   const REQ_KEY = 'lssAlarmAssistent.req.v1';   // kleine Ablage: Anforderungen je gesehener Einsatzart
   const REQ_MAX = 400;
+  const LOG_KEY = 'laaVerlauf';   // Verlauf der Merkungen (Name bewusst ohne „lss“: eine Wiederherstellung der Sicherung setzt ihn nicht mit zurück, so fällt sie auf)
+  const LOG_MAX = 150;
   const REQ_TTL = 14 * 24 * 3600 * 1000;
 
   /* ------------------------------------------------------------------ *
@@ -186,8 +188,27 @@
   // eigene Kopie der Einstellungen. Früher schrieb jedes Fenster seine ganze (evtl. veraltete) Kopie zurück und
   // löschte so Einsatzarten, die inzwischen in einem anderen Fenster gemerkt wurden.
   // patch(frisch) ändert nur, was sich wirklich geändert hat. Rückgabe: true = gespeichert
+  function readLog() { try { const l = JSON.parse(localStorage.getItem(LOG_KEY)); return l && Array.isArray(l.list) ? l : { list: [], keys: null }; } catch (e) { return { list: [], keys: null }; } }
+  function writeLog(l) { if (l.list.length > LOG_MAX) l.list = l.list.slice(-LOG_MAX); try { localStorage.setItem(LOG_KEY, JSON.stringify(l)); } catch (e) { /* Speicher voll: Verlauf ist verzichtbar */ } }
+  const sameEntry = (a, b) => JSON.stringify((a && a.picks) || null) === JSON.stringify((b && b.picks) || null) && JSON.stringify((a && a.extra) || null) === JSON.stringify((b && b.extra) || null);
+  const WIN = () => { try { const i = missionTypeInfo(); return (i ? 'Einsatzfenster ' + i.key : location.pathname); } catch (e) { return location.pathname; } };
+  // Fehlen Merkungen, die nach der letzten eigenen Änderung noch da waren, hat sie etwas außerhalb des Assistenten
+  // entfernt oder zurückgesetzt (z. B. eine Wiederherstellung). Das im Verlauf festhalten, samt altem Inhalt.
+  function checkOutside(learned) {
+    const l = readLog();
+    if (!l.keys) { l.keys = Object.keys(learned || {}); l.snap = learned || {}; writeLog(l); return; }
+    const gone = l.keys.filter((k) => !(learned || {})[k]);
+    const changed = Object.keys(learned || {}).filter((k) => l.snap && l.snap[k] && !sameEntry(l.snap[k], learned[k]));
+    if (!gone.length && !changed.length) return;
+    gone.forEach((k) => l.list.push({ t: Date.now(), key: k, act: 'außerhalb entfernt', old: (l.snap || {})[k] || null, win: WIN() }));
+    changed.forEach((k) => l.list.push({ t: Date.now(), key: k, act: 'außerhalb geändert', old: l.snap[k], win: WIN() }));
+    l.keys = Object.keys(learned || {}); l.snap = learned || {};
+    writeLog(l);
+  }
   function saveSettings(patch) {
     const fresh = loadSettings();
+    checkOutside(fresh.learned);
+    const beforeL = Object.assign({}, fresh.learned);
     if (patch) patch(fresh); else Object.assign(fresh, S, { learned: Object.assign({}, fresh.learned, S.learned) });
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(fresh));
@@ -199,10 +220,21 @@
       }
     }
     S = fresh;
+    // Verlauf: jede Änderung an Merkungen mit Fenster und altem Inhalt
+    const afterL = fresh.learned || {};
+    const keys = [...new Set(Object.keys(beforeL).concat(Object.keys(afterL)))];
+    const ch = keys.filter((k) => !sameEntry(beforeL[k], afterL[k]) || (!beforeL[k]) !== (!afterL[k]));
+    if (ch.length) {
+      const l = readLog();
+      ch.forEach((k) => l.list.push({ t: Date.now(), key: k, act: !afterL[k] ? 'gelöscht' : (!beforeL[k] ? 'neu gemerkt' : 'geändert'), old: beforeL[k] || null, neu: afterL[k] || null, win: WIN() }));
+      l.keys = Object.keys(afterL); l.snap = afterL;
+      writeLog(l);
+    }
     return true;
   }
   // Änderungen aus anderen Fenstern übernehmen
   window.addEventListener('storage', (e) => { if (e.key === STORE_KEY) S = loadSettings(); });
+  try { checkOutside(S.learned); } catch (e) { /* Verlauf ist verzichtbar */ }
 
   const norm = (s) => String(s || '').toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -2721,7 +2753,29 @@
           h('td', null, h('button', { class: 'laa-btn', onclick: () => { saveSettings((f) => { f.learned = Object.assign({}, f.learned); delete f.learned[key]; }); render(); } }, 'Löschen'))));
       });
       body.append(h('table', null, h('thead', null, h('tr', null, h('th', null, 'Einsatzart'), h('th', null, 'Name'), h('th', null, 'AAO'), h('th', null, ''))), tbody));
+      renderLog(body, cap);
     });
+  }
+  // Verlauf der Merkungen mit „Wiederherstellen“
+  function renderLog(body, cap) {
+    const l = readLog();
+    if (!l.list.length) return;
+    const fmtE = (e) => (e && e.picks ? Object.entries(e.picks).map(([id, n]) => n + '× ' + cap(id)).join(', ') : '–');
+    const tb = h('tbody');
+    l.list.slice().reverse().slice(0, 60).forEach((x) => {
+      const d = new Date(x.t);
+      tb.append(h('tr', null,
+        h('td', null, d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })),
+        h('td', null, x.key), h('td', { style: /außerhalb/.test(x.act) ? { color: '#f0b44c' } : null }, x.act), h('td', { class: 'muted' }, x.win || ''),
+        h('td', null, fmtE(x.old)),
+        h('td', null, x.old && x.old.picks ? h('button', { class: 'laa-btn', title: 'Den Stand vor dieser Änderung wieder als Merkung für ' + x.key + ' speichern', onclick: () => {
+          saveSettings((f) => { f.learned = Object.assign({}, f.learned, { [x.key]: Object.assign({}, x.old, { t: Date.now() }) }); });
+          render();
+        } }, 'Wiederherstellen') : null)));
+    });
+    body.append(h('h4', { style: { marginTop: '14px' } }, 'Verlauf'),
+      h('p', { class: 'muted' }, 'Jede Änderung an den Merkungen, mit dem Fenster, in dem sie passiert ist, und dem Stand davor. „außerhalb“ heißt: nicht über den Alarm-Assistenten geändert, z. B. durch eine Wiederherstellung.'),
+      h('table', null, h('thead', null, h('tr', null, h('th', null, 'Wann'), h('th', null, 'Einsatzart'), h('th', null, 'Was'), h('th', null, 'Wo'), h('th', null, 'Stand davor'), h('th', null, ''))), tb));
   }
 
   function renderSettings(body) {
