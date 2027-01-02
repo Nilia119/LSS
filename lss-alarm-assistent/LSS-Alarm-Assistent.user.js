@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.18.0
+// @version      1.18.1
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.18.0';
+  const VERSION = '1.18.1';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -2501,7 +2501,8 @@
           nLess ? nLess + ' Fahrzeug(e) zu viel: ' + fmt(vi.less) + ', bitte abwählen. ' : null,
           'Auswahl prüfen und mit „Für diese Einsatzart merken“ eine eigene Merkung für ' + info.key + ' anlegen.'));
       }
-      forgetBtn.style.display = learned ? '' : 'none';
+      // Nur eine Merkung genau dieser Einsatzart löschen lassen, nie die geladene einer anderen Variante
+      forgetBtn.style.display = learned && !plan.learnedVariant ? '' : 'none';
       addBtn.style.display = '';
       cmpBtn.style.display = learned ? '' : 'none';
       cmpBtn.classList.toggle('primary', cmpOpen);
@@ -2610,10 +2611,19 @@
       panel.status('Gemerkt für Einsatzart ' + info.key + (info.name ? ' (' + info.name + ')' : '') + '.', 'ok');
       refresh();
     };
-    forgetBtn.onclick = () => {
+    forgetBtn.onclick = async () => {
       const lf = findLearned(info);
-      saveSettings((f) => { f.learned = Object.assign({}, f.learned); delete f.learned[lf ? lf.key : info.key]; });
-      refresh();
+      // Früher wurde hier auch die Merkung der Grundart oder einer anderen Variante gelöscht, wenn für diese
+      // Variante nichts gemerkt war (z. B. 695+b beim Löschen in einem 695-Fenster)
+      if (!lf || lf.variant) { panel.status('Für Einsatzart ' + info.key + ' ist nichts gemerkt. Die geladene Merkung ' + (lf ? 'von ' + lf.key + ' ' : '') + 'bleibt erhalten. Löschen geht unter ⚙ → Gemerkte Einsatzarten.', 'warn'); return; }
+      const key = lf.key; const old = lf.entry;
+      saveSettings((f) => { f.learned = Object.assign({}, f.learned); delete f.learned[key]; });
+      await refresh();
+      panel.status('Merkung für Einsatzart ' + key + ' gelöscht. ', 'ok');
+      statusEl.append(h('button', { type: 'button', class: 'laa-btn', onclick: () => {
+        saveSettings((f) => { f.learned = Object.assign({}, f.learned); if (!f.learned[key]) f.learned[key] = old; });
+        refresh().then(() => panel.status('Merkung für Einsatzart ' + key + ' wiederhergestellt.', 'ok'));
+      } }, 'Rückgängig'));
     };
 
     try {

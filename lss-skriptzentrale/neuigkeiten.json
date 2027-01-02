@@ -1,4 +1,7 @@
 [
+  { "datum": "2027-01-02", "modul": "alarm-assistent", "version": "1.18.1", "text": [
+    "Behoben: „Gemerktes löschen“ hat eine andere Merkung gelöscht, wenn für genau diese Variante nichts gemerkt war. Im Fenster von 695 ging so z. B. die geladene Merkung von 695+b verloren. Der Knopf erscheint jetzt nur noch, wenn genau diese Einsatzart gemerkt ist, und löscht nur diese.",
+    "Nach dem Löschen gibt es einen Knopf „Rückgängig“."] },
   { "datum": "2027-01-02", "modul": "skriptzentrale", "version": "1.3.12", "text": [
     "Neuigkeiten verschwinden erst mit einem Klick auf „Verstanden“. Den Knopf gibt es jetzt auch im Reiter „Neuigkeiten“.",
     "Beim Einschalten eines Moduls kommen dessen alte Änderungen nicht mehr als neu."] },
