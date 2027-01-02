@@ -1,4 +1,7 @@
 [
+  { "datum": "2027-01-02", "modul": "sprechwunsch-assistent", "version": "0.5.2", "text": [
+    "Behoben: Das Fenster „Patient wird transportiert“ blieb nach dem letzten Sprechwunsch offen. Jetzt richtet sich der Assistent nach dem Spiel: Bietet es „Zum nächsten Fahrzeug im Status 5“ an, öffnet er dieses Fahrzeug, sonst schließt er das Fenster.",
+    "Klappt das Schließen einmal nicht, steht unter der Meldung ein kurzer Hinweis."] },
   { "datum": "2027-01-02", "modul": "alarm-assistent", "version": "1.18.0", "text": [
     "Neue Option „FuStW ersetzen“ (⚙ → Verhalten, eingeschaltet): Sind Polizeimotorräder oder Zivilstreifenwagen schneller als die vorgewählten FuStW, nimmt der Assistent sie stattdessen, aber nur so viele, wie der Einsatz erlaubt („… durch Polizeimotorräder ersetzt werden können“). Das gilt auch für gemerkte Einsatzarten mit einer normalen FuStW-AAO. FuStW (DGL) werden nie ersetzt. Motorräder und Zivilstreifen, die schon angehakt, auf Anfahrt oder vor Ort sind, zählen mit."] },
   { "datum": "2027-01-02", "modul": "skriptzentrale", "version": "1.3.11", "text": [

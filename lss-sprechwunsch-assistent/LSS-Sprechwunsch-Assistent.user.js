@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Sprechwunsch-Assistent
 // @namespace    lss-sprechwunsch-assistent
-// @version      0.5.1
+// @version      0.5.2
 // @description  Markiert im Sprechwunsch-Fenster das passende Krankenhaus bzw. bei Gefangenen die passende Zelle nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.5.1';
+  const VERSION = '0.5.2';
 
   /*
    * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
@@ -383,7 +383,7 @@
     }
     if (!tables.length && !cells.length) {
       // Spiel zeigt nach dem Anfahren evtl. das Fahrzeugfenster mit „Verstanden! …“
-      afterTransport((location.pathname.match(/^\/vehicles\/(\d+)/) || [])[1]);
+      afterTransport();
       return;
     }
     root.setAttribute('data-lsa-init', '1');
@@ -451,8 +451,8 @@
             row('Hotkey: markiertes Krankenhaus anfahren', keyIn('hotkey'), 'Wirkt nur im geöffneten Fahrzeugfenster und nur, wenn du die Taste drückst.'),
             row('Hotkey: nächster Vorschlag', keyIn('hotkeyNext')),
             row('Rangliste (Top 5) im Panel zeigen', check('showList')),
-            row('Nach dem Anfahren den nächsten Sprechwunsch öffnen', check('autoNext'), 'Öffnet nach „Verstanden! …“ das nächste Fahrzeug mit Status 5 (das älteste zuerst). Angefahren wird dort erst, wenn du es bestätigst.'),
-            row('Fenster nach dem letzten Sprechwunsch schließen', check('autoClose'), 'Nach „Verstanden! …“ geht das Fenster zu, wenn kein anderes Fahrzeug mehr Status 5 hat.'),
+            row('Nach dem Anfahren den nächsten Sprechwunsch öffnen', check('autoNext'), 'Folgt nach „Verstanden! …“ dem Link des Spiels „Zum nächsten Fahrzeug im Status 5“. Angefahren wird dort erst, wenn du es bestätigst.'),
+            row('Fenster nach dem letzten Sprechwunsch schließen', check('autoClose'), 'Nach „Verstanden! …“ geht das Fenster zu, wenn das Spiel keinen weiteren Sprechwunsch anbietet.'),
             row('Status 5 nicht blinken lassen (dauerhaft rot)', check('fms5Steady'), 'Gilt für Funk, Gebäudeleiste, Wachen und Einsätze. Auf der Hauptseite sofort nach dem Speichern, sonst beim nächsten Öffnen.'),
             row('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } },
               h('option', { value: 'dark', selected: t.theme !== 'light' }, 'Dunkel'), h('option', { value: 'light', selected: t.theme === 'light' }, 'Hell')))),
@@ -495,36 +495,50 @@
   }
 
   applyFms5Style();
-  /* ---------- Nach dem Anfahren: Fenster schließen, wenn kein Sprechwunsch mehr offen ---------- */
-  // Fahrzeuge mit Status 5 außer diesem: erst frisch vom Spiel, sonst aus der Funkliste der Hauptseite
-  async function otherTalkers(selfId) {
-    try {
-      const list = window.__lssData ? await window.__lssData.get('/api/vehicles', { force: true })
-        : await fetch('/api/vehicles', { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))));
-      if (Array.isArray(list)) return list.filter((v) => Number(v.fms_real) === 5 && String(v.id) !== String(selfId)).map((v) => String(v.id)).sort((a, b) => a - b);
-    } catch (e) { /* Ersatz unten */ }
-    try {
-      const box = window.parent.document.getElementById('radio_messages_important');
-      if (!box) return null;
-      return Array.from(new Set(Array.from(box.querySelectorAll('a[href*="/vehicles/"]')).map((a) => (a.getAttribute('href').match(/\/vehicles\/(\d+)/) || [])[1]).filter((x) => x && x !== String(selfId))));
-    } catch (e) { return null; }
+  /* ---------- Nach dem Anfahren: nächsten Sprechwunsch öffnen oder Fenster schließen ---------- */
+  // Das Spiel bietet nach dem Anfahren „Zum nächsten Fahrzeug im Status 5“ an, wenn noch einer offen ist.
+  // Fehlt der Link, war es der letzte Sprechwunsch.
+  function closeGameWindow() {
+    const wins = [];
+    try { if (window.parent !== window) wins.push(window.parent); } catch (e) { /* fremde Seite */ }
+    try { if (window.top !== window && wins.indexOf(window.top) < 0) wins.push(window.top); } catch (e) { /* fremde Seite */ }
+    for (const w of wins) {
+      try { if (typeof w.lightboxClose === 'function') { w.lightboxClose(); return true; } } catch (e) { /* weiter */ }
+      try {
+        const x = w.document.querySelector('#lightbox_close, .lightbox_close, #lightbox_box [class*="close"]');
+        if (x) { x.click(); return true; }
+      } catch (e) { /* weiter */ }
+    }
+    return false;
   }
-  async function afterTransport(selfId) {
+  function afterNote(text) {
+    ensureStyle();
+    const old = document.getElementById('lsa-after'); if (old) old.remove();
+    const box = document.querySelector('.alert-success') || document.querySelector('h1');
+    const el = h('div', { id: 'lsa-after', class: themeClass(), style: { font: '12px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif', color: 'var(--fg2)', margin: '6px 0' } }, 'Sprechwunsch-Assistent: ' + text);
+    if (box) box.after(el); else document.body.prepend(el);
+  }
+  async function afterTransport() {
     if (!S.autoClose && !S.autoNext) return;
-    let inLightbox = false;
-    try { inLightbox = window.parent !== window && /^lightbox_iframe/.test(window.frameElement.id) && typeof window.parent.lightboxClose === 'function'; } catch (e) { inLightbox = false; }
-    if (!inLightbox) return;
+    let framed = false;
+    try { framed = window.parent !== window; } catch (e) { framed = true; }
+    if (!framed) return; // eigener Browser-Tab: nichts schließen
     // nur nach „Verstanden! …“, nicht bei Fehlern
-    if (!Array.from(document.querySelectorAll('.alert-success, .alert')).some((a) => /Verstanden/i.test(a.textContent) && !/alert-danger/.test(a.className))) return;
-    await new Promise((ok) => setTimeout(ok, 800)); // falls das Spiel selbst zum nächsten Sprechwunsch weiterleitet
-    const ids = await otherTalkers(selfId);
-    if (!ids) return; // unklar: Fenster bleibt offen
-    if (ids.length && S.autoNext) { location.href = '/vehicles/' + ids[0]; return; }
-    if (!ids.length && S.autoClose) { try { window.parent.lightboxClose(); } catch (e) { /* Fenster bleibt offen */ } }
+    const ok = Array.from(document.querySelectorAll('.alert')).some((x) => /Verstanden/i.test(x.textContent) && !/alert-danger/.test(x.className));
+    if (!ok || document.querySelector('.alert-danger')) return;
+    const next = Array.from(document.querySelectorAll('a[href]')).find((x) => /nächste[nm]? Fahrzeug.*Status\s*5/i.test(x.textContent.replace(/\s+/g, ' ')));
+    if (next) {
+      if (!S.autoNext) return;
+      const to = new URL(next.href, location.href);
+      if (to.origin === location.origin && to.pathname !== location.pathname) { afterNote('öffne den nächsten Sprechwunsch …'); location.replace(to.href); }
+      return;
+    }
+    if (!S.autoClose) return;
+    if (!closeGameWindow()) afterNote('Fenster konnte nicht geschlossen werden (kein Spielfenster gefunden).');
   }
 
   const afterMatch = location.pathname.match(/^\/vehicles\/(\d+)\/(patient|gefangener|prisoner)\/\d+/);
-  if (afterMatch) afterTransport(afterMatch[1]);
+  if (afterMatch) afterTransport();
   else if (/^\/vehicles\/\d+\/?$/.test(location.pathname)) initVehicle();
   else if (window.top === window && (location.pathname === '/' || location.pathname === '')) addProfileEntry();
 
