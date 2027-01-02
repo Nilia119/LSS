@@ -100,7 +100,8 @@
   const NEWS_KEY = 'lssSkriptzentrale.neuigkeiten';
   const newsId = (n) => n.modul + ' ' + n.version;
   function newsSeen() { try { const a = JSON.parse(localStorage.getItem(NEWS_KEY)); return Array.isArray(a) ? a : null; } catch (e) { return null; } }
-  function saveNewsSeen(list) { try { localStorage.setItem(NEWS_KEY, JSON.stringify(list.map(newsId))); } catch (e) { /* Speicher voll: dann kommt die Meldung noch einmal */ } }
+  // Nur ergänzen, nie ersetzen: Ein zweiter Tab mit älterer Version kennt die neuesten Einträge nicht und würde sie sonst wieder als ungelesen hinterlassen
+  function saveNewsSeen(list) { try { localStorage.setItem(NEWS_KEY, JSON.stringify([...new Set((newsSeen() || []).concat(list.map(newsId)))])); } catch (e) { /* Speicher voll: dann kommt die Meldung noch einmal */ } }
   if (!newsSeen()) {
     const isNew = !Object.keys(SAFE.collect()).length;
     // Wer die Skriptzentrale schon nutzt, sieht beim ersten Mal nur den neuesten Tag, nicht die ganze Liste
@@ -959,7 +960,7 @@
   async function applyXlsx({ local, stat, use }) {
     if (stat && window.__lssStatistik) await window.__lssStatistik.importJson(JSON.stringify(stat));
     if (use && window.__lssAuslastung) await window.__lssAuslastung.importData(use);
-    for (const [k, v] of Object.entries(local)) localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(local)) if (k !== NEWS_KEY) localStorage.setItem(k, v);   // gezeigte Neuigkeiten nicht auf den alten Stand zurücksetzen
     CFG = loadCfg();
     SAFE.run();
   }
@@ -1256,8 +1257,19 @@
 
   /* ---------- Neuigkeiten ----------
    * Die Texte stehen in neuigkeiten.json. Nach einem Update erscheint einmal eine Meldung unten rechts,
-   * bis sie bestätigt oder der Reiter „Neuigkeiten“ geöffnet wurde.
+   * bis sie bestätigt oder der Reiter „Neuigkeiten“ geöffnet wurde. War sie 10 Sekunden zu sehen, gelten ihre
+   * Einträge auch ohne Klick als gezeigt und kommen nach dem nächsten Laden oder Update nicht noch einmal.
    */
+  let newsShown = [];   // Einträge der Meldung auf dieser Seite, damit der Reiter sie weiter als „neu“ markiert
+  function countShown(list) {
+    let sec = 0;
+    const iv = setInterval(() => {
+      if (!document.getElementById('lsz-news')) { clearInterval(iv); return; }
+      if (document.hidden || ++sec < 10) return;
+      clearInterval(iv);
+      saveNewsSeen(list);
+    }, 1000);
+  }
   const newsName = (n) => (MODULES.find((m) => m.id === n.modul) || { name: 'Skriptzentrale' }).name;
   const newsList = (n) => h('ul', null, n.text.map((t) => h('li', null, t)));
   function unseenNews() { const seen = newsSeen() || []; return NEWS.filter((n) => !seen.includes(newsId(n))); }
@@ -1291,11 +1303,14 @@
         h('button', { class: 'lsz-btn primary', onclick: () => { saveNewsSeen(NEWS); closeNews(); } }, 'Verstanden'),
         h('button', { class: 'lsz-btn', onclick: () => openUI('news') }, 'Alle Neuigkeiten'),
         off.length ? h('button', { class: 'lsz-btn', onclick: () => { saveNewsSeen(NEWS); closeNews(); openUI('ext'); } }, 'Erweiterungen einschalten') : null)));
+    newsShown = list;
+    countShown(list);
   }
   window.addEventListener('storage', (e) => { if (e.key === NEWS_KEY && !unseenNews().length) closeNews(); });   // in einem anderen Tab bestätigt
 
   function renderNews(body) {
-    const fresh = unseenNews();
+    const fresh = unseenNews().concat(newsShown);
+    newsShown = [];
     const LATEST = 3;
     const chip = (list) => (list.some((n) => fresh.includes(n)) ? h('span', { class: 'lsz-chip new' }, 'neu') : null);
     const entry = (list) => h('div', { class: 'lsz-news' }, h('b', null, newsName(list[0])), ' ',

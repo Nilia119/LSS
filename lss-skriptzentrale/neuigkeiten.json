@@ -1,4 +1,6 @@
 [
+  { "datum": "2027-01-02", "modul": "skriptzentrale", "version": "1.3.11", "text": [
+    "Schon gezeigte Neuigkeiten erscheinen nicht mehr erneut. Auch ohne Klick auf „Verstanden“ gelten sie nach 10 Sekunden als gezeigt."] },
   { "datum": "2027-01-02", "modul": "sprechwunsch-assistent", "version": "0.5.1", "text": [
     "Neu: Nach dem Anfahren öffnet sich das nächste Fahrzeug mit Sprechwunsch (das älteste zuerst). Angefahren wird dort erst, wenn du es bestätigst.",
     "Beides ist einzeln abschaltbar unter Einstellungen → Bedienung: „Nach dem Anfahren den nächsten Sprechwunsch öffnen“ und „Fenster nach dem letzten Sprechwunsch schließen“."] },
