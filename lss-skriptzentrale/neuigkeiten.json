@@ -1,4 +1,7 @@
 [
+  { "datum": "2027-01-02", "modul": "sprechwunsch-assistent", "version": "0.5.1", "text": [
+    "Neu: Nach dem Anfahren öffnet sich das nächste Fahrzeug mit Sprechwunsch (das älteste zuerst). Angefahren wird dort erst, wenn du es bestätigst.",
+    "Beides ist einzeln abschaltbar unter Einstellungen → Bedienung: „Nach dem Anfahren den nächsten Sprechwunsch öffnen“ und „Fenster nach dem letzten Sprechwunsch schließen“."] },
   { "datum": "2027-01-02", "modul": "sprechwunsch-assistent", "version": "0.5.0", "text": [
     "Nach dem letzten Sprechwunsch schließt sich das Fenster „Patient wird transportiert“ von selbst. Hat noch ein anderes Fahrzeug Status 5, bleibt es offen.",
     "Abschalten unter Einstellungen → Bedienung → „Fenster nach dem letzten Sprechwunsch schließen“."] },
