@@ -1,4 +1,7 @@
 [
+  { "datum": "2027-01-02", "modul": "sprechwunsch-assistent", "version": "0.5.0", "text": [
+    "Nach dem letzten Sprechwunsch schließt sich das Fenster „Patient wird transportiert“ von selbst. Hat noch ein anderes Fahrzeug Status 5, bleibt es offen.",
+    "Abschalten unter Einstellungen → Bedienung → „Fenster nach dem letzten Sprechwunsch schließen“."] },
   { "datum": "2027-01-01", "modul": "alarm-assistent", "version": "1.17.17", "text": [
     "Gemerkte Gruppen-AAO alarmieren wieder genau ihre Fahrzeuge. Bringt ein gemerkter Knopf wie „X 3xFuStW+DGL“ einen DGL mit, bleibt er ausgewählt, auch wenn der Einsatz keinen DGL verlangt. Bisher wurde er abgewählt und durch einen normalen FuStW ersetzt. Die Höchstzahl für DGL gilt nur noch dort, wo der Assistent selbst aussucht: bei „schnellstes statt …“, bei Vorschlägen aus den Anforderungen und beim Auffüllen."] },
   { "datum": "2027-01-01", "modul": "statistik", "version": "0.10.0", "text": [

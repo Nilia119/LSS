@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Sprechwunsch-Assistent
 // @namespace    lss-sprechwunsch-assistent
-// @version      0.4.1
+// @version      0.5.0
 // @description  Markiert im Sprechwunsch-Fenster das passende Krankenhaus bzw. bei Gefangenen die passende Zelle nach deinen Regeln: Fachabteilung, dann Abgabe, dann Entfernung. Angefahren wird nur, wenn du selbst klickst oder den Hotkey drückst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.4.1';
+  const VERSION = '0.5.0';
 
   /*
    * Wichtig: Dieses Script arbeitet nur im gerade geöffneten Fahrzeugfenster.
@@ -41,6 +41,7 @@
     hotkey: 'Enter',       // Taste: Vorschlag anfahren (leer = aus)
     hotkeyNext: 'n',       // Taste: zum nächsten Vorschlag wechseln
     showList: true,        // Rangliste im Panel zeigen
+    autoClose: true,       // nach dem letzten Sprechwunsch das Fenster schließen
     fms5Steady: true,      // Status 5 nirgends blinken lassen, dauerhaft rot
   };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -379,7 +380,11 @@
       if (tables.length || cells.length) break;
       await new Promise((ok) => setTimeout(ok, 200));
     }
-    if (!tables.length && !cells.length) return;
+    if (!tables.length && !cells.length) {
+      // Spiel zeigt nach dem Anfahren evtl. das Fahrzeugfenster mit „Verstanden! …“
+      afterTransport((location.pathname.match(/^\/vehicles\/(\d+)/) || [])[1]);
+      return;
+    }
     root.setAttribute('data-lsa-init', '1');
     ensureStyle();
     mode = tables.length ? 'hospital' : 'cells';
@@ -445,6 +450,7 @@
             row('Hotkey: markiertes Krankenhaus anfahren', keyIn('hotkey'), 'Wirkt nur im geöffneten Fahrzeugfenster und nur, wenn du die Taste drückst.'),
             row('Hotkey: nächster Vorschlag', keyIn('hotkeyNext')),
             row('Rangliste (Top 5) im Panel zeigen', check('showList')),
+            row('Fenster nach dem letzten Sprechwunsch schließen', check('autoClose'), 'Nach „Verstanden! …“ geht das Fenster zu, wenn kein anderes Fahrzeug mehr Status 5 hat.'),
             row('Status 5 nicht blinken lassen (dauerhaft rot)', check('fms5Steady'), 'Gilt für Funk, Gebäudeleiste, Wachen und Einsätze. Auf der Hauptseite sofort nach dem Speichern, sonst beim nächsten Öffnen.'),
             row('Darstellung', h('select', { onchange: (e) => { t.theme = e.target.value; } },
               h('option', { value: 'dark', selected: t.theme !== 'light' }, 'Dunkel'), h('option', { value: 'light', selected: t.theme === 'light' }, 'Hell')))),
@@ -487,7 +493,36 @@
   }
 
   applyFms5Style();
-  if (/^\/vehicles\/\d+\/?$/.test(location.pathname)) initVehicle();
+  /* ---------- Nach dem Anfahren: Fenster schließen, wenn kein Sprechwunsch mehr offen ---------- */
+  // Fahrzeuge mit Status 5 außer diesem: erst frisch vom Spiel, sonst aus der Funkliste der Hauptseite
+  async function otherTalkers(selfId) {
+    try {
+      const list = window.__lssData ? await window.__lssData.get('/api/vehicles', { force: true })
+        : await fetch('/api/vehicles', { credentials: 'include' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))));
+      if (Array.isArray(list)) return list.filter((v) => Number(v.fms_real) === 5 && String(v.id) !== String(selfId)).length;
+    } catch (e) { /* Ersatz unten */ }
+    try {
+      const box = window.parent.document.getElementById('radio_messages_important');
+      if (!box) return null;
+      const ids = new Set(Array.from(box.querySelectorAll('a[href*="/vehicles/"]')).map((a) => (a.getAttribute('href').match(/\/vehicles\/(\d+)/) || [])[1]).filter((x) => x && x !== String(selfId)));
+      return ids.size;
+    } catch (e) { return null; }
+  }
+  async function afterTransport(selfId) {
+    if (!S.autoClose) return;
+    let inLightbox = false;
+    try { inLightbox = window.parent !== window && /^lightbox_iframe/.test(window.frameElement.id) && typeof window.parent.lightboxClose === 'function'; } catch (e) { inLightbox = false; }
+    if (!inLightbox) return;
+    // nur nach „Verstanden! …“, nicht bei Fehlern
+    if (!Array.from(document.querySelectorAll('.alert-success, .alert')).some((a) => /Verstanden/i.test(a.textContent) && !/alert-danger/.test(a.className))) return;
+    await new Promise((ok) => setTimeout(ok, 800)); // falls das Spiel selbst zum nächsten Sprechwunsch weiterleitet
+    const n = await otherTalkers(selfId);
+    if (n === 0) { try { window.parent.lightboxClose(); } catch (e) { /* Fenster bleibt offen */ } }
+  }
+
+  const afterMatch = location.pathname.match(/^\/vehicles\/(\d+)\/(patient|gefangener|prisoner)\/\d+/);
+  if (afterMatch) afterTransport(afterMatch[1]);
+  else if (/^\/vehicles\/\d+\/?$/.test(location.pathname)) initVehicle();
   else if (window.top === window && (location.pathname === '/' || location.pathname === '')) addProfileEntry();
 
   // Für Tests ohne Spiel
