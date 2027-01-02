@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS Alarm-Assistent
 // @namespace    lss-alarm-assistent
-// @version      1.17.17
+// @version      1.18.0
 // @description  Wählt im Einsatzfenster anhand der Einsatzart passende AAO-Einträge vor. Alarmiert wird nie automatisch: den Alarm-Knopf drückst du selbst.
 // @include      https://www.leitstellenspiel.de/*
 // @include      https://leitstellenspiel.de/*
@@ -11,7 +11,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '1.17.17';
+  const VERSION = '1.18.0';
 
   /*
    * Wichtig: Dieses Script klickt höchstens AAO-Knöpfe (die wählen im Spiel nur
@@ -154,6 +154,7 @@
     useMissing: true,        // bei laufenden Einsätzen „Fehlende Fahrzeuge“ auswerten
     subtractDriving: true,   // eigene Fahrzeuge auf Anfahrt von den fehlenden abziehen
     learnedFastest: true,
+    policeSwap: true,        // FuStW durch schnellere Polizeimotorräder/Zivilstreifenwagen ersetzen, soweit der Einsatz es erlaubt
     noSubst: null,           // null = Vorgabe DEFAULT_NO_SUBST
     rdHeli: true,            // Hubschrauber (RTH, RTH Winde, ITH) trotz „Rettungsdienst nie vorwählen“ erlauben
     aaoSwap: 'RTH: RTHI',    // AAO durch andere AAO ersetzen, wenn deren Fahrzeug schneller ist („AAO: Ersatz-AAO, …“)    // gemerkte Einzel-AAO: schnellstes gleichwertiges Fahrzeug nehmen (auch anderer Organisationen)
@@ -744,17 +745,29 @@
       const hit = req.find((r) => norm(r.label) === nl) || req.filter((r) => norm(r.label).startsWith(nl) || nl.startsWith(norm(r.label))).sort((x, y) => x.label.length - y.label.length)[0];
       if (hit) hit.chance = p;
     });
-    return { name, req, water, chances: Object.fromEntries(chances), patients };
+    // „Weitere Informationen“: wie viele FuStW durch Polizeimotorräder bzw. Zivilstreifenwagen ersetzt werden dürfen (-1 = alle)
+    const police = { moto: 0, civil: 0 };
+    doc.querySelectorAll('tr').forEach((tr) => {
+      const td = tr.querySelectorAll('td');
+      if (td.length < 2) return;
+      const a = td[0].textContent.replace(/\s+/g, ' ').trim();
+      const v = td[1].textContent.replace(/\s+/g, ' ').trim();
+      const n = /^ja$/i.test(v) ? -1 : (/^\d+$/.test(v) ? Number(v) : 0);
+      if (!n) return;
+      if (/^Polizeimotorrad kann Funkstreifenwagen ersetzen/i.test(a) || /Funkstreifenwagen.*durch Polizeimotorr(ä|ae)der ersetzt/i.test(a)) police.moto = n;
+      else if (/^Zivilstreifenwagen kann Funkstreifenwagen ersetzen/i.test(a) || /Funkstreifenwagen.*durch Zivilstreifenwagen ersetzt/i.test(a)) police.civil = n;
+    });
+    return { name, req, water, chances: Object.fromEntries(chances), patients, police };
   }
 
   async function loadRequirements(info, needChances) {
     const cache = readReqCache();
     const hit = cache[info.key];
-    if (hit && Date.now() - hit.t < REQ_TTL && (!needChances || (hit.chances && hit.patients))) return hit;
+    if (hit && hit.police && Date.now() - hit.t < REQ_TTL && (!needChances || (hit.chances && hit.patients))) return hit;
     const res = await fetch(info.helpUrl, { credentials: 'same-origin' });
     if (!res.ok) throw new Error('Einsatz-Hilfeseite: HTTP ' + res.status);
     const parsed = parseHelpPage(await res.text());
-    const entry = { t: Date.now(), name: parsed.name || info.name, req: parsed.req, water: parsed.water, chances: parsed.chances, patients: parsed.patients };
+    const entry = { t: Date.now(), name: parsed.name || info.name, req: parsed.req, water: parsed.water, chances: parsed.chances, patients: parsed.patients, police: parsed.police };
     cache[info.key] = entry;
     writeReqCache(cache);
     return entry;
@@ -1358,6 +1371,56 @@
     });
     return n;
   };
+  // Angehakte FuStW (nie FuStW (DGL)) durch schnellere Polizeimotorräder/Zivilstreifenwagen ersetzen,
+  // höchstens so viele, wie der Einsatz erlaubt (abzüglich der schon angehakten, auf Anfahrt oder vor Ort)
+  const POLICE_FUSTW = ['32', '184'];
+  async function swapPolice(plan, before) {
+    plan.policeSwapped = null;
+    if (S.policeSwap === false) return;
+    const info = missionTypeInfo();
+    if (!info) return;
+    let reqs;
+    try { reqs = await loadRequirements(info); } catch (e) { return; }
+    const pol = reqs && reqs.police;
+    if (!pol || (!pol.moto && !pol.civil)) return;
+    const ticked = () => Array.from(document.querySelectorAll('.vehicle_checkbox:checked'));
+    const typeOfC = (c) => String(c.getAttribute('vehicle_type_id'));
+    const fustwNeed = (reqs.req.find((r) => r.label === 'Funkstreifenwagen') || { n: 0 }).n;
+    const capOf = (n) => (n < 0 ? Math.max(fustwNeed, ticked().filter((c) => POLICE_FUSTW.includes(typeOfC(c))).length) : n);
+    const left = { '95': capOf(pol.moto), '98': capOf(pol.civil) };
+    // schon angehakt
+    ticked().forEach((c) => { const t = typeOfC(c); if (left[t] != null) left[t]--; });
+    // schon auf Anfahrt oder vor Ort
+    const ids = Array.from(document.querySelectorAll('#mission_vehicle_driving tbody tr a[href*="/vehicles/"], #mission_vehicle_at_mission tbody tr a[href*="/vehicles/"]'))
+      .map((a) => ((a.getAttribute('href') || '').match(/\/vehicles\/(\d+)/) || [])[1]).filter(Boolean);
+    if (ids.length) {
+      try {
+        const vehicles = await lssJson('/api/vehicles');
+        const typeOf = new Map((Array.isArray(vehicles) ? vehicles : []).map((v) => [String(v.id), String(v.vehicle_type)]));
+        [...new Set(ids)].forEach((id) => { const t = typeOf.get(id); if (left[t] != null) left[t]--; });
+      } catch (e) { return; }
+    }
+    const sortOf = (c, i) => { const sv = Number((document.getElementById('vehicle_sort_' + c.value) || { getAttribute: () => null }).getAttribute('sortvalue')); return Number.isFinite(sv) && sv > 0 ? sv : 1e9 + i; };
+    const done = { '95': 0, '98': 0 };
+    for (let guard = 0; guard < 30; guard++) {
+      const allowed = Object.keys(left).filter((t) => left[t] > 0);
+      if (!allowed.length) break;
+      // langsamster vom Assistenten angehakter FuStW
+      const all = Array.from(document.querySelectorAll('.vehicle_checkbox'));
+      const mine = all.map((c, i) => ({ c, t: sortOf(c, i) })).filter((x) => x.c.checked && !before.has(x.c.value || x.c.id) && POLICE_FUSTW.includes(typeOfC(x.c))).sort((a, b) => b.t - a.t);
+      const cand = all.map((c, i) => ({ c, t: sortOf(c, i) })).filter((x) => !x.c.checked && !x.c.disabled && allowed.includes(typeOfC(x.c))).sort((a, b) => a.t - b.t);
+      if (!mine.length || !cand.length || !(cand[0].t < mine[0].t)) break;
+      const ty = typeOfC(cand[0].c);
+      cand[0].c.click();
+      await sleep(60);
+      if (!cand[0].c.checked) { left[ty] = 0; continue; } // Spiel nimmt den Haken nicht an
+      mine[0].c.click();
+      await sleep(60);
+      left[ty]--; done[ty]++;
+    }
+    const txt = Object.keys(done).filter((t) => done[t]).map((t) => done[t] + '× ' + LSS_TYPES[t]);
+    if (txt.length) plan.policeSwapped = txt.join(' und ') + ' statt FuStW (schneller, vom Einsatz erlaubt)';
+  }
   // Überzählige DGL u. Ä. abwählen und, wo sie als FuStW gezählt hätten, durch das schnellste freie FuStW ersetzen
   async function enforceCaps(plan, before) {
     if (!plan.caps) return;
@@ -2006,6 +2069,8 @@
         const ws = plan.steps.filter((st) => st.deferred);
         if (ws.length) { await clickPlan({ steps: ws, caps: plan.caps, noGroup: true }); ws.forEach((st) => { st.deferred = false; }); got = checkedIds().size - before.size; }
       }
+      await swapPolice(plan, before);
+      const polTxt = plan.policeSwapped ? ' ' + plan.policeSwapped + '.' : '';
       const missing = [];
       // Meldungen des Spiels können vor dem Nachladen gekommen sein: was inzwischen angehakt ist, nicht mehr als fehlend zeigen
       const typesOfName = (name) => {
@@ -2096,10 +2161,10 @@
       const openMsgs = openItems.length ? ['Es fehlen: ' + openItems.join(', ')] : [];
       const allOk = !missing.length && !(want != null && got < wantNow()) && !plan.steps.some((st) => st.missing);
       if (allOk) {
-        panel.status('✓ Alles vorgewählt: ' + got + ' Fahrzeug(e)' + (reloaded ? ' (nach Nachladen)' : '') + '.' + limitText(limited) + ' Prüfen und selbst alarmieren.', 'ok');
+        panel.status('✓ Alles vorgewählt: ' + got + ' Fahrzeug(e)' + (reloaded ? ' (nach Nachladen)' : '') + '.' + polTxt + limitText(limited) + ' Prüfen und selbst alarmieren.', 'ok');
         return;
       }
-      panel.status((openMsgs.length ? 'Spiel meldet: ' + openMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + (plan.capped ? plan.capped.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + short + limitText(limited) + ' Prüfen und selbst alarmieren.' +
+      panel.status((openMsgs.length ? 'Spiel meldet: ' + openMsgs.join(' | ') + ' – ' : '') + (picks.length ? 'Schnellste: ' + picks.join('; ') + '. ' : '') + trimTxt + (plan.capped ? plan.capped.join('; ') + '. ' : '') + got + ' Fahrzeug(e) vorgewählt' + (reloaded ? ' (nach Nachladen)' : '') + '.' + polTxt + short + limitText(limited) + ' Prüfen und selbst alarmieren.' +
         (plan.steps.some((s) => s.missing) ? ' Achtung: nicht alle AAO-Knöpfe gefunden.' : ''), (short || openMsgs.length) ? 'warn' : 'muted');
     } finally { GAME_MSGS = null; applying = false; if (typeof onApplied === 'function') onApplied(); }
   }
@@ -2675,6 +2740,7 @@
         h('span', { class: 'muted' }, ' Feld anklicken und Taste drücken, Esc = aus. Wirkt nicht in Textfeldern.'))),
       field('', chk('rdHeli', 'Hubschrauber (RTH, RTH Winde, ITH) trotzdem vorwählen, RTW, NEF usw. bleiben ausgenommen')),
       field('Gleichwertige Fahrzeuge', chk('learnedFastest', 'statt einer Einzel-AAO (z. B. „DLK“, „GW-S“) das schnellste Fahrzeug aus der Liste „Ersatzfahrzeuge“ nehmen, auch von anderen Organisationen (gemerkte Einsatzarten und Vorschläge)')),
+      field('FuStW ersetzen', chk('policeSwap', 'angehakte FuStW automatisch durch schnellere Polizeimotorräder oder Zivilstreifenwagen ersetzen, aber nur so viele, wie der Einsatz erlaubt („… durch Polizeimotorräder ersetzt werden können“). FuStW (DGL) bleiben immer.')),
       field('Popup „Es fehlen …“', chk('suppressAlert', 'nicht als Browser-Meldung zeigen, sondern im Feld des Assistenten')),
       field('', chk('subtractDriving', 'eigene Fahrzeuge auf Anfahrt davon abziehen (das Spiel zählt bei „fehlt“ nur Fahrzeuge vor Ort)')),
       field('Vorschläge', chk('onlyLearned', 'nur gemerkte Einsatzarten vorwählen (keine eigenen Vorschläge aus Einsatz-AAO oder Anforderungen)')),
@@ -2749,7 +2815,7 @@
           localStorage.removeItem(STORE_KEY); localStorage.removeItem(REQ_KEY); S = loadSettings(); render();
         } }, 'Alles zurücksetzen'))));
     setFoot(h('button', { class: 'laa-btn primary', onclick: () => {
-      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'learnedFastest', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace', 'rdHeli', 'aaoSwap', 'noSubst', 'maxPerAlarm', 'rdButton', 'rdRules'];
+      const keys = ['autoSelect', 'onlyIfEmpty', 'useMissing', 'subtractDriving', 'learnedFastest', 'policeSwap', 'hotkey', 'suppressAlert', 'onlyLearned', 'useNameAao', 'noRd', 'loadAll', 'chanceMin', 'learnHint', 'theme', 'fastest', 'replace', 'rdHeli', 'aaoSwap', 'noSubst', 'maxPerAlarm', 'rdButton', 'rdRules'];
       saveSettings((f) => { keys.forEach((k) => { f[k] = t[k]; }); });
       const box = document.getElementById('laa-box'); if (box) box.className = themeClass();
       setFoot(h('span', null, 'Gespeichert.'));

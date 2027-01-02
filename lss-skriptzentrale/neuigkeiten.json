@@ -1,4 +1,6 @@
 [
+  { "datum": "2027-01-02", "modul": "alarm-assistent", "version": "1.18.0", "text": [
+    "Neue Option „FuStW ersetzen“ (⚙ → Verhalten, eingeschaltet): Sind Polizeimotorräder oder Zivilstreifenwagen schneller als die vorgewählten FuStW, nimmt der Assistent sie stattdessen, aber nur so viele, wie der Einsatz erlaubt („… durch Polizeimotorräder ersetzt werden können“). Das gilt auch für gemerkte Einsatzarten mit einer normalen FuStW-AAO. FuStW (DGL) werden nie ersetzt. Motorräder und Zivilstreifen, die schon angehakt, auf Anfahrt oder vor Ort sind, zählen mit."] },
   { "datum": "2027-01-02", "modul": "skriptzentrale", "version": "1.3.11", "text": [
     "Schon gezeigte Neuigkeiten erscheinen nicht mehr erneut. Auch ohne Klick auf „Verstanden“ gelten sie nach 10 Sekunden als gezeigt."] },
   { "datum": "2027-01-02", "modul": "sprechwunsch-assistent", "version": "0.5.1", "text": [
