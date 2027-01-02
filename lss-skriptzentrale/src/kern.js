@@ -1256,20 +1256,9 @@
   }
 
   /* ---------- Neuigkeiten ----------
-   * Die Texte stehen in neuigkeiten.json. Nach einem Update erscheint einmal eine Meldung unten rechts,
-   * bis sie bestätigt oder der Reiter „Neuigkeiten“ geöffnet wurde. War sie 10 Sekunden zu sehen, gelten ihre
-   * Einträge auch ohne Klick als gezeigt und kommen nach dem nächsten Laden oder Update nicht noch einmal.
+   * Die Texte stehen in neuigkeiten.json. Nach einem Update erscheint eine Meldung unten rechts,
+   * und zwar bei jedem Laden wieder, bis jemand „Verstanden“ klickt (in der Meldung oder im Reiter „Neuigkeiten“).
    */
-  let newsShown = [];   // Einträge der Meldung auf dieser Seite, damit der Reiter sie weiter als „neu“ markiert
-  function countShown(list) {
-    let sec = 0;
-    const iv = setInterval(() => {
-      if (!document.getElementById('lsz-news')) { clearInterval(iv); return; }
-      if (document.hidden || ++sec < 10) return;
-      clearInterval(iv);
-      saveNewsSeen(list);
-    }, 1000);
-  }
   const newsName = (n) => (MODULES.find((m) => m.id === n.modul) || { name: 'Skriptzentrale' }).name;
   const newsList = (n) => h('ul', null, n.text.map((t) => h('li', null, t)));
   function unseenNews() { const seen = newsSeen() || []; return NEWS.filter((n) => !seen.includes(newsId(n))); }
@@ -1291,6 +1280,9 @@
     // aus, deshalb wird ihr erster Eintrag trotzdem gemeldet.
     const isIntro = (n, m) => !!(m && m.ext && !isOn(m) && n.erste);
     const list = unseenNews().filter((n) => { const m = MODULES.find((x) => x.id === n.modul); return !m || isOn(m) || isIntro(n, m); });
+    // Nicht gemeldete Einträge gelten als erledigt, sonst kämen sie als alte Punkte hoch, sobald das Modul eingeschaltet wird
+    const silent = unseenNews().filter((n) => !list.includes(n));
+    if (silent.length) saveNewsSeen(silent);
     const off = list.filter((n) => isIntro(n, MODULES.find((x) => x.id === n.modul)));
     if (!list.length || ['lsz-news', 'lsz-hello', 'lsz-overlay'].some((id) => document.getElementById(id))) return;
     const ask = document.getElementById('lsz-ask');
@@ -1303,14 +1295,11 @@
         h('button', { class: 'lsz-btn primary', onclick: () => { saveNewsSeen(NEWS); closeNews(); } }, 'Verstanden'),
         h('button', { class: 'lsz-btn', onclick: () => openUI('news') }, 'Alle Neuigkeiten'),
         off.length ? h('button', { class: 'lsz-btn', onclick: () => { saveNewsSeen(NEWS); closeNews(); openUI('ext'); } }, 'Erweiterungen einschalten') : null)));
-    newsShown = list;
-    countShown(list);
   }
   window.addEventListener('storage', (e) => { if (e.key === NEWS_KEY && !unseenNews().length) closeNews(); });   // in einem anderen Tab bestätigt
 
   function renderNews(body) {
-    const fresh = unseenNews().concat(newsShown);
-    newsShown = [];
+    const fresh = unseenNews();
     const LATEST = 3;
     const chip = (list) => (list.some((n) => fresh.includes(n)) ? h('span', { class: 'lsz-chip new' }, 'neu') : null);
     const entry = (list) => h('div', { class: 'lsz-news' }, h('b', null, newsName(list[0])), ' ',
@@ -1332,10 +1321,9 @@
         ...lists.map(entry)));
       first = false;
     }
-    saveNewsSeen(NEWS);
     closeNews();
-    const nb = document.querySelector('#lsz-tabs button[data-k="news"] .lsz-count');
-    if (nb) nb.remove();
+    if (fresh.length) setFoot(h('button', { class: 'lsz-btn primary', onclick: () => { saveNewsSeen(NEWS); render(); } }, 'Verstanden'),
+      h('span', { class: 'muted' }, 'Bis dahin erscheint die Meldung nach jedem Neuladen wieder.'));
   }
 
   /* ---------- Darstellung ---------- */

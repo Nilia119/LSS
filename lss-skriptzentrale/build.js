@@ -16,7 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const MANAGER_VERSION = '1.3.11';
+const MANAGER_VERSION = '1.3.12';
 // Reihenfolge im Menü (und beim Start). Unbekannte Module kommen alphabetisch danach.
 const ORDER = ['lss-namensgenerator', 'lss-wachen-namensgenerator', 'lss-alarm-assistent', 'lss-sprechwunsch-assistent', 'lss-ausbildungs-filter', 'lss-verbandsschul-lehrgaenge', 'lss-personal-uebersicht', 'lss-ausbau-planer', 'lss-krankenhaus-uebersicht', 'lss-statistik', 'lss-heatmap', 'lss-landkreise', 'lss-uhr', 'lss-statuszaehler', 'lss-einsatzliste', 'lss-einsatzfenster', 'lss-einsatzhelfer', 'lss-gebaeudeansicht', 'lss-tagescredits', 'lss-sprechwuensche', 'lss-schnellknoepfe', 'lss-kleine-helfer', 'lss-erweiterungs-manager', 'lss-dashboard', 'lss-profil'];
 
